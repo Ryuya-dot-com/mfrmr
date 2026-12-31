@@ -77,6 +77,8 @@
     "covariance_unavailable"
   descriptions <- list(
     provided = c("Interval available", ""),
+    local_dependence = c("Dependent ratings", "Review shared impressions. Obtain independent ratings or model the dependence."),
+    rating_record_review_changed = c("Records changed", "Refit with the original assignment records."),
     population_link = c("Population link required", "Review the population model and rating assignments."),
     population_review = c("Calibration on hold", "This contrast has within-person support. Review the full calibration."),
     single_person_facet = c("Depends on one person", "Sandwich interval withheld. Seek additional independent links."),
@@ -107,6 +109,12 @@
   intervals[c("Interpretation", "NextCheck", "Note")] <- NULL
   intervals$Interpretation <- unname(vapply(descriptions, `[[`, "", 1L)[key])
   check <- unname(vapply(descriptions, `[[`, "", 2L)[key])
+  # Keep pair-specific ID checks separate from shared calibration advice.
+  if (all(c("SharedPersons", "SharedResponses") %in% names(intervals))) {
+    same <- which(intervals$SharedPersons > 0 & intervals$SharedResponses == intervals$SharedPersons)
+    if (length(same)) check[same] <- trimws(paste(check[same],
+      "Equal overlap counts do not verify identical work. Check that response IDs distinguish versions within each person."))
+  }
   context <- .mfrm_contrast_context(intervals)
   intervals$NextCheck <- trimws(paste(check, context))
   intervals$Note <- .mfrm_contrast_note(reason)

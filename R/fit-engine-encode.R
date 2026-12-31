@@ -2,9 +2,9 @@
 # Fit engine: dataset encoding, anchor compilation, step maps, and category support
 # ==============================================================================
 
-.mfrm_sort_levels <- function(v) {
+.mfrm_sort_levels <- function(v, labels = as.character(v)) {
   if (is.factor(v)) return(levels(droplevels(v)))
-  u <- unique(as.character(v))
+  u <- unique(labels)
   u <- u[!is.na(u) & nzchar(u)]
   num <- suppressWarnings(as.numeric(u))
   if (length(u) > 0L && !anyNA(num) && !anyDuplicated(num)) {
@@ -612,7 +612,7 @@
   if (identical(method_in, "CML") && any(w_vec != 1)) {
     stop("CML requires unit observation weights for retained ratings.", call. = FALSE)
   }
-  .mfrm_warn_score_gap(raw_y, core$retained_rows)
+  .mfrm_warn_score_gap(raw_y, core$retained_rows, rating_levels)
   duplicate_rows <- row_events$InputRow[row_events$Reason %in% c("independent_repeat", "repeated_cell")]
   if (length(duplicate_rows) && repeated_ratings == "review") {
     cand_cols <- setdiff(names(data), c(person, facets, score, weight))
@@ -622,7 +622,7 @@
       if (!is.atomic(v_cc) || !is.null(dim(v_cc)) || is.numeric(v_cc) && any(abs(v_cc - round(v_cc)) > 1e-8, na.rm = TRUE)) next
       n_lv <- length(unique(v_cc[!is.na(v_cc)]))
       if (n_lv >= 2L && n_lv < nrow(data)) {
-        dup_after <- sum(duplicated(data[, c(person, facets, cc), drop = FALSE]))
+        dup_after <- sum(.mfrm_cell_duplicates(data[, c(person, facets, cc), drop = FALSE]))
         if (dup_after < length(duplicate_rows)) omitted_facets <- c(omitted_facets, cc)
       }
     }
@@ -640,7 +640,7 @@
   K <- n_cat - 1L
 
   p_chr <- as.character(data[[person]])
-  p_levels <- .mfrm_sort_levels(data[[person]])
+  p_levels <- .mfrm_sort_levels(data[[person]], p_chr)
   person0 <- match(p_chr, p_levels) - 1L
   n_person <- length(p_levels)
 
@@ -652,24 +652,19 @@
   facet_mat0 <- matrix(0L, nrow = nrow(data), ncol = n_base_facets)
   for (f in seq_len(n_base_facets)) {
     fc <- base_facets[f]
-    lv <- .mfrm_sort_levels(data[[fc]])
+    labels <- as.character(data[[fc]])
+    lv <- .mfrm_sort_levels(data[[fc]], labels)
     facet_levels[[f]] <- lv
     facet_n_levels[f] <- length(lv)
-    facet_mat0[, f] <- match(as.character(data[[fc]]), lv) - 1L
+    facet_mat0[, f] <- match(labels, lv) - 1L
   }
 
-  if (!is.null(positive_facets)) {
-    if (!is.character(positive_facets) || is.object(positive_facets) || anyNA(positive_facets) ||
-        any(!positive_facets %in% base_facets)) {
-      stop("`positive_facets` must name facet(s) included in `facets`.", call. = FALSE)
-    }
+  check_facets <- function(x, argument) {
+    if (!is.null(x) && (!is.character(x) || is.object(x) || anyNA(x) || any(!x %in% base_facets)))
+      stop("`", argument, "` must name facet(s) included in `facets`.", call. = FALSE)
   }
-  if (!is.null(dummy_facets)) {
-    if (!is.character(dummy_facets) || is.object(dummy_facets) || anyNA(dummy_facets) ||
-        any(!dummy_facets %in% base_facets)) {
-      stop("`dummy_facets` must name facet(s) included in `facets`.", call. = FALSE)
-    }
-  }
+  check_facets(positive_facets, "positive_facets")
+  check_facets(dummy_facets, "dummy_facets")
   if (!is.null(noncenter_facet)) {
     if (!is.character(noncenter_facet) || is.object(noncenter_facet) || length(noncenter_facet) < 1L ||
         anyNA(noncenter_facet)) {
@@ -997,9 +992,10 @@
 
   # Step facet & GPCM / GMFRM slope design compilation
   is_gpcm <- identical(model_up, "GPCM")
-  if (is_gpcm && toupper(method_in[1L]) %in% c("CML", "JML_JEFFREYS")) {
-    stop("`model = 'GPCM'` does not have a valid parameter-free sufficient statistic for CML or Jeffreys JML; use `method = 'MML'` (recommended) or `'JML'`.", call. = FALSE)
-  }
+  if (is_gpcm && toupper(method_in[1L]) == "CML")
+    stop("With varying discrimination, conditioning on the ordinary total does not generally eliminate person ability. Use MML or JML for GPCM.", call. = FALSE)
+  if (is_gpcm && toupper(method_in[1L]) == "JML_JEFFREYS")
+    stop("Jeffreys-penalized JML is implemented only for RSM and PCM. Use MML or ordinary JML for GPCM.", call. = FALSE)
 
   n_slope_facets <- 0L
   slope_formula_code <- 0L

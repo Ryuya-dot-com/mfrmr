@@ -2,25 +2,34 @@
 # Tidy Extractors: tidy(), glance(), augment()
 # ==============================================================================
 
-#' Tidy a Many-Facet Model or Workflow Object
+#' Extract estimates and diagnostic tables for analysis
 #'
-#' Both fitted models and workflows default to all facets.
-#' Use `tidy(wf, "raters")` to review rater screening and
-#' `tidy(wf$fit, "facets")` to examine all facet estimates.
-#' Under the default orientation a higher rater estimate means greater
-#' severity in logits. Record `fit_basis` for the fit statistic and
-#' `interval_basis` for uncertainty. A fit flag alone cannot establish bias.
-#'
-#' Extracts tidy `tibble` summaries of parameters, rater diagnostics, persons,
-#' thresholds, GPCM discrimination slopes, dynamic rater drift, or generalizability studies.
-#'
+#' Choose one table from a fit, workflow or planning study.
+#' `tidy(fit, "facets")` returns one row per facet level.
+#' `tidy(wf, "raters")` adds the screening decision for each rater
+#' after diagnosis. In facet and rater tables from ordinary and testlet
+#' fits, `higher_estimate` gives the direction of the main effect with
+#' other fitted terms fixed. Higher rater locations predict lower grades
+#' by default. With `direction` set, `higher_toward` names the endpoint
+#' for persons, raters and facet levels. Read it with the original rubric.
 #' @param x A `tidymfrm`, `mfrm_fit`, `mfrm_gtheory`, `mfrm_testlet`, or `mfrm_drift` object.
-#' @param component Component to extract: `"raters"`, `"facets"`, `"persons"`,
-#'   `"steps"`, `"slopes"`, `"population"`, `"explanatory"`, `"interactions"`,
-#'   `"g_study"`, `"d_study"`, `"dff"`, `"dff_pairwise"`, `"drift"`, or `"testlet"`.
+#' @param component A table name. A calibration and a workflow both default
+#'   to `"facets"`. Both also support `"persons"`, `"steps"`, `"slopes"`,
+#'   `"population"`, `"explanatory"` and `"interactions"` where fitted.
+#'   In a workflow, `"category_use"` gives the retained row count for each
+#'   rater and grade. Distinguish unused grades from grades outside every
+#'   assigned ladder. Counts ignore weight magnitudes. `RangeSource` identifies
+#'   inferred endpoints. Use `summary(wf)$category_use` to check the step status.
+#'   Select `"raters"` explicitly for the earlier workflow screen.
+#'   Other workflow tables include `"dff"`, `"dff_pairwise"`, `"drift"`,
+#'   `"testlet"` and the planning tables `"g_study"` and `"d_study"`.
+#'   A G-study defaults to `"g_study"`. For a standalone testlet model
+#'   use `"variance"` for variance components. A drift model defaults to
+#'   `"severity"` and also supports `"rater_drift"`. See the method
+#'   signatures for each object's available tables.
 #' @param conf.level Nominal level for supported intervals (default `0.95`).
 #' Extracting stored DFF and D-study tables does not recompute intervals.
-#' @param use_real_se Logical; default `FALSE`. When `TRUE`, facet, rater and
+#' @param use_real_se Defaults to `FALSE`. When `TRUE`, facet, rater and
 #'   person `std.error` and intervals use `RealSE` instead of `ModelSE`.
 #'   Steps and slopes always default to `ModelSE`.
 #' @param fit_method For facets or persons from a fit, use posterior integration
@@ -33,22 +42,62 @@
 #' Standalone testlet models allow model or sandwich intervals for
 #' structural parameters and use posterior SD for persons.
 #' Drift models accept `"total"` or `"conditional"`.
-#' @details Intervals use the public `confint()` contract, including
+#' @details
+#' \subsection{Reading uncertainty}{
+#'   Look at `interval_basis` and `interval.se` before quoting limits.
+#'   Use `inference_reason` to investigate a withheld interval.
+#'   In the standard person table, `calibration_status` can be ready while
+#'   `person_interval_status` is review (verify the records), conditional
+#'   (given the declared process), withheld, fixed by design or not assessed.
+#'   An unresolved record review changes a ready person `inference_status`
+#'   to `review_required` without erasing a conditional interval.
+#'   Check [glance()] for the separate review of person intervals and
+#'   inspect `person_intervals$by_person` on the fit. Model-based EAP
+#'   intervals condition on calibration. Use [mfrm_contrasts()] to compare
+#'   raters with their covariance.
+#'
+#'   Intervals follow `confint()`, including
 #'   exponentiated log-slope intervals for GPCM. Check inference status and reason.
-#'   A review normally gives missing limits. When weak scale identification is
+#'   For slopes, `family_gm` is the unweighted geometric mean across all levels
+#'   of the same facet. Divide the fitted slope by this mean to obtain
+#'   `relative_slope`. A ratio above one indicates a steeper response within
+#'   that family. It does not establish rater quality. The `scale_constraint`
+#'   column describes the fitted unit. SEs and intervals refer to the fitted
+#'   slope only. Sparse assignments can reduce interval coverage.
+#'   A calibration hold normally gives missing limits. When weak scale identification is
 #'   the only issue in unpenalized GMFRM JML with joint information, structural
-#'   Wald intervals are shown with a warning for review. Fixed person abilities and fixed facet locations retain their specified values, with
+#'   Wald intervals are shown with a warning for review. Fixed person
+#'   abilities and fixed facet locations retain their specified values, with
 #'   `fixed_by_design` status and missing standard errors and interval limits.
 #'   Point estimates and SE columns remain descriptive outputs.
-#' For workflow raters, `screen_flagged` is TRUE for a fit or location flag,
-#' FALSE for no flag and NA for an unresolved screen. The `flag` column
+#'
+#'   For a drift fit, `conf.low` and `conf.high` describe one severity.
+#'   Use `change_std.error` for the difference from the first occasion and
+#'   `confint(fit, "contrasts")` for its limits. The `change_basis` column
+#'   names the model. In `tidy(wf, "drift")` read `ChangeSE` and `ChangeBasis`.
+#' }
+#' \subsection{Distinguishing fit from location}{
+#' For raters, facets and persons, check `fit_basis` before comparing
+#' `infit_mnsq`, `infit_zstd`, `outfit_mnsq` and `outfit_zstd`. These use the
+#' selected method. The `plugin_` columns use one ability estimate per person.
+#' The `post_` columns integrate over each person's posterior distribution
+#' under MML. Unavailable values stay missing. Real SE uses plug-in Infit.
+#'
+#' A fit flag alone cannot establish bias. For workflow raters,
+#' `screen_flagged` is `TRUE` for a fit or location flag, `FALSE` for
+#' no flag and `NA` for an unresolved screen. The `flag` column
 #' describes that decision (`"No fit flag (location N/A)"` when five or fewer
 #' finite raters are present), and `location_screen` reports the location
 #' rule status separately. Interval availability is reported separately.
+#' }
+#' \subsection{Planning tables}{
 #'   Univariate urGENOVA and REML G-study variance tables include
-#'   `conf.low`, `conf.high`, and `interval_status`;
-#'   see [mfrm_g_study()] for the approximation and reporting guard.
-#' @param ... Additional arguments (unused).
+#'   `conf.low`, `conf.high` and `interval_status`. See [mfrm_g_study()]
+#'   for the approximation and the reporting guard below one degree of freedom.
+#' }
+#' @seealso [glance()] for a one-row overview, [augment()] for individual
+#'   ratings and [format_mfrm_table()] for rounded presentation tables.
+#' @param ... Reserved for other methods. Omit for these objects.
 #' @return A tibble for the selected component when available. A workflow needs
 #' diagnosis for `"raters"`. Absent DFF results give an empty table.
 #' Before the G-study step, `"g_study"` gives an empty table and
@@ -57,22 +106,35 @@
 #' ratings <- load_mfrmr_data("example_core")
 #' wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
 #'   rating_min = 1, rating_max = 4)
+#' head(tidy(wf, "persons")[c("term", "calibration_status", "person_interval_status",
+#'                              "inference_reason")])
+#' # The calibration includes both raters and criteria.
+#' facets <- tidy(wf, "facets")
+#' table(facets$facet)
 #' # Compare the diagnostic decision and the status of each interval.
 #' raters <- tidy(wf, component = "raters")
-#' raters[c("term", "estimate", "interval_basis", "conf.low", "conf.high",
-#'          "inference_status")]
+#' raters[c("term", "estimate", "higher_estimate", "interval_basis", "conf.low", "conf.high",
+#'          "inference_status", "inference_reason")]
 #' raters[c("term", "fit_basis", "infit_mnsq", "location_screen", "flag")]
 #' # Four raters cannot trigger the location rule. Check the fit screen separately.
 #' table(raters$screen_flagged, useNA = "always")
 #' glance(wf)[c("flagged_raters", "evaluated_raters", "unavailable_raters")]
 #' head(augment(wf)[c("Rater", "StdResidual", "UnexpectedFlag")])
+#' @order 1
 #' @name tidy
 #' @importFrom generics tidy
 #' @export
 generics::tidy
 
-#' Glance at a Single-Row Summary of a Many-Facet Workflow or Fit
+#' Check the design, inference status and reliability in one row
 #'
+#' Use `glance(wf)` on a workflow or `glance(fit)` on a fitted model.
+#' First check the number of ratings used and the estimator. Then check
+#' whether calibration and individual intervals each have enough support.
+#' For a planning study, compare the coefficients `G` and `Phi`.
+#'
+#' @details
+#' \subsection{Interpreting readiness}{
 #' For a measurement fit or workflow, `inference_ready` refers to calibration.
 #' Read `person_interval_status` and `person_interval_reason` separately.
 #' A conditional or review status does not guarantee an interval for
@@ -86,21 +148,29 @@ generics::tidy
 #' If `inference_ready` is false, inspect `summary(x)$readiness` on the
 #' workflow or measurement fit. Record the estimator and scoring rule.
 #'
+#' }
+#' \subsection{Choosing a reliability coefficient}{
 #' Available fields depend on the object. For the workflow, `eap_reliability`
 #' summarizes latent scores. The observed-score `g_coef` and `phi_coef`
 #' address relative and absolute decisions under the G-study design.
 #' For a G-study object the columns are `G` and `Phi`. Its `AIC` and `BIC`
 #' require a finite REML log likelihood. For a measurement fit use `AIC(x)`
 #' and `BIC(x)` directly.
+#' }
+#' \subsection{Counting flags}{
 #' For a diagnosed workflow, `evaluated_raters` and `unavailable_raters`
 #' partition the panel. `evaluated_ratings` and `unavailable_ratings`
 #' partition retained rows by whether a standardized residual is finite.
 #' `flagged_raters` and `unexpected_ratings` are missing when their
 #' respective denominators are zero. All six counts are missing before diagnosis.
+#' }
+#' @seealso [tidy()] for the affected parameters, [augment()] for individual
+#'   records and [step_mfrm_diagnose()] for the screening rules.
 #'
 #' @param x A `tidymfrm`, `mfrm_fit`, `mfrm_gtheory`, `mfrm_testlet`, or `mfrm_drift` object.
-#' @param ... Additional arguments (unused).
-#' @return A single-row \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}}. `model` is the API code and
+#' @param ... Reserved for other methods. Omit for these objects.
+#' @return A single-row \ifelse{latex}{\code{tibble::tibble()}}{\code{\link[tibble:tibble]{tibble::tibble()}}}. For a fit
+#'   or workflow, `model` is the API code and
 #'   `model_label` is the display name, including GMFRM discrimination facets.
 #' @examples
 #' ratings <- load_mfrmr_data("example_core")
@@ -110,32 +180,40 @@ generics::tidy
 #' audit <- glance(wf)
 #' audit[c("method", "score_method", "n_obs", "n_person", "connected",
 #'         "converged", "inference_status")]
+#' # The fit is ready here, but the scoring plan and dependence are undocumented.
+#' audit$person_interval_status
+#' audit$person_interval_reason
+#' table(wf$fit$person_intervals$by_person$IntervalStatus, useNA = "always")
 #' audit[c("unexpected_ratings", "evaluated_ratings", "unavailable_ratings")]
 #' stopifnot(audit$evaluated_ratings + audit$unavailable_ratings == audit$n_obs)
 #' # These address different definitions of reliability.
 #' glance(wf$fit)[c("model_label", "eap_reliability")]
 #' glance(wf$gtheory)[c("method_code", "G", "Phi")]
+#' @order 1
 #' @name glance
 #' @importFrom generics glance
 #' @export
 generics::glance
 
-#' Augment Observation Rows with Expected Scores and Standardized Residuals
+#' Trace unexpected scores to individual rating records
 #'
-#' Use these rows to trace unexpected scores to the original rating records.
+#' Supply a fitted model or calibrated workflow to recover the observed
+#' and expected score for each retained rating. Start with `UnexpectedFlag`
+#' and use `.row_id` on a workflow to locate the original record. A large
+#' residual calls for review of the response and its scoring context.
+#'
+#' @details
 #' `Residual` is `Observed - Expected` in rubric points. `ObsProb` is the
-#' fitted probability of the observed category. A large absolute residual
-#' calls for review of the response and the scoring context.
-#'
-#' Appends observation-level expected rubric scores, raw and standardized Pearson
-#' residuals, observed category probabilities, and unexpected-response flags
-#' (`|StdResidual| >= 2.0`) to the analyzed rating rows.
-#' `UnexpectedFlag` is missing for a nonfinite standardized residual.
-#' Use `which(rows$UnexpectedFlag)` to select flagged rows. Use
-#' `is.na(rows$UnexpectedFlag)` to inspect unavailable cases.
-#'
+#' fitted probability of the observed category. `UnexpectedFlag` marks
+#' an absolute standardized Pearson residual of at least 2. Use
+#' `which(rows$UnexpectedFlag)` to select flagged rows. A nonfinite
+#' standardized residual leaves the flag missing. Use
+#' `is.na(rows$UnexpectedFlag)` to count those rows separately.
+#' With a provisional calibration, residuals describe that provisional fit.
+#' @seealso [glance()] for evaluated and unavailable counts after diagnosis
+#'   and [stats::predict()] for predictions at specified ability levels.
 #' @param x A `tidymfrm` or `mfrm_fit` object.
-#' @param ... Additional arguments (unused).
+#' @param ... Reserved for other methods. Omit for these objects.
 #' @return A tibble with one row per retained rating.
 #'   `.row_id` indexes the workflow input or, for a fit alone, the retained
 #'   table. `.calibration_row` indexes the original calibration input when
@@ -157,8 +235,10 @@ generics::glance
 #'                      "StdResidual", "ObsProb")])
 #' table(rows$UnexpectedFlag, useNA = "always")
 #' # The same calibration reproduces the fitted scores in retained order.
-#' stopifnot(isTRUE(all.equal(rows$Expected, augment(wf$fit)$Expected)),
+#' stopifnot(isTRUE(all.equal(rows$Observed, ratings$Score[rows$.row_id])),
+#'           isTRUE(all.equal(rows$Expected, augment(wf$fit)$Expected)),
 #'           isTRUE(all.equal(rows$Residual, rows$Observed - rows$Expected)))
+#' @order 1
 #' @name augment
 #' @importFrom generics augment
 #' @export
@@ -182,12 +262,13 @@ generics::augment
   )
 }
 
+#' @order 2
 #' @rdname tidy
 #' @export
 tidy.tidymfrm <- function(x,
                           component = c("facets", "raters", "persons", "steps", "slopes",
                                         "population", "explanatory", "interactions",
-                                        "g_study", "d_study", "dff", "dff_pairwise", "drift", "testlet"),
+                                        "g_study", "d_study", "dff", "dff_pairwise", "drift", "testlet", "category_use"),
                           conf.level = 0.95,
                           use_real_se = FALSE,
                           ..., se_type = NULL) {
@@ -203,6 +284,10 @@ tidy.tidymfrm <- function(x,
     stop("Run `step_mfrm_measure()` before extracting calibration results.", call. = FALSE)
   x <- .tidymfrm_refresh(x)
 
+  if (component == "category_use") {
+    if (is.null(x$fit)) stop("Run step_mfrm_measure() before extracting category use.", call. = FALSE)
+    return(tibble::as_tibble(.mfrm_category_use(x$fit, x$spec$rater_facet, detail = TRUE)))
+  }
   if (component %in% c("raters", "facets", "persons") && missing(use_real_se) &&
       is.null(se_type) && !is.null(x$fit)) {
     note <- .mfrm_interval_migration(.mfrm_calibration_version(x$fit))
@@ -240,7 +325,9 @@ tidy.tidymfrm <- function(x,
       flag = rt$DiagnosticFlag,
       action = rt$RecommendedAction,
       component_id = if ("ComponentId" %in% names(rt)) rt$ComponentId else interval$component_id,
-      element_status = if ("ElementStatus" %in% names(rt)) rt$ElementStatus else interval$element_status
+      element_status = if ("ElementStatus" %in% names(rt)) rt$ElementStatus else interval$element_status,
+      higher_estimate = interval$higher_estimate,
+      higher_toward = interval[["higher_toward"]]
     ))
   }
   if (component %in% c("facets", "persons", "steps", "slopes", "population", "explanatory", "interactions")) {
@@ -249,6 +336,8 @@ tidy.tidymfrm <- function(x,
                            x$diagnostics$fit_method %||% "auto" else "auto"))
   }
   if (!is.null(se_type)) stop("se_type selects calibration intervals for raters, facets, persons, steps, slopes, population, explanatory or interactions.", call. = FALSE)
+  if (component %in% c("g_study", "d_study") && is.null(x$gtheory) && !is.null(x$gtheory_reason))
+    message(x$gtheory_reason)
   if (component == "g_study") {
     return(if (is.null(x$gtheory)) tibble::tibble() else tidy(x$gtheory, conf.level = conf.level))
   }
@@ -276,6 +365,7 @@ tidy.tidymfrm <- function(x,
   }
 }
 
+#' @order 2
 #' @rdname tidy
 #' @export
 tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes", "population", "explanatory", "interactions"),
@@ -317,7 +407,7 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
     status[fixed] <- "fixed_by_design"
     reason[fixed] <- paste(c("fixed_by_design", readiness$reason_codes), collapse = "; ")
     if (component == "population") {
-        tb <- x$population$table
+        tb <- .mfrm_check_facet_sandwich(x)$population$table
         mod_se <- if (!is.null(tb)) tb$ModelSE else rep(NA_real_, nrow(interval))
         sw_se <- if (!is.null(tb)) tb$SandwichSE else rep(NA_real_, nrow(interval))
         mod_se[fixed] <- sw_se[fixed] <- NA_real_
@@ -329,7 +419,7 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
             inference_status = status, inference_reason = reason))
     }
     if (component == "explanatory") {
-        ex <- x$explanatory
+        ex <- .mfrm_checked_explanatory(x, readiness)
         if (is.null(ex) || nrow(ex) == 0L) return(tibble::tibble())
         return(tibble::tibble(facet = ex$Facet, term = ex$Term, estimate = ex$Estimate,
             std.error = pick_std_error(ex$ModelSE, sw_se = ex$SandwichSE), sandwich.se = ex$SandwichSE,
@@ -346,12 +436,13 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
             inference_status = status, inference_reason = reason))
     }
     if (component == "slopes") {
-        sl <- x$slopes
+        sl <- .mfrm_slope_display(x, readiness)
         if (is.null(sl) || nrow(sl) == 0L)
             return(tibble::tibble())
         return(tibble::tibble(facet = sl$Facet, term = sl$Level, estimate = sl$Estimate, log.estimate = sl$LogEstimate,
             std.error = pick_std_error(sl$ModelSE, sw_se = sl$SandwichSE), sandwich.se = sl$SandwichSE, interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper,
-            inference_status = status, inference_reason = reason, formula = sl$Formula))
+            inference_status = status, inference_reason = reason, formula = sl$Formula,
+            family_gm = sl$FamilyGM, relative_slope = sl$RelativeSlope, scale_constraint = sl$ScaleConstraint))
     }
     if (component == "facets") {
         fc <- .mfrm_report_facet_locations(x)
@@ -381,22 +472,35 @@ tidy.mfrm_fit <- function(x, component = c("facets", "persons", "steps", "slopes
         }
         return(tibble::tibble(facet = fc$Facet, term = fc$Level, estimate = est_out, std.error = se_out,
             real.se = fc$RealSE, sandwich.se = fc$SandwichSE, interval.se = ise_out, interval_basis = basis, conf.low = lo_out, conf.high = hi_out, inference_status = status,
-            inference_reason = reason, element_status = el_st, component_id = as.integer(cid), fair_m = fc$FairM, .mfrm_tidy_fit_indices(fc, fm)))
+            inference_reason = reason, element_status = el_st, component_id = as.integer(cid), fair_m = fc$FairM, .mfrm_tidy_fit_indices(fc, fm),
+            higher_toward = if (!is.null(x[["direction"]])) ifelse(fc$Sign < 0, x$direction$low_label, x$direction$high_label),
+            higher_estimate = .mfrm_bias_direction(fc$Sign %||% rep(NA_real_, nrow(fc)))))
     }
     if (component == "persons") {
         pt <- .mfrm_fair_person_output(x, readiness = readiness)
+        records <- .mfrm_glance_person(x, readiness)
+        available <- is.finite(interval$Lower) & is.finite(interval$Upper)
+        review <- status == "ready" & records$status != "conditional"
+        status[review] <- "review_required"
+        reason[review] <- if (is.na(records$reason)) "rating_records_not_assessed" else records$reason
         cid_p <- if ("ComponentId" %in% names(pt)) pt$ComponentId else if ("Subset" %in% names(pt)) pt$Subset else rep(1L, nrow(pt))
         return(tibble::tibble(term = pt$Person, estimate = pt$Estimate, std.error = pick_std_error(pt$ModelSE, pt$RealSE), real.se = pt$RealSE,
             wle = pt$WLE, wle.se = pt$WLE_SE, interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper, inference_status = status,
             inference_reason = reason, component_id = as.integer(cid_p), fair_m = pt$FairM, .mfrm_tidy_fit_indices(pt, fm),
-            extreme_flag = pt$ExtremeFlag))
+            extreme_flag = pt$ExtremeFlag, calibration_status = readiness$status,
+            higher_toward = x[["direction"]]$high_label,
+            person_interval_status = ifelse(fixed, "fixed_by_design",
+                ifelse(available, records$status, "withheld"))))
     }
     st <- .mfrm_refresh_steps(x)$steps
     tibble::tibble(scale = st$ScaleLevel, step = st$Step, estimate = st$Estimate, std.error = pick_std_error(st$ModelSE, sw_se = st$SandwichSE %||% rep(NA_real_, nrow(st))),
         interval.se = interval$SE, interval_basis = basis, conf.low = interval$Lower, conf.high = interval$Upper, inference_status = status, inference_reason = reason)
 }
 
+#' @order 2
 #' @rdname tidy
+#' @usage \method{tidy}{mfrm_gtheory}(
+#'   x, component = c("g_study", "d_study"), conf.level = 0.95, ...)
 #' @export
 tidy.mfrm_gtheory <- function(x, component = c("g_study", "d_study"), conf.level = 0.95, ...) {
   .mfrm_validate_gstudy(x)
@@ -447,11 +551,12 @@ tidy.mfrm_gtheory <- function(x, component = c("g_study", "d_study"), conf.level
     list(status = status, reason = if (length(reasons)) paste(reasons, collapse = "; ") else NA_character_)
 }
 
+#' @order 2
 #' @rdname glance
 #' @export
 glance.tidymfrm <- function(x, ...) {
   x <- .tidymfrm_refresh(x)
-  fit_summary <- if (!is.null(x$fit)) summary(x$fit)
+  fit_summary <- if (!is.null(x$fit)) .mfrm_workflow_overview(x$fit)
   readiness <- fit_summary$readiness
   records <- .mfrm_glance_person(x$fit, readiness)
   dg <- x$diagnostics
@@ -460,7 +565,7 @@ glance.tidymfrm <- function(x, ...) {
   tibble::tibble(
     model = if (!is.null(x$fit)) x$fit$model else NA_character_,
     method = if (!is.null(x$fit)) x$fit$method else NA_character_,
-    score_method = if (!is.null(x$fit)) x$fit$score_method else NA_character_,
+    score_method = if (!is.null(x$fit)) .mfrm_person_scoring_label(x$fit) else NA_character_,
     n_obs = x$connectivity$n_obs,
     n_person = x$connectivity$n_person,
     connected = x$connectivity$connected,
@@ -485,14 +590,15 @@ glance.tidymfrm <- function(x, ...) {
   )
 }
 
+#' @order 2
 #' @rdname glance
 #' @export
 glance.mfrm_fit <- function(x, ...) {
     .mfrm_validate_fit(x)
-    fit_summary <- summary(x)
+    fit_summary <- .mfrm_workflow_overview(x)
     readiness <- fit_summary$readiness
     records <- .mfrm_glance_person(x, readiness)
-    tibble::tibble(model = x$model, method = x$method, score_method = x$score_method, n_obs = x$n_obs, n_person = x$n_person,
+    tibble::tibble(model = x$model, method = x$method, score_method = .mfrm_person_scoring_label(x), n_obs = x$n_obs, n_person = x$n_person,
         connected = x$connectivity$connected, n_subsets = x$connectivity$n_subsets, converged = x$converged,
         inference_ready = readiness$ready, inference_status = readiness$status, logLik = x$loglik, eap_reliability = .mfrm_eap_reliability(x, readiness),
         rating_range_source = .mfrm_rating_range_source(x),
@@ -500,6 +606,7 @@ glance.mfrm_fit <- function(x, ...) {
         person_interval_status = records$status, person_interval_reason = records$reason)
 }
 
+#' @order 2
 #' @rdname glance
 #' @export
 glance.mfrm_gtheory <- function(x, ...) {
@@ -531,6 +638,7 @@ glance.mfrm_gtheory <- function(x, ...) {
     )
 }
 
+#' @order 2
 #' @rdname augment
 #' @export
 augment.tidymfrm <- function(x, ...) {
@@ -545,6 +653,7 @@ augment.tidymfrm <- function(x, ...) {
   .tidymfrm_observation_residuals(x$data, x$spec$person, x$spec$facets, x$spec$score, x$fit)
 }
 
+#' @order 2
 #' @rdname augment
 #' @export
 augment.mfrm_fit <- function(x, ...) {

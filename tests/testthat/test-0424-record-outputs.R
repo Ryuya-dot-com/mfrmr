@@ -8,15 +8,17 @@ test_that("halo review survives scoring, including a serialized calibration", {
     expect_identical(p$Estimate, f$person[[toupper(type)]])
     expect_true(all(is.na(p$SE) & grepl("local_dependence", p$Status)))
   }
+  independent <- fit_mfrm(d, "Person", fs, "Score", rating_records = list(dependence = "independent"))
   for (type in c("response", "link")) {
     p <- predict(f, type = type, se.fit = TRUE)
     expect_true(all(is.finite(p$fit) & is.na(p$se.fit)))
     expect_true(all(p$inference_reason == "local_dependence"))
     nd <- d[1:2, ]
     expect_true(all(is.na(predict(f, nd, type = type, se.fit = TRUE)$se.fit)))
-    # Supplied abilities do not use the fitted person's uncertainty.
+    # A supplied ability still relies on calibration precision.
     given <- predict(f, nd, type = type, theta = c(0, 1), se.fit = TRUE)
-    expect_true(all(is.finite(given$se.fit)))
+    expect_true(all(is.na(given$se.fit) & given$inference_reason == "local_dependence"))
+    expect_true(all(is.finite(predict(independent, nd, type = type, theta = c(0,1), se.fit = TRUE)$se.fit)))
   }
   b <- unserialize(serialize(mfrm_calibration_bundle(f, "review"), NULL))
   wave <- d[d$Person %in% c("P001", "P002"), ]
@@ -45,17 +47,26 @@ test_that("derived outputs separate person precision from facet and plan results
   i <- tbl$Facet == "Person"
   expect_true(all(is.na(tbl[i, c("Model S.E.", "Real S.E.")])))
   expect_true(all(is.finite(tbl$`Fair(M) Average`[i]) & tbl$Reason[i] == "local_dependence"))
-  expect_true(all(is.finite(tbl$`Model S.E.`[!i])))
+  expect_true(all(is.na(tbl$`Model S.E.`[!i]) & tbl$Reason[!i] == "local_dependence"))
+  expect_true(all(is.finite(export_facets_tables(base, format = "list")[[1L]]$`Model S.E.`[!i])))
   # Force independent waves solely to exercise the calculation on matched IDs.
   drift <- detect_anchor_drift(list(f, base), include_person = TRUE,
                                independent_waves = TRUE, alignment = "none")$table
   i <- drift$Facet == "Person"
   expect_true(all(drift$Status[i] == "local_dependence" & is.na(drift$SE[i]) & is.finite(drift$Drift[i])))
-  expect_true(all(is.finite(drift$SE[!i])))
+  expect_true(all(is.na(drift$SE[!i]) & drift$Status[!i] == "local_dependence"))
+  control <- detect_anchor_drift(list(base, base), independent_waves = TRUE, alignment = "none")$table
+  expect_true(all(is.finite(control$SE)))
   plan <- function(x) classification_table(x, unique(d[d$Rater == "R01", fs]), list(logit = 0),
                                           list(category_sum = 6), theta = 0)
   projected <- plan(f)
-  expect_equal(projected$table, plan(base)$table)
+  original <- plan(base)$table
+  scope <- c("SourceRecordStatus", "SourceRecordHold")
+  expect_equal(projected$table[setdiff(names(projected$table), scope)],
+               original[setdiff(names(original), scope)])
+  expect_true(all(projected$table$SourceRecordStatus == "withheld" &
+                  projected$table$SourceRecordHold == "local_dependence"))
+  expect_true(all(original$SourceRecordStatus == "review" & !nzchar(original$SourceRecordHold)))
   expect_identical(projected$source$person_record_hold, "local_dependence")
 
   block <- fit_mfrm_testlet(d, "Person", "Rater", fs, "Score",

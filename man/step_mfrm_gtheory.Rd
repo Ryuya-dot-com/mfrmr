@@ -2,7 +2,7 @@
 % Please edit documentation in R/workflow.R
 \name{step_mfrm_gtheory}
 \alias{step_mfrm_gtheory}
-\title{Step 2: Run Generalizability (G-Study) and Decision (D-Study) Planning}
+\title{Compare rating plans for rank ordering and absolute decisions}
 \usage{
 step_mfrm_gtheory(
   wf,
@@ -31,15 +31,6 @@ Supply a subset explicitly if the workflow has more than four facets.}
 
 \item{g_scores}{Optional character vector of score columns for multivariate G-Study.}
 
-\item{g_facet_roles}{Named fixed and random roles for the observed-score
-G-study only. See \code{\link{mfrm_g_study}}. With \code{g_method = "auto"}
-(default) or \code{"reml"}, fixed facets support missing, unbalanced, nested,
-and replicated designs; moment-based methods (\code{"urgenova"}, \code{"anova"},
-\code{"minque0"}) require complete crossing.}
-
-\item{g_fixed_weights}{Optional named list of level weights for fixed G-study
-facets. Each vector must name all its levels and sum to one.}
-
 \item{g_weights}{Composite weights for \code{g_scores}, separate from measurement
 row weights. The weights apply as supplied. For two scores, \code{c(.5, .5)}
 forms an average. See \code{mfrm_g_study()} for estimator-specific restrictions.}
@@ -48,16 +39,31 @@ forms an average. See \code{mfrm_g_study()} for estimator-specific restrictions.
 
 \item{target_g}{Target generalizability coefficient \eqn{G} (default \code{0.80}).}
 
-\item{g_data}{Optional separate table on which to fit the G-Study. Reported G-Study row counts refer to this input when supplied.}
-\item{g_method}{G-Study estimator: \code{"auto"} (default; selects \code{"reml"} automatically when \code{g_facet_roles} declares fixed facets with missing, unbalanced, nested, or replicated data, and \code{"urgenova"} otherwise), \code{"urgenova"}, \code{"reml"}, \code{"anova"}, or \code{"minque0"}.}
+\item{target_phi}{Target dependability index \eqn{\Phi}{Phi} (default \code{0.80}).}
+
+\item{g_data}{Optional separate table for G-Study scores and facets.}
+
+\item{g_facet_roles}{Named fixed and random roles for the observed-score
+G-study only. See \code{\link[=mfrm_g_study]{mfrm_g_study()}}. With \code{g_method = "auto"} or \code{"reml"},
+fixed facets allow missing, unbalanced, nested, or replicated designs.
+Moment-based methods (\code{"urgenova"}, \code{"anova"}, \code{"minque0"}) require complete crossing.}
+
+\item{g_fixed_weights}{Optional named list of level weights for fixed G-study
+facets. Each vector must name all its levels and sum to one.}
+
+\item{g_method}{Choose \code{"auto"} (default), \code{"urgenova"}, \code{"reml"},
+\code{"anova"} or \code{"minque0"}. Automatic selection uses \code{"reml"}
+for fixed facets with missing, unbalanced, nested or replicated
+ratings and \code{"urgenova"} otherwise.}
+
 \item{d_interval}{For REML count grids, choose \code{"none"} (point projections),
 \code{"mls"} (approximate individual intervals), or \code{"mean_square_region"}
-(conservative simultaneous intervals). See \code{\link{mfrm_d_study}} for assumptions.}
+(conservative simultaneous intervals). See \code{\link[=mfrm_d_study]{mfrm_d_study()}} for assumptions.}
+
 \item{d_level}{Confidence level for the D-study intervals, strictly between zero and one.}
-\item{target_phi}{Target dependability index \eqn{\Phi}{Phi} (default \code{0.80}).}
 }
 \value{
-Updated \code{tidymfrm} workflow with \code{$gtheory}. Its
+Updated \code{tidymfrm} workflow with \verb{$gtheory}. Its
 \code{recommended_for_g} and \code{recommended_for_phi} minimize ratings per
 person among evaluated plans meeting each target separately.
 Ties favor the higher coefficient. Empty results mean no candidate met
@@ -66,20 +72,30 @@ MINQUE(0), recommendations refer to the first composite (equal weights
 by default). Inspect all scores and composites in the D-study table.
 }
 \description{
-Compare candidate plans for relative standing (\code{G}) and absolute decisions
-(\code{Phi}) using observed scores. Calibration is optional. Report the
-facet roles, nesting, input rows, estimator and candidate grid.
+Use the scores in a \code{\link[=mfrm_workflow]{mfrm_workflow()}} object to estimate how much
+variation comes from each source. Read \code{tidy(wf, "d_study")} for
+the projected reliability of each candidate plan. Use \code{G} when
+relative standing matters and \code{Phi} when the actual score matters.
+This step needs observed ratings and can run before calibration.
+}
+\details{
+\subsection{Choosing plans}{
+The G-study estimates variance components in squared score units
+for the specified facet roles, nesting and scores. The D-study
+projects dimensionless coefficients for alternative counts under
+those same assumptions. Record the grid, estimator and input rows.
+A plan that clears a point target still needs independent evaluation.
+Check \code{FacetSampling} for what can vary, then \code{TotalRatingsPerPerson}
+against the budget. Four randomly sampled criteria can change across
+assessments. To require the same four criteria, declare them fixed in
+\code{g_facet_roles} and put only random facets in the grid.
+\code{SelectionRule} screens point projections within the supplied grid.
+An omitted count may also satisfy the target.
 \code{MeetsTargetG} and \code{MeetsTargetPhi} compare unrounded projections with
 \code{TargetG} and \code{TargetPhi}. Unavailable projections have missing flags.
 \code{MeetsG80} and \code{MeetsPhi80} retain the fixed 0.80 benchmark.
-
-Decomposes observed rating variance via C++ \code{urGENOVA} or sparse-matrix
-\code{REML} (\code{g_method = "auto"} by default, supporting crossed, nested
-\code{nesting}, incomplete/fixed-facet, and multivariate composite
-\code{g_scores} / \code{g_weights} designs) and evaluates candidate D-Study
-designs against \code{target_g} and \code{target_phi}.
 }
-\details{
+\subsection{Checking rows and identifiability}{
 A connected rating design can support calibration while failing to
 identify separate G-Study variance components. Keep the calibrated workflow
 in a named object before running this step. If planning fails, use that
@@ -91,13 +107,22 @@ Zero or missing measurement weights do not exclude otherwise complete
 scores from the G-study. Supply retained ratings as \code{g_data} to match rows.
 The G-Study uses rows complete for its selected identifiers and scores.
 The report gives the number of rows included and omitted.
+A known halo effect, informative loss or selective assignment can
+invalidate a projection from those ratings. Inspect the workflow field
+gtheory_reason. For score-dependent loss, supply the full roster with
+recovered original grades in \code{g_data}. The original score column must
+contain valid grades under the declared rubric, without missing codes.
+Match each retained grade by person and all facet IDs. Reordering
+whole rows is safe. Changing a known grade withholds the projection
+(\code{recovered_grade_mismatch}). For intentional corrections, start a
+new measurement with the corrected records. Complete workflow scores
+remain eligible for this check even with zero measurement weights.
+The workflow retains the assignment and score columns needed to repeat
+this check before averaging fixed levels. A separate pilot must have distinct
+person identifiers and independently justified sampling assumptions.
 Read \code{summary(wf)$g_study_provenance} to check which version and estimator
 produced the variance components, independently of any Rasch calibration.
-With \code{g_method = "auto"} (default), declaring fixed facets in
-\code{g_facet_roles} on missing, unbalanced, duplicated, or nested data
-automatically selects \code{method = "reml"} (sparse-matrix linear mixed model).
-For \code{"anova"}, \code{"minque0"}, or \code{"urgenova"}, fixed facets still
-require a complete crossed table with one row per cell.
+}
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
@@ -107,9 +132,25 @@ wf <- mfrm_workflow(ratings, "Person", c("Rater", "Criterion"), "Score") |>
   step_mfrm_gtheory(d_study_grid = grid, target_g = .80, target_phi = .75)
 summary(wf)$g_study_provenance
 tidy(wf, "g_study")[c("Component", "Estimate", "interval_status")]
+# Compare the observed design with projections using fewer raters.
+glance(wf$gtheory)[c("method_code", "G", "Phi")]
 plans <- tidy(wf, "d_study")
-plans[c("Rater", "TotalRatingsPerPerson", "G", "Phi", "TargetPhi", "MeetsTargetG",
+plans$WithinEightRows <- plans$TotalRatingsPerPerson <= 8
+plans[c("Rater", "Criterion", "FacetSampling", "TotalRatingsPerPerson", "WithinEightRows")]
+plans[c("Rater", "G", "TargetG", "MeetsTargetG", "Phi", "TargetPhi",
         "MeetsTargetPhi", "MeetsPhi80")]
+# Four raters exceed eight rows. The grid omitted three raters.
+# With this budget, no listed point projection reaches Phi = .80.
+stopifnot(!any(plans$WithinEightRows & plans$MeetsPhi80))
 # Two raters reach the chosen Phi target of .75 but fall short of .80.
-stopifnot(plans$MeetsTargetPhi[2], !plans$MeetsPhi80[2])
+two <- which(plans$Rater == 2)
+stopifnot(length(two) == 1L, plans$MeetsTargetPhi[two], !plans$MeetsPhi80[two])
+# A declaration about these ratings also applies to an earlier projection.
+held <- step_mfrm_measure(wf, rating_records = list(dependence = "halo"))
+held$gtheory_reason
+stopifnot(is.null(held$gtheory))
+}
+\seealso{
+\code{\link[=mfrm_g_study]{mfrm_g_study()}} for estimator assumptions and \code{\link[=mfrm_d_study]{mfrm_d_study()}}
+for projections and uncertainty under a different rating plan.
 }

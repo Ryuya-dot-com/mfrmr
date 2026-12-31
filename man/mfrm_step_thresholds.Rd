@@ -1,10 +1,13 @@
 \name{mfrm_step_thresholds}
 \alias{mfrm_step_thresholds}
 \alias{print.mfrm_step_thresholds}
-\title{Adjacent-category crossings for two-facet step models}
+\title{Find where adjacent rubric categories are equally probable}
 \description{
-Find the ability at which two adjacent categories are equally probable for
-a specific combination of facet levels, such as a rater and a criterion.
+Use a two-facet \code{step_formula} fit to locate a transition such
+as 2 to 3 for each rater and criterion. In \code{table}, check
+\code{Status} and \code{IntervalStatus} before reading \code{Estimate},
+the crossing in ability logits. The labels in \code{From} and
+\code{To} are the original rubric grades.
 }
 \usage{
 mfrm_step_thresholds(fit, newdata = NULL, level = 0.95,
@@ -24,6 +27,7 @@ table order. The default avoids allocating a square matrix for all crossings.}
 \item{...}{Reserved for other arguments to \code{print()}.}
 }
 \details{
+\subsection{What the crossing measures}{
 Write the adjacent log odds as
 \eqn{a_{rc}(\theta - b_{rc} - \tau_{rck})}. The positive discrimination
 \eqn{a_{rc}} equals one in PCM. The crossing is
@@ -43,7 +47,9 @@ With small discrimination, adjacent-category odds change slowly with
 ability. A crossing can then be imprecise even when the model converges.
 Compare the width of the interval with differences that matter on the
 ability scale. The table applies no discrimination cutoff.
+}
 
+\subsection{Which results can be interpreted?}{
 Read the printed result in three steps. First check whether the optimizer
 converged. Then check fit readiness and the interval status of each requested
 crossing. A likelihood boundary can prevent finite estimates even after
@@ -66,6 +72,7 @@ An unused category can occur in an identifiable model. Counts alone
 do not determine whether a crossing is estimable. A failed calibration
 audit withholds the crossings for the whole calibration. If the fit
 requires review, inspect \code{readiness} before using point estimates.
+}
 }
 \value{
 A list of class \code{mfrm_step_thresholds} with the following components.
@@ -107,6 +114,10 @@ on reading the discrimination and interval width together.}
 ratings or a connected assignment without cycles the difference is zero.
 A positive rank difference alone does not establish test validity.}
 }
+\seealso{
+\code{\link{fit_mfrm}} for additive and pair-specific steps,
+\code{\link{compute_information}} for probability curves and conditional precision.
+}
 \examples{
 d <- load_mfrmr_data("example_core")
 fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "PCM",
@@ -116,13 +127,25 @@ fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "PCM",
 pairs <- data.frame(Rater = c("R01", "R02"), Criterion = "Content")
 result <- mfrm_step_thresholds(fit, pairs, covariance = TRUE)
 print(result)
+# A higher crossing means more ability is required for the same adjacent odds.
+subset(result$table, From == 2,
+       select = c(LevelA, LevelB, From, To, Estimate, Lower, Upper,
+                  Discrimination, IntervalWidth, Status, IntervalStatus))
+# These counts use all calibration pairs, even though we requested just two.
 head(result$unused_categories)
-result$table[, c("LevelA", "LevelB", "From", "To", "Estimate",
-                 "Discrimination", "IntervalWidth", "Status", "IntervalStatus")]
+# With fractional marks, Category uses the original grades.
+half <- subset(d, Person \%in\% sprintf("P\%03d", 1:12))
+grades <- seq(1, 2.5, by = .5)
+half$Score <- grades[half$Score]
+half_fit <- fit_mfrm(half, "Person", c("Rater", "Criterion"), "Score",
+                     model = "PCM", step_formula = ~ Rater + Criterion,
+                     rating_levels = grades)
+unused <- mfrm_step_thresholds(half_fit)$unused_categories
+subset(unused, LevelA == "R02" & LevelB == "Accuracy")
 # Difference between two 2-to-3 crossings, on the same ability scale.
 i <- which(result$table$From == 2)
 if (result$readiness$ready && all(result$table$IntervalStatus[i] == "available")) {
-  # At each estimated crossing the model predicts equal adjacent probabilities.
+  # At the crossing, categories 2 and 3 tie. Other grades are possible.
   pairs$theta <- result$table$Estimate[i]
   p <- predict(fit, newdata = pairs, type = "probs")
   print(p)

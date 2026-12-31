@@ -85,7 +85,7 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
   linked <- unique(pairs$person[support$Invariant[pairs$rater]])
   linked_n <- c(sum(ref[linked]), sum(!ref[linked]))
   split <- setdiff(shared, anchors)
-  ready <- .mfrm_readiness(fit)
+  ready <- .mfrm_test_readiness(fit)
   refitted <- length(split) > 0L && ready$ready && min(linked_n) >= 2L
   if (refitted) {
     common_fit <- fit
@@ -130,7 +130,12 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
   estimate <- se <- rep(NA_real_, nrow(L))
   use <- which(status == "provided")
   if (length(use)) {
+    # A supported linear combination can cancel a shift that affects its
+    # individual coefficients. Use the original covariance only after the
+    # requested rows have passed their own support test above.
     V <- stats::vcov(fit, component = "population", se_type = se_type)
+    if (se_type == "sandwich" && length(.mfrm_check_facet_sandwich(fit)[["single_person_population"]]))
+      V <- fit$xi_covariance_sandwich
     keys <- paste0("Pop:", names(b))
     if (anyDuplicated(keys) || anyDuplicated(rownames(V)) || anyDuplicated(colnames(V)) ||
         !all(keys %in% rownames(V)) || !all(keys %in% colnames(V))) {
@@ -205,10 +210,11 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
 # one facet. The joint design puts population columns before facet locations.
 .mfrm_single_person_contrast <- function(enc, L, facet_cols = NULL, alpha = NULL,
                                          exclude_interactions = FALSE) {
-  lost <- logical(nrow(L))
+  n <- if (is.null(L)) sum(enc$facet_n_levels[seq_along(enc$base_facets)]) else nrow(L)
   person <- enc$person0 + 1L
   population <- if (identical(enc$pop_mode, 1L)) enc$pop_X_mat[person, , drop = FALSE] else
     matrix(0, length(person), 0L)
+  if (is.null(L)) n <- n + ncol(population)
   if (ncol(population)) {
     if (length(enc$person_anchor)) population[is.finite(enc$person_anchor[person]), ] <- 0
     # Full-predictor slopes cancel from every row. Ability-only slopes
@@ -221,12 +227,44 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
   keys <- cbind(population, enc$facet_mat0)[rows, , drop = FALSE]
   first <- !duplicated(keys)
   shared <- duplicated(keys, fromLast = TRUE)[first]
-  if (all(shared)) return(lost)
+  if (all(shared)) return(logical(n))
   rows <- rows[first]
   owner <- person[rows]
   owner[shared] <- 0L
 
   B <- .mfrm_population_location_design(enc, population, rows, exclude_interactions)
+  blocks <- if (is.null(L)) {
+    lapply(seq_along(enc$base_facets), function(f) .mfrm_facet_basis(enc, f))
+  } else list(L)
+  cols <- if (is.null(L)) .mfrm_facet_block_columns(blocks, ncol(population)) else
+    list(if (is.null(facet_cols)) seq_len(ncol(L)) else ncol(population) + facet_cols)
+  # Check the regression coefficients along with the facet locations in
+  # one decomposition. The SD is not a column of the mean design.
+  if (is.null(L) && ncol(population)) {
+    blocks <- c(blocks, list(diag(ncol(population))))
+    cols <- c(cols, list(seq_len(ncol(population))))
+  }
+  .mfrm_single_person_rank(B, owner, blocks, cols)
+}
+
+.mfrm_fixed_contrast <- function(weights, basis, free_coef) {
+  if (!ncol(free_coef)) return(rep(TRUE, nrow(weights)))
+  b_row <- rowSums(abs(basis))
+  contrib_scale <- apply(abs(weights), 1L, function(w) max(w * b_row, 0))
+  apply(abs(free_coef), 1L, max) <= 100 * .Machine$double.eps * contrib_scale
+}
+
+.mfrm_facet_block_columns <- function(blocks, start = 0L) {
+  width <- vapply(blocks, ncol, integer(1))
+  offset <- start + cumsum(width) - width
+  Map(function(i, n) i + seq_len(n), offset, width)
+}
+
+# Evaluate any number of facet blocks in one pass. Fixed coordinates
+# have zero columns. Columns for nuisance parameters stay in the design.
+.mfrm_single_person_rank <- function(B, owner, blocks, cols) {
+  lost <- logical(sum(vapply(blocks, nrow, integer(1))))
+  if (!ncol(B)) return(lost)
   scale <- apply(abs(B), 2L, max)
   scale[scale == 0] <- 1
   B <- sweep(B, 2L, scale, "/")
@@ -235,19 +273,75 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
   Q <- qr.Q(qr(B, tol = 1e-10))
   trace <- rowsum(rowSums(Q^2), owner, reorder = FALSE)
   candidates <- as.integer(rownames(trace)[trace[, 1L] >= 1 - sqrt(.Machine$double.eps)])
-  cols <- if (is.null(facet_cols)) seq_len(ncol(L)) else ncol(population) + facet_cols
-  target <- sweep(L, 2L, scale[cols], "/")
+  if (!any(candidates != 0L)) return(lost)
+  target <- Map(function(L, j) if (length(j)) sweep(L, 2L, scale[j], "/") else L, blocks, cols)
   for (i in candidates[candidates != 0L]) {
     # Keep both the original facet constraints and the target weights.
     rest <- B[owner != i, , drop = FALSE]
-    if (!nrow(rest)) return(unname(rowSums(abs(target)) > 0))
+    if (!nrow(rest)) return(unlist(lapply(target, function(t) rowSums(abs(t)) > 0), use.names = FALSE))
     rank <- qr(rest, tol = 1e-10)$rank
     if (rank == ncol(B)) next
     # Use the same rank rule as calibration and an orthonormal null basis.
-    null <- svd(rest, nu = 0L, nv = ncol(B))$v[cols, seq_len(ncol(B)) > rank, drop = FALSE]
-    lost <- lost | rowSums(abs(target %*% null)) > 1e-10 * rowSums(abs(target))
+    null <- svd(rest, nu = 0L, nv = ncol(B))$v[, seq_len(ncol(B)) > rank, drop = FALSE]
+    lost <- lost | unlist(Map(function(t, j) {
+      rowSums(abs(t %*% null[j, , drop = FALSE])) > 1e-10 * rowSums(abs(t))
+    }, target, cols), use.names = FALSE)
   }
   unname(lost)
+}
+
+# The public facet covariance is for the reported locations. A supported
+# difference can cancel a common shift that affects both endpoints, so its
+# covariance must still be computed from the fitted free coordinates.
+.mfrm_check_facet_sandwich <- function(fit, prep = NULL) {
+  cached <- !is.null(fit[["single_person_facets"]]) &&
+    (!identical(fit$method, "MML") || !is.null(fit[["single_person_population"]]))
+  if (!isTRUE(fit$readiness$ready) || cached ||
+      !fit$method %in% c("MML", "MML_testlet") || !NROW(fit$facets)) return(fit)
+  single <- if (identical(fit$method, "MML_testlet")) {
+    .testlet_single_person(fit, prep = prep)
+  } else .mfrm_single_person_contrast(fit$encoding, NULL, alpha = fit$alpha_obs,
+    exclude_interactions = isTRUE(fit$control$interaction_l2_pen > 0) &&
+      !isTRUE(fit$control$facet_l2_pen > 0))
+  if (identical(fit$method, "MML")) {
+    facets <- seq_len(NROW(fit$facets))
+    population <- which(single[-facets])
+    fit$single_person_population <- population
+    if (length(population)) fit$population$table$SandwichSE[population] <- NA_real_
+    single <- single[facets]
+  }
+  fit$single_person_facets <- which(single)
+  if (any(single)) {
+    fit$facets$SandwichSE[single] <- NA_real_
+    for (f in unique(fit$facets$Facet[single])) {
+      V <- fit$covariance_sandwich[[f]]
+      if (!length(V)) next
+      ids <- fit$facets$Level[single & fit$facets$Facet == f]
+      V[ids, ] <- V[, ids] <- NA_real_
+      fit$covariance_sandwich[[f]] <- V
+    }
+  }
+  fit
+}
+
+# Mask the public covariance only. Supported contrasts use the original
+# joint covariance after a separate check of their own estimability.
+.mfrm_population_sandwich <- function(fit) {
+  V <- fit$xi_covariance_sandwich
+  single <- .mfrm_check_facet_sandwich(fit)[["single_person_population"]]
+  if (length(single) && is.matrix(V)) {
+    i <- fit$xi_layout$n_xi + single
+    V[i, ] <- V[, i] <- NA_real_
+  }
+  V
+}
+
+.mfrm_contrast_sandwich <- function(fit, facet, basis, cols) {
+  V <- fit$covariance_sandwich[[facet]]
+  if (!any(fit$facets$Facet[fit[["single_person_facets"]]] == facet)) return(V)
+  free <- if (inherits(fit, "mfrm_testlet")) fit$vcov_free_sandwich else fit$xi_covariance_sandwich
+  if (!is.matrix(free) || !length(cols) || max(cols) > nrow(free)) return(V)
+  basis %*% free[cols, cols, drop = FALSE] %*% t(basis)
 }
 
 # Only a deliberate choice of invariant raters can trigger a second calibration.

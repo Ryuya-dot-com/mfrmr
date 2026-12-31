@@ -29,6 +29,49 @@
   }, character(1))
 }
 
+# Check each candidate on its own scale before its endpoints can affect
+# other columns. A constant replicate needs the other columns' scale.
+.mfrm_batch_span_errors <- function(scores, design, keep, valid, owner, support, lower, upper) {
+  rows <- which(keep)
+  errors <- rep(NA_character_, ncol(scores))
+  covered <- if (!is.null(support) && !is.null(owner)) {
+    trimws(as.character(design[[owner]][rows])) %in% .mfrm_support_levels(support, FALSE)
+  }
+  constant <- rep(FALSE, ncol(scores))
+  for (i in which(valid)) {
+    used <- !is.na(scores[, i])
+    y <- round(scores[used, i])
+    lo <- lower %||% min(y, as.double(support$Min))
+    hi <- upper %||% max(y, as.double(support$Max))
+    if (lo == hi && is.null(lower) && is.null(upper)) {
+      constant[i] <- TRUE
+      next
+    }
+    declared <- !is.null(support) && (is.null(owner) || all(covered[used]))
+    errors[i] <- tryCatch({
+      .mfrm_check_category_span(y, lo, hi,
+        rmin_declared = !is.null(lower) || (declared && min(support$Min) <= min(y)),
+        rmax_declared = !is.null(upper) || (declared && max(support$Max) >= max(y)),
+        input_rows = rows[used], caller = "mfrm_batch_fit()")
+      NA_character_
+    }, error = conditionMessage)
+  }
+  varying <- valid & !constant & is.na(errors)
+  if (any(constant) && any(varying)) {
+    limits <- range(round(scores[, varying, drop = FALSE]), na.rm = TRUE)
+    for (i in which(constant)) {
+      used <- !is.na(scores[, i])
+      y <- round(scores[used, i])
+      errors[i] <- tryCatch({
+        .mfrm_check_category_span(y, min(y, limits), max(y, limits),
+                                  input_rows = rows[used], caller = "mfrm_batch_fit()")
+        NA_character_
+      }, error = conditionMessage)
+    }
+  }
+  errors
+}
+
 # Positions are local to a call. User keys survive column permutations and splitting.
 .mfrm_batch_keys <- function(n, input_names, replicate_id, FUN, return_fits, person_data = NULL) {
   if (!is.null(FUN) && !is.function(FUN)) stop("`FUN` must be a function or NULL.", call. = FALSE)

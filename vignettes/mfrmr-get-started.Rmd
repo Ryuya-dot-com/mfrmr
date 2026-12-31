@@ -24,6 +24,51 @@ decision? Follow the five steps below using the example data included
 with `mfrmr`. To reopen this guide in R, run
 `vignette("mfrmr-get-started", package = "mfrmr")`.
 
+### Try the calibration in a browser
+
+With mfrmr 0.4.26 and Shiny 1.7.0 or later, run `mfrmr::mfrmr_viewer()`
+in an interactive R console. The viewer runs on your computer.
+
+1. Under **Example**, choose **Compare raters**. Each of 48 writers
+   (`Person`) has a `Score` from 1 to 4 for each `Rater` and `Criterion`
+   combination. Check that there are 768 ratings.
+2. Keep RSM with MML and click **Fit model**. Open **First Read**.
+   Start with **Essential** and use **Technical details** to investigate
+   a warning. Check overall convergence and each writer's interval
+   separately.
+3. In **Measures**, use **Compare two levels** to select `Rater`, then
+   `R04` and `R01`. Read the status and interval for R04 minus R01.
+   A positive difference predicts lower marks from R04 for comparable
+   work on the same criterion. Open **Check your interpretation**.
+4. Try **Separate rater teams**. Compare R02 with R01. Select **Keep comparison**, then compare R04 with
+   R01. The first pair scored the same 24 writers. The second pair
+   shares no writers and the viewer withholds the interval. A missing
+   interval leaves the difference unresolved.
+
+**Check the records.** In **Incomplete assignments**, open **Data audit**.
+All 282 rows have scores, yet the supplied plan lists 288 assignments.
+Six rows are absent. For your own data, anonymize both files first,
+including unused columns. Choose **Import CSV**, set **Unit ID**, **Score**
+and the facets, then select **Use an assignment plan** if you have one.
+Use matching column names and IDs for the unit, all selected facets and
+any **Response ID**. For decimal grades, choose **List all scores** and
+include every allowed grade. Check **Descriptive statistics** and the
+assignment network before fitting.
+
+**Keep comparisons.** Check the selection beside the download buttons.
+Use **Keep comparison** before changing a pair. The files include kept
+comparisons and the current pair. Refitting clears them. Each interval
+is pointwise, without an adjustment for multiple comparisons.
+
+**Keep a record.** Review **Analysis history** before switching examples,
+resetting or loading new data. These actions clear the history. Changing
+fit settings clears the fit. **Save report (HTML)** preserves the results
+without refitting. **Save R script** and **Save Quarto (.qmd)** let you
+repeat the final analysis. All three include the full ratings and any
+plan, with all columns and IDs. **Render Quarto HTML** reruns the analysis
+using the Quarto CLI, `knitr` and `rmarkdown`. Interrupt R to stop the
+viewer. Continue below for pass decisions and rater contrasts.
+
 ## 1. Prepare your rating sheet
 
 `mfrmr` expects **long format**, with one row per observed rating (omit missing
@@ -33,6 +78,7 @@ with one column per criterion, reshape it first with base R `stats::reshape()`
 
 ```{r reshape-example}
 library(mfrmr)
+packageVersion("mfrmr")
 
 wide <- data.frame(
   Person = c("P01", "P02"),
@@ -82,6 +128,74 @@ conn <- check_mfrm_connectivity(
 c(connected = conn$connected, subsets = conn$n_subsets)
 ```
 
+### Did the raters score the same performance?
+
+Two judges can rate the same writer but read different essays. If your
+file has an essay or recording ID, check both ways of linking the judges.
+Here we use two takes of the same script to illustrate the difference.
+
+```{r overlap-by-take}
+takes <- data.frame(Script = rep(c("A", "B"), each = 4),
+                    Listener = rep(letters[1:4], 2),
+                    Take = rep(c(1, 1, 2, 2), 2),
+                    Score = c(1, 2, 3, 2, 3, 2, 1, 2))
+links <- check_mfrm_connectivity(
+  takes, "Script", "Listener", "Score", rater_facet = "Listener",
+  response_id = "Take", rating_min = 1, rating_max = 3
+)
+print(links)
+summary(links, unit = "response")$pair_counts
+```
+
+All four listeners share both scripts. Only two of six listener pairs
+heard the same recordings. To compare the two groups on identical audio,
+ask listeners from each group to rate common recordings. When fitting
+with `fit_mfrm()`, put the scorer column in `facets`. In a workflow,
+`mfrm_analysis()` also accepts `rater_facet` to identify that column.
+
+### Which end of the scale means more of the trait?
+
+For the writing example below, high marks are desirable. For a speech study
+a high mark might instead mean a strong perceived accent. A high person
+measure then points toward a stronger perceived accent. A higher rater
+location, with the default sign, predicts a weaker perceived accent on
+the same speech sample. A rater location alone cannot establish bias.
+
+In version 0.4.26 you can name the endpoints in `direction`. Keep the
+original grades and set the full scale even in a subset. A named scale
+without a decision rule rejects pass/fail cuts. For a justified cut, set
+`decision` to `"higher"` or `"lower"`. Both include an exact tie.
+Run `example(mfrm_analysis)` for a complete speech example.
+
+```{r grade-meaning}
+accent <- list(construct = "Perceived accentedness",
+               low_label = "No perceived accent",
+               high_label = "Strong perceived accent",
+               decision = "none")
+# A small count example only. Each row is a separate rating.
+speech <- expand.grid(Speaker = 1:7, Rater = LETTERS[1:3],
+                      stringsAsFactors = FALSE)
+speech$Grade <- c(2:8, 1:7, 3:9)
+sheet <- describe_mfrm_data(speech, "Speaker", "Rater", "Grade",
+                            rating_min = 1, rating_max = 9,
+                            direction = accent)
+sheet$direction_note
+sheet$category_use
+```
+
+Each rater used seven of the nine permitted grades. The missing endpoints
+are different. Keep the same 1 to 9 rubric for all three raters. Only
+restrict `category_support` when the scoring rules actually exclude grades.
+Shared thresholds can draw on all raters. If you fit separate thresholds,
+check `fit$steps$Identified` and `fit$readiness$reason_codes` before reporting
+them. Numerical convergence alone cannot establish identification.
+
+If you link a new cohort with `anchor_to_baseline()`, the linked fit
+keeps the baseline labels and decision rule. Check `linked$fit$direction`
+against `base_fit$direction`. Supply the new assignment records and read
+`summary(linked$fit)$category_use` for the new cohort. A change in which
+grades were used does not change the rubric or authorize a pass mark.
+
 ## 2. Check who passes and how the raters differ
 
 Suppose each writer submitted one essay. We will examine two possible
@@ -98,20 +212,30 @@ wf <- mfrm_analysis(
   person = "Person",
   facets = c("Rater", "Criterion"),
   score = "Score",
-  model = "RSM",
+  model = "RSM", method = "MML",
   rating_min = 1L,
   rating_max = 4L,
-  cut_scores = c(2.5, 3.0)
+  cut_scores = list(fair = c(2.5, 3.0))
 )
 
-glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
+glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status",
+             "person_interval_status", "person_interval_reason")]
 tidy(wf, "raters")[c("term", "estimate", "std.error", "fair_m", "infit_mnsq", "flag")]
 summary(wf)$decisions[c("CutFairM", "TotalPersons", "DecisionEligible", "PassCount",
                         "PendingCount", "ProbabilityBasis")]
+summary(wf)$decisions[c("CutFairM", "CutLogit", "PersonIntervalStatus",
+                        "ModelIntervalCount", "Available_ModelSE", "Borderline90_ModelSE")]
 plot(wf, type = "wright")
 ```
 
 At the 2.50 Fair Average cut, 26 of 48 eligible writers pass and none are pending. Use the eligible count at each cut as the denominator. Review uncertainty near the cut separately. A pending decision leaves the outcome unresolved.
+
+Here 2.50 points corresponds to about -0.01565 logits. Using zero instead
+would change P039's decision. The 15 writers flagged at 2.50 have conditional
+posterior probabilities strictly between 0.05 and 0.95. This count can
+differ from the number of 95% Real SE bars crossing the equivalent logit cut.
+If the screen is unavailable, report it as missing. Verify the scoring
+records before acting on a point decision.
 
 **How to read the rater table**
 

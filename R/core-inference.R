@@ -193,7 +193,15 @@
 }
 
 .mfrm_checked_interactions <- function(fit, readiness) {
-  x <- fit$interactions
+  .mfrm_checked_terms(fit$interactions, fit, readiness)
+}
+
+.mfrm_checked_explanatory <- function(fit, readiness) {
+  if (!NROW(fit$explanatory)) return(fit$explanatory)
+  .mfrm_checked_terms(fit$explanatory, fit, .mfrm_test_readiness(fit, readiness))
+}
+
+.mfrm_checked_terms <- function(x, fit, readiness) {
   if (NROW(x) && !isTRUE(readiness$ready)) {
     x[c("z", "pValue")] <- NA_real_
     if (!identical(.mfrm_joint_wald(fit, readiness), "review"))
@@ -295,7 +303,7 @@
   # An explicit block size always requests the bounded-memory calculation.
   if (missing(block) && N <= 800L && length(groups) <= 10L &&
       all(unlist(sizes, use.names = FALSE) > 0L)) {
-    covariance <- .mfrm_gstudy_centered(groups, variance, sizes)
+    covariance <- .mfrm_gstudy_centered(groups, variance)
     out <- inverse %*% covariance %*% t(inverse)
     # Recompute in the original order near cancellation, the variance floor,
     # or df = 1. Roundoff there can change which intervals are reported.
@@ -311,29 +319,24 @@
   (out + t(out)) / 2
 }
 
-.mfrm_gstudy_centered <- function(groups, variance, sizes) {
+.mfrm_gstudy_centered <- function(groups, variance) {
   # H centers the ratings. With C = H V H, half the trace covariance
   # is the sum of squared entries of Z_s' C Z_t divided by group sizes.
   N <- length(groups[[1L]])
-  k <- length(groups)
   V <- matrix(0, N, N)
+  # Only rows in the same group share this variance. For the residual,
+  # group IDs in row order also leave both rowsum operations unchanged.
+  in_order <- vapply(groups, identical, logical(1), seq_len(N))
   for (u in which(variance > 0)) {
-    g <- groups[[u]]
-    V <- V + variance[u] * outer(g, g, "==")
-  }
-  means <- rowMeans(V)
-  V <- sweep(V - means, 2L, means, "-") + mean(means)
-  covariance <- matrix(0, k, k)
-  for (s in seq_len(k)) {
-    # rowsum orders the rows by group ID, matching tabulate().
-    first <- t(rowsum(V, groups[[s]], reorder = TRUE))
-    for (j in seq_len(s)) {
-      cells <- rowsum(first, groups[[j]], reorder = TRUE)
-      covariance[s, j] <- covariance[j, s] <-
-        2 * sum(cells^2 / outer(sizes[[j]], sizes[[s]]))
+    if (in_order[u]) {
+      diag(V) <- diag(V) + variance[u]
+    } else {
+      for (idx in split(seq_len(N), groups[[u]]))
+        V[idx, idx] <- V[idx, idx] + variance[u]
     }
   }
-  covariance
+  means <- rowMeans(V)
+  mfrm_cpp_centered_trace(V, means, mean(means), lapply(groups, as.integer))
 }
 
 .mfrm_gstudy_blocked <- function(groups, variance, sizes, block) {
@@ -345,36 +348,51 @@
   # For each s, cache at most one block of centered group means in total.
   # Larger cross-tabs stay sparse and are centered after selecting a block.
   limit <- as.double(N) * min(block, N - 1L) / k
+  # With one observation per level the cross-tabulation is an indicator.
+  singleton <- vapply(sizes, function(x) all(x == 1L), logical(1))
+  counts <- Map(function(n, g) n[g], sizes, groups)
+  proportions <- lapply(counts, `/`, N)
   tables <- lapply(seq_len(k), function(s) lapply(active, function(u) {
+    if (singleton[s] || singleton[u] || s == u) return(NULL)
     cu <- Matrix::crossprod(Z[[s]], Z[[u]])
     if (prod(dim(cu)) > limit) return(cu)
     sweep(as.matrix(cu) / sizes[[s]], 2L, sizes[[u]] / N, "-")
   }))
+  # Every row in a level of s has the same centered group means. Form them
+  # only for the distinct levels needed on each side of the trace product.
+  means <- function(s, rows, cols) {
+    id <- groups[[s]][rows]
+    first <- !duplicated(id)
+    rows <- rows[first]
+    gs <- id[first]
+    times <- rep.int(length(rows), length(cols))
+    out <- matrix(0, length(rows), length(cols))
+    for (j in seq_along(active)) {
+      u <- active[j]
+      gu <- groups[[u]][cols]
+      cu <- tables[[s]][[j]]
+      if (singleton[s] || s == u) {
+        value <- groups[[u]][rows] == rep.int(gu, times)
+        value <- value - rep.int(proportions[[u]][cols], times)
+      } else if (singleton[u]) {
+        value <- (gs == rep.int(groups[[s]][cols], times)) / counts[[s]][rows] - 1 / N
+      } else if (is.matrix(cu)) {
+        value <- cu[gs, gu, drop = FALSE]
+      } else {
+        value <- as.matrix(cu[gs, gu, drop = FALSE]) / counts[[s]][rows]
+        value <- value - rep.int(proportions[[u]][cols], times)
+      }
+      out <- out + variance[u] * value
+    }
+    if (all(first)) out else out[match(id, gs), , drop = FALSE]
+  }
   covariance <- matrix(0, k, k)
   for (start in seq.int(1L, N, by = block)) {
     idx <- seq.int(start, min(N, start + block - 1L))
     left <- right <- vector("list", k)
     for (s in seq_len(k)) {
-      gs <- groups[[s]]
-      L <- R <- matrix(0, N, length(idx))
-      for (j in seq_along(active)) {
-        u <- active[j]
-        gu <- groups[[u]]
-        cu <- tables[[s]][[j]]
-        if (is.matrix(cu)) {
-          l <- cu[gs, gu[idx], drop = FALSE]
-          r <- t(cu[gs[idx], gu, drop = FALSE])
-        } else {
-          l <- as.matrix(cu[gs, gu[idx], drop = FALSE]) / sizes[[s]][gs]
-          l <- sweep(l, 2L, sizes[[u]][gu[idx]] / N, "-")
-          r <- t(as.matrix(cu[gs[idx], gu, drop = FALSE]) / sizes[[s]][gs[idx]])
-          r <- r - sizes[[u]][gu] / N
-        }
-        L <- L + variance[u] * l
-        R <- R + variance[u] * r
-      }
-      left[[s]] <- as.vector(L)
-      right[[s]] <- as.vector(R)
+      left[[s]] <- as.vector(means(s, seq_len(N), idx))
+      right[[s]] <- as.vector(t(means(s, idx, seq_len(N))))
     }
     covariance <- covariance + 2 * crossprod(do.call(cbind, left), do.call(cbind, right))
   }
@@ -414,7 +432,10 @@
   gm_jml <- identical(fit$method, "JML") && identical(enc$model, "GPCM")
   if (gm_jml || marginal) result$origin_checked <- TRUE
   if (conditioned) result$conditioned_on_totals <- TRUE
-  if (marginal) result$within_rank <- 0L
+  if (marginal) {
+    result$within_rank <- 0L
+    result$informative_rows_checked <- TRUE
+  }
   if (!ncol(design)) return(result)
   if (!identical(enc$slope_formula, 1L)) design <- alpha * design
   person <- enc$person0 + 1L
@@ -428,7 +449,7 @@
     person <- person[keep]
     alpha <- alpha[keep]
     design <- design[keep, , drop = FALSE]
-  } else if (marginal && length(fit$person$ExtremeFlag) == enc$n_person) {
+  } else if (marginal) {
     # Extreme unanchored persons and extreme unanchored facet levels cannot
     # bridge facet panels within person; keep them in design_all for marginal
     # population_flat checks below.
@@ -514,10 +535,12 @@
 
 .mfrm_current_location_rank <- function(fit) {
   loc <- fit$conditional_location_rank
-  if ((identical(fit$method, "MML") || (identical(fit$model, "GPCM") &&
-       identical(fit$method, "JML"))) && !isTRUE(loc$origin_checked))
-    return(.mfrm_conditional_location_rank(fit))
-  if (is.null(loc) || (identical(fit$method, "MML") && is.null(loc$within_rank)) ||
+  # Earlier score-matrix fits could have a design-only rank even when
+  # origin_checked was present. Recover support from the retained ratings.
+  if (is.null(loc) ||
+      (identical(fit$method, "MML") && (!isTRUE(loc$informative_rows_checked) ||
+        !isTRUE(loc$origin_checked) || is.null(loc$within_rank))) ||
+      (identical(fit$model, "GPCM") && identical(fit$method, "JML") && !isTRUE(loc$origin_checked)) ||
       (identical(fit$method, "CML") && !isTRUE(loc$conditioned_on_totals)))
     return(.mfrm_conditional_location_rank(fit))
   # Older MML fits credited any constant in the combined design.
@@ -532,11 +555,11 @@
 # boundary concentration escapes structural LP separation checks yet can distort
 # the sum-to-zero origin, Fair(M), and pass rates dramatically.
 .mfrm_near_boundary_elements <- function(fit) {
-  empty <- data.frame(
+  empty <- list2DF(list(
     Facet = character(), Level = character(), ObsCount = integer(),
     ExtremeCount = integer(), ExtremeShare = numeric(), Endpoint = character(),
-    Estimate = numeric(), ModelSE = numeric(), stringsAsFactors = FALSE
-  )
+    Estimate = numeric(), ModelSE = numeric()
+  ))
   enc <- fit$encoding
   ft <- fit$facets
   if (is.null(enc) || !is.data.frame(ft) || nrow(ft) == 0L) return(empty)
@@ -544,7 +567,8 @@
   if (!length(pos)) return(empty)
   min_cat <- enc$step_cat_min[enc$step_group0[pos] + 1L]
   max_cat <- enc$step_cat_max[enc$step_group0[pos] + 1L]
-  sc_pos <- enc$score0[pos]
+  at_min <- enc$score0[pos] == min_cat
+  at_max <- enc$score0[pos] == max_cat
   fixed_rows <- .mfrm_fixed_facet_rows(enc, ft)
   fixed_rows <- !is.na(fixed_rows) & fixed_rows
   hits <- list()
@@ -555,32 +579,27 @@
     if (!length(idx_f)) next
     f_obs <- enc$facet_mat0[pos, f] + 1L
     lvl_pos <- match(ft$Level[idx_f], enc$facet_levels[[f]])
-    for (k in seq_along(idx_f)) {
+    # Count endpoints in one pass per facet, including levels with no hits.
+    n <- length(enc$facet_levels[[f]])
+    total <- tabulate(f_obs, n)[lvl_pos]
+    low <- tabulate(f_obs[at_min], n)[lvl_pos]
+    high <- tabulate(f_obs[at_max], n)[lvl_pos]
+    extreme <- pmax.int(low, high)
+    keep <- which(!fixed_rows[idx_f] & total >= 10L & extreme < total &
+                  extreme / total >= 0.95 & total - extreme <= pmax.int(2L, floor(0.02 * total)))
+    for (k in keep) {
       ii <- idx_f[k]
-      lv <- lvl_pos[k]
-      if (is.na(lv) || isTRUE(fixed_rows[ii])) next
-      rr <- which(f_obs == lv)
-      n_tot <- length(rr)
-      if (n_tot < 10L) next
-      n_lo <- sum(sc_pos[rr] == min_cat[rr])
-      n_hi <- sum(sc_pos[rr] == max_cat[rr])
-      endpoint <- if (n_lo >= n_hi) "minimum" else "maximum"
-      n_ext <- max(n_lo, n_hi)
-      if (n_ext > 0L && n_ext < n_tot &&
-          (n_ext / n_tot) >= 0.95 &&
-          (n_tot - n_ext) <= max(2L, floor(0.02 * n_tot))) {
-        hits[[length(hits) + 1L]] <- data.frame(
-          Facet = fnm,
-          Level = as.character(ft$Level[ii]),
-          ObsCount = as.integer(n_tot),
-          ExtremeCount = as.integer(n_ext),
-          ExtremeShare = n_ext / n_tot,
-          Endpoint = endpoint,
-          Estimate = as.numeric(ft$Estimate[ii]),
-          ModelSE = as.numeric(ft$ModelSE[ii]),
-          stringsAsFactors = FALSE
-        )
-      }
+      hits[[length(hits) + 1L]] <- data.frame(
+        Facet = fnm,
+        Level = as.character(ft$Level[ii]),
+        ObsCount = as.integer(total[k]),
+        ExtremeCount = as.integer(extreme[k]),
+        ExtremeShare = extreme[k] / total[k],
+        Endpoint = if (low[k] >= high[k]) "minimum" else "maximum",
+        Estimate = as.numeric(ft$Estimate[ii]),
+        ModelSE = as.numeric(ft$ModelSE[ii]),
+        stringsAsFactors = FALSE
+      )
     }
   }
   if (!length(hits)) empty else do.call(rbind, hits)
@@ -605,11 +624,18 @@
   variance <- 0
   for (start in seq.int(1L, e$n_obs, by = 8192L)) {
     i <- start:min(start + 8191L, e$n_obs)
-    pr <- .mfrm_eval_row_predictions(eta[i], fit$step_cumulative, e$step_group0[i],
+    # A point mass often gives identical logits across people. Match exact
+    # (logit, ladder) pairs, then sum in the original observation order.
+    location <- eta[i]
+    group <- e$step_group0[i]
+    key <- match(location, location) + length(i) * as.double(group)
+    keep <- !duplicated(key)
+    index <- match(key, key[keep])
+    pr <- .mfrm_eval_row_predictions(location[keep], fit$step_cumulative, group[keep],
       e$step_cat_min, e$step_cat_max, e$rating_min)
-    total <- total + sum(log(pr$probs[cbind(seq_along(i), e$score0[i] + 1L)]))
-    residual[i] <- e$score0[i] + e$rating_min - pr$expected
-    variance <- variance + sum(pr$variance)
+    total <- total + sum(log(pr$probs[cbind(index, e$score0[i] + 1L)]))
+    residual[i] <- e$score0[i] + e$rating_min - pr$expected[index]
+    variance <- variance + sum(pr$variance[index])
   }
   # Right derivative with respect to variance at zero, holding all other
   # coefficients fixed. Combine a person's rows before squaring their score.
@@ -670,7 +696,8 @@
   V <- fit$xi_covariance_model
   # Selection withholding removes the inverse after checking the original
   # information. Retain the numerical verdict when re-reading that fit.
-  if (length(.mfrm_calibration_hold(fit)) && !is.null(fit[["readiness"]]) && all(is.na(V))) {
+  if ((length(.mfrm_calibration_hold(fit)) || nzchar(.mfrm_record_reason(fit))) &&
+      !is.null(fit[["readiness"]]) && all(is.na(V))) {
     reasons <- c(reasons, intersect(fit$readiness$reason_codes, c("structural_information_unavailable",
       "scale_weakly_identified", "population_variance_not_resolved")))
     V <- NULL
@@ -995,6 +1022,10 @@
 
 # Give one first check. Keep all reasons on the result for follow-up.
 .mfrm_review_action <- function(codes, interactions = NULL, local_readiness = NULL) {
+  if ("local_dependence" %in% codes)
+    return("Dependent ratings do not provide independent evidence. Obtain independent ratings or model the shared impression.")
+  if ("rating_record_review_changed" %in% codes)
+    return("Refit with the original rating records before using these comparisons.")
   if ("score_dependent_missing" %in% codes)
     return("Recover the assigned ratings or use a validated model of score-dependent retention before interpreting the calibration.")
   if (any(codes %in% c("selection_history_unverified", .mfrm_observation_codes)))
@@ -1225,10 +1256,10 @@
   )
 }
 
-.mfrm_refresh_steps <- function(fit) {
+.mfrm_refresh_steps <- function(fit, audit = NULL) {
   previous <- fit$step_support_audit
   if (identical(previous$version, 2L) || is.null(fit$encoding)) return(fit)
-  audit <- .mfrm_step_support_audit(fit)
+  if (is.null(audit)) audit <- .mfrm_step_support_audit(fit)
   steps <- fit$steps
   held <- audit$unidentified_step
   if (length(held) != nrow(steps)) return(fit)

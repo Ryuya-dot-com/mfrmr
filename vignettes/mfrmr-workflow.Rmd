@@ -544,7 +544,7 @@ To audit whether individual pass/fail classifications depend on a single examine
 ```{r fixed-score-influence}
 pilot <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score", method = "MML")
 bundle <- mfrm_calibration_bundle(pilot, "pilot-v1")
-check <- score_mfrm_bundle(bundle, ratings, leave_one_out = "Rater", cut_scores = 0)
+check <- score_mfrm_bundle(bundle, ratings, leave_one_out = "Rater", cut_scores = list(logit = 0))
 check$influence_summary
 subset(check$influence, !Comparable | DecisionChanged,
        select = c(Level, Person, BaselineEstimate, Estimate, Change, Status))
@@ -561,7 +561,7 @@ first <- unique(ratings[ratings$Rater == "R01", c("Rater", "Criterion")])
 second <- transform(first, Rater = "R04")
 grid <- seq(-5.475, 5.475, by = 0.05)
 paired <- classification_table(pilot, first, additional_plan = second,
-    cut_scores = 0, theta = grid, theta_weights = dnorm(grid))$additional
+    cut_scores = list(logit = 0), theta = grid, theta_weights = dnorm(grid))$additional
 paired$marginal
 paired$by_score[, c("RawSum", "WLE", "Changed", "Corrected", "Worsened",
                     "ErrorReduction")]
@@ -637,7 +637,7 @@ predict(fit_testlet, newdata = new_ratings, type = "fair_score")
 Compare examinee cut-score decisions and rater contrasts between the additive `MML` calibration (`pilot`) and the random-testlet calibration (`fit_testlet`) on the same data:
 
 ```{r testlet-comparison}
-sensitivity <- compare_mfrm(pilot, fit_testlet, cut_scores = c(pass = 0),
+sensitivity <- compare_mfrm(pilot, fit_testlet, cut_scores = list(logit = c(pass = 0)),
     facet_contrasts = list(pair = c(R01 = 1, R02 = -1)), tolerance = .30)
 sensitivity$score_summary
 sensitivity$classification
@@ -646,7 +646,7 @@ sensitivity$contrasts[, c("Contrast", "FirstLower", "FirstUpper",
                           "SecondLower", "SecondUpper", "DecisionChanged")]
 ```
 
-For frozen testlet EAP scoring and shrunk-EAP classification forecasts, see `mfrm_calibration_bundle(fit_testlet, ...)` and `classification_table(fit_testlet, ...)$eap_normal` in `vignette("mfrmr-rating-dependence", package = "mfrmr")` and the cut-score guide (`articles/cut-scores-and-rescoring.html`).
+Positive testlet variance requires complete response patterns for EAP decisions. For frozen testlet scoring and classification forecast limits, see `mfrm_calibration_bundle(fit_testlet, ...)` and `classification_table(fit_testlet, ...)$eap_normal` in `vignette("mfrmr-rating-dependence", package = "mfrmr")` and the cut-score guide (`articles/cut-scores-and-rescoring.html`).
 
 In `200` simulated four-judge `RSM` calibrations with true judge-within-person variance `0.31` $\text{logit}^2$ (`24,000` new examinees scored by three judges on four criteria), additive `MML` 95% intervals covered true ability for `84.4%` of examinees (mean width `1.30` logits) versus `94.3%` under the one-stage testlet model (mean width `1.74` logits), while point RMSE stayed nearly identical (`0.460` vs `0.457`). Across `18,000` new examinees in a three-task, two-judge-per-task design with both task and judge-within-task variance, ability coverage rose from `69–70%` (additive `MML`) to `90–91%` (task-only testlet) and `94–95%` (two-stage testlet). Always track both total planned examinees and intervals returned when evaluating scoring models.
 

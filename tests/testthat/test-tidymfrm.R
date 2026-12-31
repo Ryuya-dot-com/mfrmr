@@ -144,7 +144,9 @@ test_that("Workflow plots render and monochrome colors have equal RGB channels",
     }
     dash <- plot(wf, type = "dashboard", palette = pal, draw = TRUE)
     expect_s3_class(dash, "tidymfrm_dashboard")
-    expect_true(all(vapply(dash, function(p) is.null(p$labels$caption), logical(1))))
+    # Keep scope visible even when optional notes are hidden.
+    expect_true(all(vapply(dash[1:3], function(p) is.null(p$labels$caption), logical(1))))
+    expect_identical(dash$fourth$labels$caption, "Random Rater, Criterion. Point projections only.")
   }
   noted <- plot(wf, type = "dashboard", draw = FALSE, show_notes = TRUE)
   expect_identical(names(noted), c("wright", "raters", "steps", "fourth"))

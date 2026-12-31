@@ -43,7 +43,7 @@ Standard S3 methods (\code{anova}, \code{predict}, \code{coef}, \code{vcov}, \co
 \method{as.data.frame}{tidymfrm}(x, row.names = NULL, optional = FALSE,
   component = c("facets", "raters", "persons", "steps", "slopes",
     "population", "explanatory", "interactions", "g_study", "d_study",
-    "dff", "dff_pairwise", "drift", "testlet"), ...)
+    "dff", "dff_pairwise", "drift", "testlet", "category_use"), ...)
 \method{mfrm_d_study}{tidymfrm}(x, design_grid = NULL, ..., plan = NULL)
 }
 \arguments{
@@ -101,6 +101,11 @@ G-Study and any fixed anchors. It clears diagnostics, bootstrap results,
 drift and benchmark comparisons, companion testlets and method comparisons.
 Rerun diagnosis before extracting rater flags. For model comparisons inspect
 \code{anova(wf, other)$table} and the availability of a likelihood-ratio test.
+}
+\seealso{
+\code{\link{mfrm_analysis}}, \code{\link{mfrmr-s3-methods}},
+\code{\link{glance}}, \code{\link{tidy}}, \code{\link{augment}},
+\code{\link{mfrmr_messages}}
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")

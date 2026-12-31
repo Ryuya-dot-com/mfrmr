@@ -10,6 +10,7 @@
 
 .mfrm_checked_facets <- function(fit, tb = fit$facets, comparison = FALSE) {
   if (!NROW(tb) || (!is.null(fit$error) && nzchar(fit$error))) return(tb)
+  if (.mfrm_gmfrm_unidentified(fit)) tb <- .mfrm_clear_fair_scores(tb)
   flat <- NULL
   if (identical(fit$method, "JML")) {
     audit <- .mfrm_current_boundary(fit)
@@ -142,6 +143,8 @@
 }
 
 .mfrm_report_facet_locations <- function(fit, tb = fit$facets, show_fixed = TRUE, comparison = FALSE) {
+  if (missing(tb) && identical(fit$method, "MML"))
+    tb <- .mfrm_check_facet_sandwich(fit)$facets
   tb <- .mfrm_checked_facets(fit, tb, comparison = comparison)
   if (!NROW(tb)) return(tb)
   fixed <- .mfrm_fixed_facet_rows(fit$encoding, tb)
@@ -193,7 +196,7 @@
   .mfrm_check_interval_basis(fit, part, se_type)
   .mfrm_validate_interval_level(conf.level)
   if (part == "population") {
-    tb <- fit$population$table
+    tb <- .mfrm_check_facet_sandwich(fit)$population$table
     if (is.null(tb)) {
       fixed_reason <- .mfrm_fixed_population(fit)$reason_code %||% "population_variance_fixed"
       st_lbl <- paste0("Fixed by constraint (", fixed_reason, ")")
@@ -211,7 +214,8 @@
       ))
     }
   } else {
-    tb <- if (part == "facets") .mfrm_checked_facets(fit) else fit[[part]]
+    tb <- switch(part, facets = .mfrm_checked_facets(fit),
+                 slopes = .mfrm_slope_display(fit), fit[[part]])
   }
   n <- NROW(tb)
   if (n == 0L) {
@@ -234,7 +238,7 @@
     group <- tb$Facet
     level <- tb$Level
     term <- "Discrimination"
-    scale <- "Slope ratio (interval on log scale)"
+    scale <- "Fitted discrimination (back-transformed interval)"
     for (i in seq_along(enc$slope_facets)) {
       rows <- which(group == enc$slope_facets[i])
       ix <- match(level[rows], enc$facet_levels[[match(enc$slope_facets[i], enc$facets)]])
@@ -270,7 +274,7 @@
     if (isTRUE(enc$slope_formula == 1L)) scale <- sub("Logits", "Response logits", scale, fixed = TRUE)
     fixed <- .mfrm_fixed_facet_rows(enc, tb)
   }
-  ready <- .mfrm_readiness(fit)
+  ready <- .mfrm_test_readiness(fit)
   review <- part != "person" && identical(.mfrm_joint_wald(fit, ready), "review")
   ci <- if (ready$ready || review) stats::confint(fit, component = part, level = conf.level, se_type = se_type) else
     matrix(NA_real_, n, 2L)
@@ -282,6 +286,11 @@
     status[nzchar(why)] <- why[nzchar(why)]
   }
   if (!ready$ready && !review) status[] <- paste("Review:", paste(ready$reason_codes, collapse = ", "))
+  if (part %in% c("facets", "population") && se_type == "sandwich" && ready$ready) {
+    why <- attr(ci, "reason_code", exact = TRUE)
+    reason <- if (part == "facets") "single_person_facet" else "single_person_regression"
+    status[rownames(ci) %in% names(why)[why == reason]] <- reason
+  }
   if (part == "facets" && "MLEEstimate" %in% names(tb)) status[] <- "Shrunken estimate; interval unavailable"
   status[fixed] <- switch(part, person = "fixed_by_design",
                           population = "Fixed by constraint (population_variance_fixed)", "Fixed by constraint")
@@ -314,7 +323,7 @@
     Scale = rep_len(scale, n), Estimate = est_out, SE = as.numeric(se),
     Lower = ci[, 1L], Upper = ci[, 2L], Status = status, row.names = NULL, check.names = FALSE)
   if (component == "raters") {
-    rater <- fit[["workflow_rater"]] %||% infer_default_rater_facet(enc$base_facets)
+    rater <- .mfrm_rater_name(fit)
     if (is.null(rater)) stop("Cannot identify a rater facet. Select component = 'facets'.", call. = FALSE)
     df <- df[df$Group == rater, , drop = FALSE]
   }

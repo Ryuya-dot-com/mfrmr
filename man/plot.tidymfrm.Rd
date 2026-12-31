@@ -10,7 +10,7 @@
     "person_fit", "residual_qq", "slopes", "drift", "qc", "dashboard", "dstudy_frontier",
     "gstudy", "pathway", "fit_sensitivity", "cut_sensitivity", "facet_precision",
     "dff_support", "dff_review", "dff_contrast", "dff_pairwise", "anchors",
-    "group_contrasts"),
+    "group_contrasts", "category_use"),
   palette = c("okabe_ito", "viridis", "monochrome"),
   base_size = 11,
   draw = TRUE,
@@ -28,6 +28,10 @@
 On MML fits, \code{fit_method = "both"} connects plug-in and posterior-integrated
 mean squares for each element. Use \code{reference_bands = list(c(.50, 1.50))}
 to add secondary reference lines.
+\item \code{"category_use"} shows counts by rater and ordered grade.
+A zero means allowed but unused. An x marks a grade outside the
+rubric. Compare the same tasks and people before interpreting
+differences. See \code{\link{mfrm_analysis}} for a speech example.
 \item \code{"wright"}: Leftward person histogram, density or frequency stars, facet locations and steps.
 By default (\code{person_fill = "fair_average"} for \code{"histogram"} and \code{"dots"}),
 each histogram tile is coloured by expected rating; facet and step markers always use
@@ -116,7 +120,7 @@ Use \code{view = "split"} (default) for separate panels, \code{"G"} for relative
 standing, \code{"Phi"} for absolute decisions, or \code{"overlay"} for both curves
 on one panel. The same options apply to \code{"dstudy_frontier"} and to the
 dashboard when it includes D-study curves. Numeric \code{target_g} and
-\code{target_phi} in [0, 1] override the corresponding saved targets for
+\code{target_phi} in \code{[0, 1]} override the corresponding saved targets for
 this display only. Both default to 0.80 at analysis time. The lines
 represent planning goals. Check the unrounded comparisons in the D-study
 table before choosing a plan. For multivariate ANOVA and MINQUE(0), the
@@ -132,12 +136,20 @@ For this plot and \code{"cut_sensitivity"}, explicit \code{cut_scores}
 replace stored lines. Use \code{cut_scores = NULL} to hide them. In the person
 plot with cutoffs, rings indicate pending decisions. Even a point above
 a cutoff can be pending. Use \code{attr(p, "person_decisions")} for individual
-decisions at each cutoff. Both plots inherit \code{min_obs_for_decision}
+decisions at each cutoff. At one cutoff the vertical dotted line shows the
+common finite \code{CutLogit} if available. Read \code{ModelScreenValue} with
+\code{ProbabilityBasis}. A value strictly between 0.05 and 0.95 marks
+\code{Borderline90_ModelSE}. Changing the interval level changes the bars only.
+A missing flag means the model screen is unavailable.
+Both plots inherit \code{min_obs_for_decision}
 unless explicitly overridden.
 \item \code{"person_fit"}: Person Outfit against the reported person-fit index
 (\eqn{l_z^*} or \eqn{l_z}).
 \item \code{"residual_qq"}: Normal Q-Q plot of standardized Pearson observation residuals.
-\item \code{"slopes"}: Forest plot of GPCM discrimination slopes (\code{model = "GPCM"}).
+\item \code{"slopes"}: GMFRM discrimination estimates. Compare slopes within
+each facet using its dashed geometric mean. Open circles mark estimates
+without intervals. A missing reference withholds the affected estimates.
+See \code{\link{plot.mfrm_fit}} for scale and interval interpretation.
 \item \code{"drift"}: Dynamic Markov rater severity trajectories across rating waves (\code{occasion}).
 \item \code{"qc"}: Four screens for facet Infit, person Outfit, step order and
 residuals. Inspect \code{p$data$Target} for flagged rows before taking action.
@@ -154,7 +166,7 @@ Unrecognized options raise an error.
 }}
 
 \item{palette}{Use \code{"okabe_ito"}, \code{"viridis"} or \code{"monochrome"}.
-The default is \code{"viridis"} for group comparisons, persons, QC,
+The default is \code{"viridis"} for group comparisons, persons, slopes, QC,
 the dashboard, D-study curves and frontier, DFF, paginated facet precision and
 Wright maps with a density overlay, person grouping, rater display
 option or highlighted raters. Other panels default to \code{"okabe_ito"}.}
@@ -169,7 +181,10 @@ if \code{FALSE}, returns the \code{ggplot} (or dashboard) without drawing.}
 a single page and \code{ask = FALSE} to print without pausing. See
 \code{\link{plot.mfrm_fit}} for selection and scale rules. Additional arguments passed to underlying \ifelse{latex}{\code{graphics::plot()}}{\code{\link[graphics:plot]{graphics::plot()}}} methods.}
 
-\item{interactive}{Return an optional Plotly widget for Wright maps, category curves, raters, pathways and fit sensitivity.}
+\item{interactive}{Return an optional Plotly widget for Wright maps, category curves, slopes, raters, pathways and fit sensitivity.
+With a labelled rubric, both endpoints remain visible when
+\code{show_notes = FALSE}. Rater location flags describe lower or higher
+expected ratings, even if high ratings are undesirable.}
 \item{show_notes}{Logical; if \code{TRUE}, displays \code{attr(p, "mfrm_notes")} as a caption on each plot or below a Plotly widget.}
 \item{newdata}{For Wright maps, one calibrated context for adjacent-category crossings. For \code{type = "category_curves"} or \code{"steps"}, a data frame with
 all model facet columns and one row per rating context. Conditional predictions
@@ -218,7 +233,7 @@ head(precision$data[c("Panel", "Term", "Estimate", "Status")])
 saved <- readRDS(system.file("examples", "operational-mml.rds", package = "mfrmr"))
 assigned <- mfrm_workflow(load_mfrmr_data(saved$dataset), "Person",
   c("Rater", "Criterion"), "Score", fit = saved$fit) |>
-  step_mfrm_diagnose(cut_scores = c(2.5, 3), min_obs_for_decision = 6L)
+  step_mfrm_diagnose(cut_scores = list(fair = c(2.5, 3)), min_obs_for_decision = 6L)
 p <- plot(assigned, type = "cut_sensitivity", cut_grid = c(2.5, 3),
           palette = "viridis", draw = FALSE)
 decisions <- attr(p, "cut_table", exact = TRUE)
@@ -229,6 +244,8 @@ people <- plot(assigned, "persons", draw = FALSE)
 people
 individual <- attr(people, "person_decisions", exact = TRUE)
 with(individual, table(CutFairM, Decision))
+head(individual[c("Person", "CutLogit", "Decision", "ProbabilityBasis",
+                  "ModelScreenValue", "Borderline90_ModelSE")])
 stopifnot(sum(people$data$Pending & people$data$FairM >= 2.5) == 3)
 qc <- plot(assigned, "qc", draw = FALSE)
 head(subset(qc$data, Status == "Flagged", select = c(Panel, Target, Y)))

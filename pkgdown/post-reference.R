@@ -63,7 +63,10 @@ local({
       "effects; these do not guarantee exact coverage or simultaneous coverage across scores."))
 
   descriptions <- list(
-    mfrm_analysis = wright,
+    mfrm_analysis = c(wright,
+      paste("Counts for three raters on a shared scale from 1 (no perceived accent)",
+        "to 9 (strong perceived accent). A used 2 to 8, B used 1 to 7 and C",
+        "used 3 to 9. Zeros mark allowed grades that went unused.")),
     analyze_dff = list(
       `1` = paste(
         "Group B minus Group A contrasts and intervals for four criteria.",

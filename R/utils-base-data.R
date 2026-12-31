@@ -107,6 +107,31 @@
     if (isTRUE(as_tibble)) tibble::as_tibble(out) else out
 }
 
+# A first-occurrence index is an exact code for the columns visited so far.
+# Pair it with the next column in base n, then compress before adding another.
+# Bound n so the intermediate codes are exactly representable as doubles.
+.mfrm_cell_duplicates <- function(x, all_rows = FALSE) {
+  n <- nrow(x)
+  fallback <- function() {
+    d <- duplicated(x)
+    if (all_rows) d | duplicated(x, fromLast = TRUE) else d
+  }
+  if (n < 2L || n > 2^26 || ncol(x) < 2L) return(fallback())
+  if (!identical(class(x), "data.frame")) return(fallback())
+  key <- NULL
+  for (j in seq_len(ncol(x))) {
+    z <- x[[j]]
+    if (is.factor(z)) z <- as.numeric(z)
+    if (is.object(z) || !is.null(dim(z)) ||
+        !typeof(z) %in% c("integer", "double", "character", "logical")) return(fallback())
+    id <- match(z, z)
+    key <- if (j == 1L) id else (match(key, key) - 1) * n + id
+  }
+  d <- duplicated(key)
+  if (all_rows) d <- d | duplicated(key, fromLast = TRUE)
+  d
+}
+
 # Build collision-free string keys across one or more data frames for `cols`.
 .mfrm_composite_key <- function(df_list, cols) {
     lens <- vapply(df_list, nrow, integer(1))

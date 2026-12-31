@@ -131,6 +131,8 @@
         stop("Expected a multivariate D-study result.", call. = FALSE)
     d <- mfrm_d_study(x$gstudy, x$design_grid, x$weights, negative_components = .mfrm_mvds_policy(x))
     expected <- d$coefficients
+    scope <- .mfrm_sampling_field(x$gstudy)
+    if (!scope %in% names(x$coefficients)) expected[[scope]] <- NULL
     # Older tables predate the planning flags and, except with fixed
     # facets, the per-person count. Keep checking every stored quantity.
     if (is.null(x[["targets"]])) {

@@ -1,8 +1,12 @@
 \name{anchor_to_baseline}
 \alias{anchor_to_baseline}
-\title{Link and Calibrate New Ratings Against Baseline Facet Anchors}
+\title{Link a new cohort to selected baseline estimates}
 \description{
-Extracts element anchors from a baseline calibration (\code{baseline_fit}), calibrates a new rating cohort (\code{new_data}) on the baseline logit scale, and optionally compares benchmark elements to estimates linked through declared stable reference anchors.
+Use a baseline fit and new ratings to put two cohorts on a common scale.
+Choose stable raters or criteria in \code{anchor_facets}. First compare
+\code{n_requested}, \code{n_common} and \code{n_anchored} in \code{summary()}
+to see which anchors actually set the scale. The linked model is in
+\code{fit}. A fixed value alone cannot tell you whether it changed.
 }
 \usage{
 anchor_to_baseline(
@@ -47,14 +51,32 @@ which benchmarks actually linked the cohorts.
 In \code{summary()}, \code{n_requested} counts the baseline values
 requested, \code{n_common} counts matches in the retained ratings and
 \code{n_anchored} counts the values fixed in the linked fit.
+In \code{drift_summary}, \code{N_Available} counts finite differences.
+\code{Mean_Drift} and \code{Max_Drift} summarize their absolute values.
+\code{N_Screened} counts available flags and sums to \code{n_available}.
+If no flag is available, \code{N_Flagged} is missing.
+}
+\details{
+A labeled baseline carries its construct, endpoints and decision rule to
+the linked fit. Omitting \code{direction} or passing \code{NULL} keeps the
+original rule. A conflicting direction or a change to the labeled
+endpoints stops the analysis. A rubric with \code{decision = "none"}
+still blocks pass/fail cuts. Check \code{linked$fit$direction} and
+\code{summary(linked$fit)$category_use} before interpreting scores.
+The same scorer facet keeps its recorded role. Supply the new cohort's
+own assignment records in \code{rating_records}.
 
+\subsection{Match the rubric and the retained ratings}{
+Keep the original integer bounds even when a new cohort never uses
+an endpoint. Changing a bound changes the calibration.
 Both integer bounds and an explicit \code{rating_levels} rubric inherit
 the baseline \code{missing_codes}. Supply the new cohort's codes to
 replace them or use \code{missing_codes = FALSE} to disable recoding.
 Check the coding of the new cohort's identifiers before linking because
 explicit codes also apply to person and facet columns. Matching and
 calibration both use retained rows after recoding and weight exclusions.
-
+}
+\subsection{Check which settings carry over}{
 For Rasch MML, the linked fit inherits a fixed baseline SD and its mean
 specification when neither population option is supplied. Supply person
 covariates for the new cohort when the inherited formula requires them.
@@ -76,13 +98,14 @@ reference still present among multiple families remains the reference.
 For the same response model and step owner, common levels retain their
 baseline category bounds. New levels use the global bounds. Pass
 \code{category_support} to supply the replacement rubric for the new wave.
+}
+\subsection{Assess changes against a separate reference}{
 For unified fits without an independent reference, \code{Drift} and \code{Flag}
 are unavailable. In supported additive RSM/PCM fits, the comparison is conditional
 on the supplied baseline reference and uses the new-fit standard error.
 It is distinct from the local conditional displacement reported for a fixed
-element or group in a single fitted calibration. Supports \code{summary()}.
-}
-\details{
+element or group in a single fitted calibration.
+
 Choose anchors whose meaning and scoring rules are stable across cohorts.
 When an exported person EAP has unverified quadrature, the function warns
 and still fixes the supplied point. Refit the baseline with automatic
@@ -102,8 +125,11 @@ conventionally signed rater means greater severity. For rows marked
 treats the baseline values as known. Report the reference IDs and their
 justification with any flagged changes.
 }
+}
 \seealso{
-\code{\link{make_anchor_table}}, \code{\link{detect_anchor_drift}}, \code{\link{fit_mfrm}}
+\code{\link{make_anchor_table}} to inspect potential anchors,
+\code{\link{detect_anchor_drift}} to compare separate calibrations,
+\code{\link{mfrm_calibration_bundle}} to reuse the full calibration.
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
@@ -112,20 +138,39 @@ wave1 <- subset(ratings, Group == "A")
 wave2 <- subset(ratings, Group == "B")
 
 base_fit <- fit_mfrm(wave1, person = "Person", facets = c("Rater", "Criterion"),
-                     score = "Score")
+                     score = "Score", rating_min = 1, rating_max = 4,
+                     direction = list(construct = "Writing",
+                       low_label = "Lowest grade", high_label = "Highest grade",
+                       decision = "none"))
 linked <- anchor_to_baseline(
-  wave2,
-  baseline_fit = base_fit,
-  person = "Person",
-  facets = c("Rater", "Criterion"),
-  score = "Score",
-  anchor_facets = "Criterion"
+  wave2, baseline_fit = base_fit, person = "Person",
+  facets = c("Rater", "Criterion"), score = "Score", anchor_facets = "Criterion"
 )
-# Four criteria set the scale. No independent drift reference was supplied.
+# A new cohort uses the same rubric even if a rater skips some grades.
+stopifnot(identical(linked$fit$direction, base_fit$direction))
+summary(linked$fit)$category_use
+# All four criteria match. Each has its baseline value in the linked fit.
+summary(linked)[c("n_requested", "n_common", "n_anchored")]
+# No separate drift reference was supplied. A missing flag is inconclusive.
 linked$drift[, c("Level", "Baseline", "Drift", "Status")]
 stopifnot(nrow(linked$drift) == 4L, all(is.na(linked$drift$Flag)))
 # Check the actual fixed values by label, since row order can differ.
 fixed <- subset(linked$fit$facets, Facet == "Criterion")
 idx <- match(linked$drift$Level, fixed$Level)
 stopifnot(max(abs(fixed$Estimate[idx] - linked$drift$Baseline)) < 1e-8)
+
+# Suppose independent evidence supports the stability of two criteria.
+# Only the other two can be checked against that reference.
+stable <- data.frame(Facet = "Criterion", Level = c("Content", "Language"))
+screen <- anchor_to_baseline(
+  wave2, baseline_fit = base_fit, person = "Person",
+  facets = c("Rater", "Criterion"), score = "Score",
+  anchor_facets = "Criterion", drift_reference = stable
+)
+summary(screen)$drift_summary
+screen$drift[, c("Level", "Drift", "SE_New", "Flag", "Status")]
+# No screen tests the two fixed references. A shared change in all four
+# criteria could be hidden by holding those references at baseline.
+stopifnot(sum(screen$drift$Status == "conditional_on_baseline") == 2L,
+          all(is.na(screen$drift$Flag[screen$drift$Level \%in\% stable$Level])))
 }

@@ -438,9 +438,9 @@
   fit_statistic <- match.arg(fit_statistic %||% "infit", c("infit", "outfit"))
   half_widths <- half_widths %||% seq(.15, .55, by = .01)
   zstd_limit <- .mfrm_validate_zstd_limit(zstd_limit %||% 2, joint = TRUE)
-  if (!is.numeric(half_widths) || is.factor(half_widths) || length(half_widths) < 2L ||
+  if (!is.numeric(half_widths) || is.factor(half_widths) || length(unique(half_widths)) < 2L ||
       any(!is.finite(half_widths)) || any(half_widths <= 0 | half_widths >= 1)) {
-    stop("`half_widths` must be finite numbers strictly between 0 and 1 (for symmetric bounds `[1 - d, 1 + d]`).",
+    stop("`half_widths` must contain at least two distinct finite numbers strictly between 0 and 1 (for symmetric bounds `[1 - d, 1 + d]`).",
          call. = FALSE)
   }
   half_widths <- sort(unique(as.double(half_widths)))
@@ -607,10 +607,10 @@
   p1_lbl <- sprintf("Pass rate (%%) among %s of %d persons", .tidymfrm_cut_count(dec$DecisionEligible), total)
   available <- unique(c(dec$Available_ModelSE, dec$Available_RealSE))
   p2_lbl <- if (length(available) > 1L)
-    "Borderline count (5%-95% probability band)\nAvailability varies by cutoff or SE"
+    "Borderline count (5%-95% screen)\nAvailability varies by cutoff or SE"
   else if (available == 0L) "Borderline count unavailable (no cutoff probabilities)"
-  else sprintf("Borderline count (5%%-95%% probability band) among %d of %d persons", available, total)
-  s_lvls <- c("Pass Rate (Fair(M) >= Cut)", "Borderline (ModelSE)", "Borderline (RealSE)")
+  else sprintf("Borderline count (5%%-95%% screen) among %d of %d persons", available, total)
+  s_lvls <- c(if (.mfrm_lower_pass(fit_obj)) "Pass Rate (Fair(M) <= Cut)" else "Pass Rate (Fair(M) >= Cut)", "Borderline (ModelSE)", "Borderline (RealSE)")
   long_df <- rbind(
     data.frame(Panel = p1_lbl, CutFairM = dec$CutFairM, Series = s_lvls[1L],
                Value = dec$PassRatePct, stringsAsFactors = FALSE),
@@ -664,7 +664,7 @@
     if (identical(dec$ProbabilityBasis[1L], "conditional_posterior")) {
       "Pass rate is descriptive (Fair(M) >= Cut). Borderline counts tally examinees with 0.05 < P(theta >= theta_cut | y) < 0.95 from the conditional MML posterior distribution (Model vs misfit-inflated Real scale)."
     } else {
-      "Pass rate is descriptive (Fair(M) >= Cut). Borderline counts tally examinees with 0.05 < P(theta >= theta_cut) < 0.95 from the signed profile likelihood ratio (or discrete one-sided boundary tail probability for extreme totals; Model vs misfit-inflated Real scale)."
+      "Pass rate is descriptive (Fair(M) >= Cut). The model screen uses a signed profile likelihood ratio or a discrete one-sided boundary tail for extreme totals. Values strictly between 0.05 and 0.95 trigger review. These are not posterior probabilities."
     },
     if (length(cut_scores))
       sprintf("Vertical dashed lines mark declared Fair(M) cutoffs: %s.",
@@ -673,6 +673,7 @@
     .mfrm_jml_extreme_note(fit_obj),
     if (!readiness$ready) .mfrm_review_action(readiness$reason_codes, fit_obj$interactions)
   )
+  if (.mfrm_lower_pass(fit_obj)) attr(p, "mfrm_notes") <- gsub(">=", "<=", attr(p, "mfrm_notes", exact = TRUE), fixed = TRUE)
   p
 }
 
@@ -692,7 +693,11 @@
     a_g <- 1.0
     if (!is.null(slopes_df) && nrow(slopes_df) > 0L && !is.null(step_facet)) {
       sl_hit <- slopes_df[slopes_df$Facet == step_facet & slopes_df$Level == sg_names[g], , drop = FALSE]
-      if (nrow(sl_hit) == 1L && is.finite(sl_hit$Estimate[1L])) a_g <- sl_hit$Estimate[1L]
+      if (any(slopes_df$Facet == step_facet)) {
+        if (nrow(sl_hit) != 1L || !is.finite(sl_hit$Estimate[1L]))
+          stop("Cannot draw a category curve without its fitted discrimination.", call. = FALSE)
+        a_g <- sl_hit$Estimate[1L]
+      }
     }
     slope[g] <- a_g
     ev <- .mfrm_eval_row_predictions(
@@ -769,6 +774,9 @@
 }
 
 .mfrm_gg_person_fit <- function(fit_obj, palette = "okabe_ito", base_size = 11, pfi = NULL) {
+  hold <- .mfrm_person_fit_hold(fit_obj)
+  if (length(hold))
+    return(.mfrm_withheld_panel(paste("Person-fit screening withheld for", paste(hold, collapse = "; "))))
   if (is.null(pfi)) pfi <- .mfrm_compute_person_fit(fit_obj)
   df <- as.data.frame(pfi)
   df <- df[is.finite(df$OutfitMnSq) & is.finite(df$ReportValue), , drop = FALSE]
@@ -831,40 +839,78 @@
   p
 }
 
-.mfrm_gg_slopes <- function(slopes_df, palette = "okabe_ito", base_size = 11, intervals = NULL) {
-  if (is.null(slopes_df) || nrow(slopes_df) == 0L) {
+.mfrm_gg_slopes <- function(fit, palette = "viridis", base_size = 11) {
+  if (!NROW(fit$slopes))
     stop("`type = 'slopes'` requires a fitted GMFRM (`model = 'GPCM'`) with estimated discrimination parameters.", call. = FALSE)
-  }
-  keep <- is.finite(slopes_df$Estimate)
-  df <- slopes_df[keep, , drop = FALSE]
-  df$Low <- if (is.null(intervals)) pmax(0.0, df$Estimate - .mfrm_z95 * df$ModelSE) else intervals[keep, 1L]
-  df$High <- if (is.null(intervals)) df$Estimate + .mfrm_z95 * df$ModelSE else intervals[keep, 2L]
-  lvls <- c("Low (< 0.80)", "Moderate (0.80 - 1.25)", "High (> 1.25)")
-  df$Band <- factor(
-    ifelse(df$Estimate < 0.80, "Low (< 0.80)", ifelse(df$Estimate > 1.25, "High (> 1.25)", "Moderate (0.80 - 1.25)")),
-    levels = lvls
-  )
+  readiness <- .mfrm_test_readiness(fit)
+  df <- .mfrm_slope_display(fit, readiness)
+  review <- identical(.mfrm_joint_wald(fit, readiness), "review")
+  # A finite optimizer value alone does not identify a family of slopes.
+  shown <- is.finite(df$FamilyGM) & is.finite(df$Estimate) & df$Estimate > 0
+  df$Estimate[!shown] <- NA_real_
   df$Elem <- factor(df$Level, levels = rev(unique(df$Level)))
-  cols <- stats::setNames(.mfrm_cvd_palette(3L, palette), lvls)
-  shapes <- stats::setNames(c(15L, 16L, 17L), lvls)
-  ltypes <- stats::setNames(c("dashed", "solid", "dotdash"), lvls)
-
-  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$Estimate, y = .data$Elem)) + list(
-    ggplot2::geom_vline(xintercept = 1.0, linetype = "dotted", colour = "#666666", linewidth = 0.45),
-    ggplot2::geom_errorbar(
-      ggplot2::aes(xmin = .data$Low, xmax = .data$High, colour = .data$Band, linetype = .data$Band),
-      orientation = "y", width = 0.0, linewidth = 0.6
-    ),
-    ggplot2::geom_point(ggplot2::aes(colour = .data$Band, shape = .data$Band), size = 2.8),
-    ggplot2::scale_colour_manual(values = cols, drop = FALSE),
-    ggplot2::scale_shape_manual(values = shapes, drop = FALSE),
-    ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE),
-    ggplot2::labs(colour = "Discrimination", shape = "Discrimination", linetype = "Discrimination",
-                  x = "Discrimination Parameter Alpha (95% Model-SE CI)", y = NULL),
-    .mfrm_gg_theme(base_size = base_size)
+  df$Low <- df$High <- NA_real_
+  eligible <- shown & is.finite(df$ModelSE)
+  if ((readiness$ready || review) && any(eligible)) {
+    ci <- stats::confint(fit, component = "slopes")
+    eligible <- eligible & is.finite(ci[, 1L]) & is.finite(ci[, 2L])
+    df$Low[eligible] <- ci[eligible, 1L]
+    df$High[eligible] <- ci[eligible, 2L]
+  }
+  bars <- is.finite(df$Low) & is.finite(df$High)
+  notes <- .mfrm_slope_note(fit, readiness)
+  if (!any(shown)) {
+    p <- .mfrm_withheld_panel("Discrimination estimates withheld", df)
+  } else {
+    colour <- .mfrm_cvd_palette(1L, palette)
+    refs <- unique(df[shown, c("Facet", "FamilyGM"), drop = FALSE])
+    p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$Estimate, y = .data$Elem)) +
+      ggplot2::geom_vline(data = refs, ggplot2::aes(xintercept = .data$FamilyGM),
+                          linetype = "dashed", colour = "#526171", linewidth = .5) +
+      ggplot2::labs(x = "Discrimination (alpha)", y = NULL) +
+      .mfrm_gg_theme(base_size) +
+      ggplot2::theme(panel.grid.major.x = ggplot2::element_blank(),
+                     panel.border = ggplot2::element_blank(),
+                     axis.line.x = ggplot2::element_line(colour = "#475569"))
+    if (any(bars)) {
+      rows <- df[bars, , drop = FALSE]
+      p <- p + ggplot2::geom_segment(data = rows,
+        ggplot2::aes(x = .data$Low, xend = .data$High, yend = .data$Elem),
+        colour = colour, linewidth = .7) +
+        ggplot2::geom_point(data = rows, colour = colour, size = 2.8)
+    }
+    if (any(shown & !bars))
+      p <- p + ggplot2::geom_point(data = df[shown & !bars, , drop = FALSE],
+        colour = "#526171", shape = 1L, size = 2.8, stroke = .85)
+    if (any(!shown))
+      p <- p + ggplot2::geom_text(data = df[!shown, , drop = FALSE],
+        x = stats::median(df$Estimate[shown]), label = "Withheld", colour = "#526171", size = 3)
+    if (length(unique(df$Facet)) > 1L)
+      p <- p + ggplot2::facet_wrap(~ Facet, scales = "free_y")
+  }
+  # Put the interpretation and any hold in the figure itself, including
+  # static exports and widgets created without optional notes.
+  fixed <- df$InferenceStatus %in% "fixed_by_design"
+  visible <- c(
+    if (any(shown)) "Compare slopes within each facet. The dashed line marks its geometric mean.",
+    if (any(shown)) "The unit affects slope size. Larger slopes do not imply better ratings.",
+    if (all(bars)) "Bars show 95% model intervals."
+    else if (any(bars)) sprintf("95%% model intervals available for %d of %d slopes.", sum(bars), nrow(df))
+    else if (!readiness$ready && length(readiness$reason_codes))
+      paste0("Intervals unavailable (", paste(readiness$reason_codes, collapse = ", "), ").")
+    else "Intervals unavailable.",
+    if (any(shown & !bars)) "Open circles show estimates without intervals.",
+    if (any(shown & fixed)) "Some slopes are fixed by design.",
+    if (any(!shown)) "Estimates without a usable family reference are withheld.",
+    if (review) "For review only. The scale is weakly identified (scale_weakly_identified).",
+    if (any(bars)) "Interval coverage can be lower in sparse panels."
   )
-  if (length(unique(df$Facet)) > 1L) p <- p + ggplot2::facet_wrap(~ Facet, scales = "free_y")
-  attr(p, "mfrm_notes") <- "Reference line at alpha = 1.0 denotes equal-slope Rasch discrimination; colour, shape, and linetype encode discrimination band."
+  p <- p + ggplot2::labs(caption = paste(strwrap(visible, width = 76L), collapse = "\n")) +
+    ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0, size = ggplot2::rel(.82),
+                                                       colour = "#475569"),
+                   plot.caption.position = "plot")
+  attr(p, "mfrm_notes") <- unique(c(visible, notes))
+  attr(p, "mfrm_visible_notes") <- visible
   p
 }
 
@@ -964,7 +1010,8 @@
   n[3L] <- sum(!is.na(previous))
   summary <- ifelse(n, sprintf("%d of %d", counts[, 2L], n), "No data")
   if (!n[3L] && nrow(st)) summary[3L] <- "No comparable pairs"
-  titles <- c("Infit by facet level", "Person Outfit by ability (logits)",
+  person_axis <- if (is.null(fit_obj[["direction"]])) "ability" else fit_obj$direction$construct
+  titles <- c("Infit by facet level", sprintf("Person Outfit by %s (logits)", person_axis),
               "Step threshold (logits) by transition", "Pearson residual (z) by normal quantile")
   strips <- stats::setNames(paste0(titles, "\n", rules, "   |   ", summary), panels)
 
@@ -1028,7 +1075,7 @@
   if (!inherits(p, "ggplot")) return(p)
   notes <- attr(p, "mfrm_notes", exact = TRUE)
   notes <- unique(trimws(as.character(notes[!is.na(notes) & nzchar(trimws(notes))])))
-  notes <- setdiff(notes, p$labels$caption)
+  notes <- setdiff(notes, c(p$labels$caption, attr(p, "mfrm_visible_notes", exact = TRUE)))
   if (!length(notes)) return(p)
   cap <- paste(vapply(notes, function(s) paste(strwrap(s, width = 95L), collapse = "\n"), character(1)),
                collapse = "\n")
@@ -1048,15 +1095,22 @@
 #' @param page Optional page number, starting at one. Requires `per_page`.
 #' @param ask Prompt between pages on interactive devices when printing.
 #' @param level Optional element labels for DFF support, in display order.
-#' @param type For DFF, choose `"contrast"` or `"support"`. Other plot types include (`"wright"`, `"pathway"`, `"steps"`, `"persons"`, `"raters"`, etc.).
+#' @param type Use `"category_use"` for a rater-by-grade count grid.
+#'   Set `facet` if the rater column cannot be inferred. A zero means allowed
+#'   but unused. An x means unavailable under every assigned ladder.
+#'   See [mfrm_analysis()] for an example with endpoint labels.
+#'   For DFF, choose `"contrast"` or `"support"`. Other plot types include (`"wright"`, `"pathway"`, `"steps"`, `"persons"`, `"raters"`, etc.).
 #'   For `"group_contrasts"` use the named `group_contrasts` request in
 #'   [mfrm_group_contrasts()] with `view = "forest"`, `"support"` or `"sensitivity"`.
 #'   For `"persons"` with cutoffs, check pending rings and `attr(p, "person_decisions")`.
 #'   If calibration did not converge, all decisions remain pending and the
 #'   pass-rate sensitivity plot is unavailable.
 #'   For `"qc"`, inspect `Target` in the flagged rows of `p$data`.
-#' @param palette DFF, paged plots, persons, QC and group comparisons default to viridis. Other plots use `"okabe_ito"` (default), `"viridis"`, or `"monochrome"`.
+#' @param palette DFF, paged plots, persons, slopes, QC and group comparisons default to viridis. Other plots use `"okabe_ito"` (default), `"viridis"`, or `"monochrome"`.
 #' @param facet Optional facet name to filter `"pathway"` or `"raters"`.
+#'   For rater diagnostics, category use and Wright map rater annotations,
+#'   this choice must agree with the recorded scorer (`rating_records$rater`
+#'   or a saved workflow role).
 #' @param base_size Base font size in pts (default `11`).
 #' @param ... For Wright maps choose `person_display` ("histogram", "dots", "density", or "stars"),
 #'   `persons_per_star` (default 3 in star mode), `binwidth`, or `yardstick`
@@ -1087,7 +1141,7 @@
 #'   `min_obs_for_decision` defaults to two positive-weight ratings on
 #'   a direct fit. A workflow inherits its diagnostic setting unless
 #'   overridden. Check `attr(p, "cut_table")$DecisionEligible` for the denominator.
-#' @param interactive Return a Plotly widget for a Wright map, category curves, rater/pathway or fit-sensitivity plot.
+#' @param interactive Return a Plotly widget for a Wright map, category curves, slopes, rater/pathway or fit-sensitivity plot.
 #' @param fit_statistic Mean-square statistic displayed on pathway and rater plots.
 #'   Use `"both"` to display Infit and Outfit in separate panels.
 #' @param show_notes Logical; if `TRUE`, displays `attr(p, "mfrm_notes")` as a caption or below a Plotly widget.
@@ -1095,13 +1149,13 @@
 #' @export
 plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_curves", "persons", "raters",
     "person_fit", "residual_qq", "slopes", "qc", "fit_sensitivity", "cut_sensitivity", "anchors",
-    "group_contrasts"),
+    "group_contrasts", "category_use"),
     palette = c("okabe_ito", "viridis", "monochrome"), facet = NULL,
     base_size = 11, ..., fit_statistic = c("infit", "outfit", "both"), interactive = FALSE, show_notes = FALSE) {
     .mfrm_validate_fit(x)
     type <- match.arg(type)
     dots <- list(...)
-    if (missing(palette) && type %in% c("group_contrasts", "qc", "persons")) palette <- "viridis"
+    if (missing(palette) && type %in% c("group_contrasts", "qc", "persons", "slopes")) palette <- "viridis"
     if (missing(palette) && type == "wright" &&
         (isTRUE(dots$density_overlay) || !is.null(dots$person_group) ||
          !is.null(dots$rater_display) || !is.null(dots$highlight_raters))) palette <- "viridis"
@@ -1116,7 +1170,9 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
     interval_ready <- TRUE
     plot_notes <- character()
     if (identical(type, "wright")) {
-        return(.mfrm_apply_plot_notes(.mfrm_wright_view(x, palette, base_size, facet, dots), show_notes))
+        p <- .mfrm_wright_view(x, palette, base_size, facet, dots)
+        rater <- if (!is.null(dots$rater_display) || !is.null(dots$highlight_raters)) facet
+        return(.mfrm_apply_plot_notes(.mfrm_orient_plot(p, x, type, rater), show_notes))
     }
     allowed_dots <- switch(
         type,
@@ -1133,6 +1189,10 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         character(0)
     )
     .mfrm_check_plot_dots(dots, allowed_dots, sprintf("plot(..., type = '%s')", type))
+    if (type == "category_use") {
+        p <- .mfrm_rubric_plot(x, facet, base_size)
+        return(.mfrm_apply_plot_notes(.mfrm_orient_plot(p, x, type, facet), show_notes))
+    }
     if (type == "group_contrasts") {
         p <- do.call(.mfrm_group_plot, c(list(fit = x, palette = palette, base_size = base_size), dots))
         return(.mfrm_apply_plot_notes(p, show_notes))
@@ -1153,7 +1213,7 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
                                     paste(withheld_groups, collapse = ", "))
         }
     }
-    if (type %in% c("pathway", "raters", "persons", "slopes")) {
+    if (type %in% c("pathway", "raters", "persons")) {
         readiness <- .mfrm_readiness(x)
         interval_ready <- readiness$ready
         if (!interval_ready) {
@@ -1167,7 +1227,8 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
     }
     with_plot_notes <- function(p) {
         attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes", exact = TRUE), plot_notes)
-        .mfrm_apply_plot_notes(p, show_notes = show_notes)
+        .mfrm_apply_plot_notes(.mfrm_orient_plot(p, x, type, if (type == "raters") facet),
+                               show_notes = show_notes)
     }
     if (type %in% c("pathway", "raters")) {
         fc <- .mfrm_report_facet_locations(x)
@@ -1177,7 +1238,7 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
                 plot_notes <- c(plot_notes, "Intervals unavailable: empirical_bayes_facet_shrinkage.")
         }
         if (identical(type, "raters")) {
-            if (is.null(facet)) facet <- x[["workflow_rater"]] %||% infer_default_rater_facet(unique(fc$Facet), "facet")
+            facet <- .mfrm_rater_name(x, facet, "facet")
             if (!length(facet) || any(!facet %in% fc$Facet))
                 stop("Select `facet` from the fitted columns: ", paste(unique(fc$Facet), collapse = ", "), ".", call. = FALSE)
         }
@@ -1251,11 +1312,28 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         if (!is.null(dots$newdata)) return(with_plot_notes(.mfrm_plot_context_curves(x, dots$newdata, palette, base_size)))
         owners <- x$encoding$step_owners
         keep <- !owners %in% withheld_groups
-        if (!any(keep)) return(with_plot_notes(ggplot2::ggplot() + ggplot2::theme_void()))
+        # A supported ladder alone cannot establish its discrimination.
+        slopes <- .mfrm_slope_display(x)
+        if (NROW(slopes)) {
+            missing <- slopes$Facet %in% x$encoding$step_facet & !is.finite(slopes$Estimate)
+            if (any(missing)) {
+                keep <- keep & !owners %in% slopes$Level[missing]
+                plot_notes <- c(plot_notes, paste("Unidentified discrimination withheld for",
+                                                  paste(slopes$Level[missing], collapse = ", ")))
+            }
+        }
+        if (!any(keep)) {
+            empty <- data.frame(ThetaIdx = integer(), CatIdx = integer(), ScaleGroup = character(),
+                                LinearMeasure = numeric(), Category = character(), Probability = numeric())
+            # A held curve has no data layers, even when notes are hidden.
+            p <- ggplot2::ggplot(empty) + ggplot2::theme_void(base_size = base_size) +
+                ggplot2::labs(caption = "Category curves withheld. Check step and discrimination identification.")
+            return(with_plot_notes(p))
+        }
         p <- .mfrm_gg_ccc(x$step_cumulative[keep, , drop = FALSE],
             x$steps[x$steps$ScaleLevel %in% owners[keep], , drop = FALSE], x$rating_min,
             x$encoding$step_cat_min[keep], x$encoding$step_cat_max[keep],
-            rating_levels = x$rating_levels, slopes_df = x$slopes, step_facet = x$encoding$step_facet, slope_formula = x$encoding$slope_formula %||%
+            rating_levels = x$rating_levels, slopes_df = slopes, step_facet = x$encoding$step_facet, slope_formula = x$encoding$slope_formula %||%
                 0L, palette = palette, base_size = base_size)
         return(with_plot_notes(p))
     }
@@ -1266,10 +1344,7 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         return(with_plot_notes(.mfrm_gg_residual_qq(x, palette = palette, base_size = base_size)))
     }
     if (identical(type, "slopes")) {
-        ci <- if (interval_ready)
-            stats::confint(x, component = "slopes")
-        else matrix(NA_real_, NROW(x$slopes), 2L)
-        return(with_plot_notes(.mfrm_gg_slopes(x$slopes, palette = palette, base_size = base_size, intervals = ci)))
+        return(with_plot_notes(.mfrm_gg_slopes(x, palette = palette, base_size = base_size)))
     }
     fm <- .mfrm_resolve_fit_method(x$facets, x$method, dots$fit_method %||% "auto")
     if (identical(type, "qc")) {
@@ -1331,9 +1406,9 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
                 above <- vapply(dec$CutFairM, function(cut) {
                     pending <- decisions$Decision == "Pending" & decisions$CutFairM == cut
                     sum(pt$Person %in% decisions$Person[pending] &
-                        .mfrm_cut_pass(pt$FairM, cut, span), na.rm = TRUE)
+                        .mfrm_cut_pass(pt$FairM, cut, span, lower = .mfrm_lower_pass(x)), na.rm = TRUE)
                 }, integer(1))
-                cut_labels <- sprintf("%s (%d at/above)", cut_labels, above)
+                cut_labels <- sprintf(if (.mfrm_lower_pass(x)) "%s (%d at/below)" else "%s (%d at/above)", cut_labels, above)
             }
         } else {
             # Keep the plot visible in a dashboard even with a dense cutoff grid.
@@ -1341,10 +1416,21 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
                                   .tidymfrm_cut_count(dec$DecisionEligible),
                                   .tidymfrm_cut_count(dec$PendingCount))
         }
+        if (nrow(dec) == 1L) {
+            scale <- if (is.finite(dec$CutLogit))
+                sprintf("Dotted line at %.4f logits", dec$CutLogit) else "No common finite logit cut"
+            screen <- if (!dec$Available_ModelSE) "Model screen unavailable" else
+                sprintf("90%% model screen   %d/%d near cut", dec$Borderline90_ModelSE, dec$Available_ModelSE)
+            cut_labels <- c(cut_labels, scale, screen)
+        }
         pt$DecisionSummary <- paste(c(
             sprintf("%d/%d plotted   Minimum %d %s%s", nrow(pt), length(keep), minimum,
                     if (minimum == 1L) "rating" else "ratings", if (any(pt$Pending)) "   Ring = pending" else ""),
-            cut_labels
+            cut_labels,
+            switch(dec$PersonIntervalStatus[1L], review = "Verify records before using intervals",
+                   conditional = "Intervals conditional on stated records",
+                   withheld = "Person intervals withheld", "Scoring records not assessed"),
+            if (any(!missing_se) && nrow(dec) == 1L) "Bar overlap does not define the screen"
         ), collapse = "\n")
     }
     # Avoid the pale end of viridis for thin intervals on a white panel.
@@ -1358,8 +1444,8 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         ggplot2::scale_shape_manual(values = c(16L, 17L, 4L), drop = FALSE),
         ggplot2::scale_linetype_manual(values = c("solid", "dashed", "dotted"), drop = FALSE),
         ggplot2::labs(colour = "Person Fit", shape = "Person Fit", linetype = "Person Fit",
-                      x = if (all(missing_se)) "Person Ability (Logits)" else
-                        paste0("Person Ability (Logits, ", format(100 * level, trim = TRUE), "% Real-SE interval)"),
+                      x = if (all(missing_se)) "Person Measure (Logits)" else
+                        paste0("Person Measure (Logits, ", format(100 * level, trim = TRUE), "% Real-SE interval)"),
                       y = "Fair Average Score Fair(M)"),
         .mfrm_gg_theme(base_size = base_size)
     )
@@ -1368,6 +1454,9 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
             yintercept = cuts,
             linetype = "dashed", colour = "#555555", linewidth = 0.45
         ) + ggplot2::facet_wrap(~ DecisionSummary)
+        if (nrow(dec) == 1L && is.finite(dec$CutLogit))
+            p <- p + ggplot2::geom_vline(xintercept = dec$CutLogit,
+                                         linetype = "dotted", colour = "#333333", linewidth = 0.45)
         if (any(pt$Pending))
             p <- p + ggplot2::geom_point(data = pt[pt$Pending, , drop = FALSE],
                                          shape = 1, size = 4.6, stroke = 0.7, colour = "#222222")
@@ -1375,12 +1464,12 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
         attr(p, "person_decisions") <- decisions
     }
     attr(p, "mfrm_notes") <- c(
-        sprintf("Finite ability and Fair(M) pairs plotted for %d of %d persons.", nrow(pt), length(keep)),
+        sprintf("Finite person measure and Fair(M) pairs plotted for %d of %d persons.", nrow(pt), length(keep)),
         .mfrm_person_hold_note(x),
         if (length(cuts)) c(
             sprintf("Minimum positive-weight rating count per person: %d. Decision totals include people without plotted coordinates.", minimum),
             if (any(pt$Pending)) "Rings mark pending decisions and may overlap. Pending cases are excluded from the pass rate.",
-            if (isTRUE(x$converged) && any(pt$Pending) && nrow(dec) <= 3L) "The count in parentheses includes plotted pending cases resolved at or above that line.",
+            if (isTRUE(x$converged) && any(pt$Pending) && nrow(dec) <= 3L) if (.mfrm_lower_pass(x)) "The count in parentheses includes plotted pending cases at or below that line." else "The count in parentheses includes plotted pending cases resolved at or above that line.",
             if (nrow(dec) > 3L) "Check the cut_table attribute for counts at each cutoff.",
             .tidymfrm_cut_note(dec, x)
         ),
@@ -1490,7 +1579,8 @@ plot.mfrm_diagnostics <- function(x,
     paste("Intervals unavailable:", paste(readiness$reason_codes, collapse = "; ")))
   else if (eb_shrunk) attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes", exact = TRUE),
     "Intervals unavailable: empirical_bayes_facet_shrinkage.")
-  .mfrm_apply_plot_notes(.mfrm_pathway_notice(p, view$note), show_notes = show_notes)
+  p <- .mfrm_pathway_notice(p, view$note)
+  .mfrm_apply_plot_notes(.mfrm_orient_plot(p, x$fit, type), show_notes = show_notes)
 }
 
 # Keep the facet name in the legend title. Repeating it for every count
@@ -1786,7 +1876,10 @@ plot.mfrm_dff <- function(x,
   n <- .mfrm_validate_count(top_n, "top_n")
   tb <- utils::head(tb[order(-abs(tb$Est)), , drop = FALSE], n)
   labels <- if (is_mg) {
-    paste0(as.character(tb[[lv_col]]), " | ", tb$FocalGroup, " - ", tb$ReferenceGroup)
+    reverse <- identical(x$method, "mh") && !isTRUE(x$facet_sign > 0)
+    first <- if (reverse) tb$ReferenceGroup else tb$FocalGroup
+    second <- if (reverse) tb$FocalGroup else tb$ReferenceGroup
+    paste0(as.character(tb[[lv_col]]), " | ", first, " - ", second)
   } else {
     as.character(tb[[lv_col]])
   }
@@ -1890,6 +1983,11 @@ plot.mfrm_information <- function(x,
     stop("Unused plot arguments. Set rating_plan, exposure_basis and by in compute_information(). ",
          "For newdata use plot(fit, type = 'category_curves').", call. = FALSE)
   caption <- function(p, text, extra = NULL) {
+    if (!is.null(x[["direction"]])) {
+      text <- c(x$direction_note[1L], text)
+      p <- p + ggplot2::labs(x = paste(x$direction$construct, "(logits)"))
+      attr(p, "mfrm_direction") <- x$direction_note
+    }
     lines <- unique(unlist(lapply(strsplit(text, "\n", fixed = TRUE), strwrap, width = 72L)))
     p <- p + ggplot2::labs(caption = paste(lines, collapse = "\n")) +
       ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0, size = ggplot2::rel(0.82)))
@@ -1987,6 +2085,19 @@ plot.mfrm_drift <- function(x,
   palette <- match.arg(palette)
   x <- .drift_refresh_object(x)
   ready <- isTRUE(x$checks$NumericalReady) && isTRUE(x$checks$InformationPositive)
+  scope <- switch(x$severity_table$ChangeBasis[1L],
+      empirical_bayes = "Empirical Bayes estimates for fitted waves only.",
+      independent_normal = "Fitted waves use independent normal severity priors.",
+      fixed_zero = "The model fixes all changes at zero.", "Fitted waves only.")
+  drift_caption <- function(p, bars = FALSE) {
+    caution <- if (nzchar(x$checks$RecordIssue))
+      "Descriptive only. Declared halo invalidates drift intervals and flags."
+    else if (bars && !identical(x$settings$drift_mode, "static"))
+      "Bars show 95% total-SE intervals for changes from baseline."
+    note <- c(scope, caution, p$labels$caption)
+    p + ggplot2::labs(caption = paste(note, collapse = "\n")) +
+      ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0, size = ggplot2::rel(0.82)))
+  }
   if (identical(type, "contrasts")) {
     ci <- confint.mfrm_drift(x, parm = "contrasts")
     sev_post <- as.data.frame(x, component = "severity")
@@ -1997,7 +2108,7 @@ plot.mfrm_drift <- function(x,
     ci$RaterF <- factor(ci$Rater, levels = raters)
     ci$TimeF <- factor(ci$Time, levels = times)
     ci$FlaggedDrift <- sev_post$FlaggedDrift
-    ci$NeedsPrediction <- !ci$Observed | !(ci$BaselineObserved | ci$BaselineAnchored)
+    ci$NeedsPrediction <- !ci$Observed | !(ci$BaselineObserved | ci$BaselineAnchored) | !ci$ChangeIdentified
     cols <- stats::setNames(.mfrm_cvd_palette(length(raters), palette), raters)
     shapes <- stats::setNames(.mfrm_cvd_shapes(length(raters)), raters)
     ltypes <- stats::setNames(.mfrm_cvd_linetypes(length(raters)), raters)
@@ -2027,18 +2138,19 @@ plot.mfrm_drift <- function(x,
                     y = sprintf("Severity Change from %s (Logits)", base_lbl)),
       .mfrm_gg_theme(base_size = base_size)
     )
-    p <- .mfrm_mark_predictions(p, dodge, "Rings mark changes lacking a baseline rating or anchor, or a follow-up rating.")
+    p <- .mfrm_mark_predictions(p, dodge, if (nzchar(x$checks$LocationIssue))
+      "Rings mark changes that the observed assignments cannot identify." else
+      "Rings mark changes lacking a baseline rating or anchor, or a follow-up rating.")
     has_bars <- any(is.finite(ci$Lower) & is.finite(ci$Upper))
+    p <- drift_caption(p, has_bars)
     attr(p, "mfrm_notes") <- c(
+      p$labels$caption,
       sprintf("Contrasts show rater severity changes relative to baseline wave '%s'.", base_lbl),
       if (!ready) {
         "Numerical readiness check failed; contrast intervals are withheld."
-      } else if (has_bars) {
-        "Error bars show 95% total-SE intervals."
-      } else {
-        "Total standard errors are unavailable; contrast intervals are withheld."
-      },
-      if (identical(x$settings$drift_mode, "static")) "Static drift mode constrains all wave contrasts to zero."
+      } else if (!has_bars && !identical(x$settings$drift_mode, "static")) {
+        "Total standard errors are unavailable. Contrast intervals are withheld."
+      }
     )
     return(.mfrm_apply_plot_notes(p, show_notes = show_notes))
   }
@@ -2053,7 +2165,7 @@ plot.mfrm_drift <- function(x,
   sev$RaterF <- factor(sev[[r_col]], levels = raters)
   sev$TimeF <- factor(sev[[t_col]], levels = times)
   sev$Est <- sev[[e_col]]
-  sev$NeedsPrediction <- !sev$Observed & !(sev$Anchored %||% FALSE)
+  sev$NeedsPrediction <- (!sev$Observed & !(sev$Anchored %||% FALSE)) | !sev$SeverityIdentified
   sev$SE_u <- if (!is.na(s_col)) sev[[s_col]] else 0.0
 
   cols <- stats::setNames(.mfrm_cvd_palette(length(raters), palette), raters)
@@ -2075,8 +2187,12 @@ plot.mfrm_drift <- function(x,
                   x = "Occasion / Wave", y = "Dynamic Rater Severity (Logits)"),
     .mfrm_gg_theme(base_size = base_size)
   )
-  p <- .mfrm_mark_predictions(p, "identity", "Rings mark waves with neither ratings nor a fixed anchor for that rater.")
+  p <- .mfrm_mark_predictions(p, "identity", if (nzchar(x$checks$LocationIssue))
+    "Rings mark severities that the observed assignments cannot identify." else
+    "Rings mark waves with neither ratings nor a fixed anchor for that rater.")
+  p <- drift_caption(p)
   attr(p, "mfrm_notes") <- c(
+    p$labels$caption,
     "Each rater trajectory is encoded simultaneously by colour, linetype, and marker shape.",
     if (!ready) "Numerical readiness check failed; inspect checks before interpreting trajectories."
   )
@@ -2156,6 +2272,7 @@ plot.mfrm_multivariate_d_study <- function(x,
   )
   if (view == "overlay") p <- p + ggplot2::facet_wrap(~ Score)
   else p <- p + ggplot2::facet_grid(Score ~ Metric) + ggplot2::theme(legend.position = "none")
+  p <- .mfrm_d_scope_caption(p, df)
   attr(p, "mfrm_notes") <- .mfrm_d_plot_notes(df)
   .mfrm_apply_plot_notes(p, show_notes = show_notes)
 }

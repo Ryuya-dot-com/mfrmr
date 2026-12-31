@@ -95,6 +95,8 @@
       return("At least one group fell below the minimum. Check the assignments and omitted ratings against the original records.")
     }
     if (status[i] == "unavailable") {
+      if (grepl("population_location_constrained", why))
+        return("The fitted mean model cannot absorb re-centering after a split. Review whether a free population intercept is appropriate.")
       if (grepl("saved_.*(refit|review)", why))
         return("Rerun the comparison on the original ratings to recover the required checks.")
       if (grepl("repeated_person_level", why))
@@ -129,6 +131,10 @@
         action <- paste(sprintf("Only %d of %d groups were eligible. Limit conclusions to those groups.",
                                 eligibility$GroupsEligible[j], eligibility$GroupsTotal[j]), action)
     }
+    if (isTRUE(screen[["SandwichReason"]][i] == "single_person_facet"))
+      action <- paste("The sandwich test depends on one person and is withheld. Check the shared assignments.", action)
+    if (isTRUE(screen[["SandwichReason"]][i] == "saved_sandwich_needs_refit"))
+      action <- paste("Rerun the DFF analysis to check sandwich support.", action)
     if (isTRUE(screen$UsableStrata[i] == 1L))
       action <- paste("Only one stratum informed the MH comparison. Check the number of people in it.", action)
     action

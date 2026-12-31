@@ -46,11 +46,13 @@ mfrmr_release_check_main <- function(package_root = ".",
   mfrmr_release_check_assert(profile %in% c("standard", "as-cran", "cran-timing"),
     "MFRMR_CHECK_PROFILE must be standard, as-cran or cran-timing.")
   timed <- identical(profile, "cran-timing")
-  if (timed) {
+  input_archive <- Sys.getenv("MFRMR_CHECK_ARCHIVE")
+  record_phases <- timed || (.Platform$OS.type == "windows" && nzchar(input_archive) &&
+    identical(profile, "standard") && !isTRUE(as.logical(Sys.getenv("NOT_CRAN"))))
+  if (record_phases) {
     withr::local_envvar(c(NOT_CRAN = "false", `_R_CHECK_TIMINGS_` = "0",
       `_R_CHECK_DONTTEST_EXAMPLES_` = "true", OMP_NUM_THREADS = "1",
       OPENBLAS_NUM_THREADS = "1", VECLIB_MAXIMUM_THREADS = "1"))
-
   }
   output_directory <- normalizePath(
     output_directory, winslash = "/", mustWork = FALSE
@@ -84,7 +86,6 @@ mfrmr_release_check_main <- function(package_root = ".",
   )
 
   build_started <- proc.time()
-  input_archive <- Sys.getenv("MFRMR_CHECK_ARCHIVE")
   if (nzchar(input_archive)) {
     withr::local_envvar(c(`_R_CHECK_FORCE_SUGGESTS_` = "true"))
     tarball <- file.path(output_directory, basename(input_archive))
@@ -139,7 +140,7 @@ mfrmr_release_check_main <- function(package_root = ".",
     error_on = if (timed) "never" else error_on
   )
   check_log <- file.path(check_directory, "mfrmr.Rcheck", "00check.log")
-  if (timed) {
+  if (record_phases) {
     protocol <- new.env(parent = globalenv())
     sys.source(file.path(package_root, "inst/validation/release-readiness.R"), protocol)
     lines <- if (file.exists(check_log)) readLines(check_log, warn = FALSE) else character()

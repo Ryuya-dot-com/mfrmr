@@ -382,6 +382,7 @@ list_mfrmr_data <- function(details = FALSE) {
 #' Load a packaged ordered-response MFRM dataset
 #'
 #' Choose an example by its design. Record the key and package version.
+#' Matching labels in separate synthetic studies do not link people or raters.
 #' In the catalogue, `Rows` counts records, including missing scores. `Raters`
 #' counts raw labels. In the nested example, three labels stand for 18
 #' task-specific raters. Check `CountBasis` and `Design` before pooling.

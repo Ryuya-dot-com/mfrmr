@@ -793,6 +793,13 @@ test_that("both Henderson covariance paths match quadratic forms on an uneven pa
   expected <- inverse %*% cov_q %*% t(inverse)
   expect_equal(mfrmr:::.mfrm_gstudy_covariance(groups, variance, inverse),
                expected, tolerance = 1e-12)
+  # Singleton labels need not follow row order. Their kernel is unchanged.
+  permuted <- groups
+  permuted[[3L]] <- c(5L, 2L, 7L, 1L, 4L, 3L, 6L)
+  expect_equal(mfrmr:::.mfrm_gstudy_covariance(permuted, variance, inverse),
+               expected, tolerance = 1e-12)
+  expect_equal(mfrmr:::.mfrm_gstudy_covariance(permuted, variance, inverse, block = 3L),
+               expected, tolerance = 1e-12)
   # Exercise sparse tables, cached terms, and a final block of one row.
   for (block in c(1L, 3L, 7L)) {
     actual <- mfrmr:::.mfrm_gstudy_covariance(groups, variance, inverse, block)

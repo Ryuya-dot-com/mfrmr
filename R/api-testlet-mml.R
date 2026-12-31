@@ -1,14 +1,38 @@
-#' Fit a 1-Stage or 2-Stage Hierarchical Random-Testlet MFRM (RSM, PCM, or GPCM)
+#' Model dependence among ratings of the same performance
 #'
-#' Estimates a many-facet Rating Scale (`"RSM"`), Partial Credit (`"PCM"`), or
-#' Generalized Partial Credit (`"GPCM"`, alias `"GMFRM"`) model by marginal
-#' maximum likelihood with one nested person-block random effect
-#' (`testlet = "Rater"` or `"Task"`) or a two-stage hierarchical tree of random
-#' effects (`testlet = c("Task", "Rater")`), using recursive Gauss-Hermite
-#' quadrature in C++. See Cai, Yang and Hansen (2011) for related dimension
-#' reduction. Supports individual `anchors`, `group_anchors`, and zero-margin
-#' `facet_interactions`.
+#' Do scores on different criteria tend to move together when one judge
+#' rates the same performance? Supply one row per rating and define the
+#' shared block with `testlet`. Use `summary(fit)$overview` to check
+#' convergence and readiness. A successful optimizer exit can still fail
+#' the projected gradient check. Inspect `checks$MaxProjectedGradient` and
+#' `checks$OptimizerReady` in the summary before using `variance_intervals` to see how much
+#' variation the block shares, in squared logits.
 #'
+#' @details The estimator uses marginal maximum likelihood with recursive
+#'   Gauss-Hermite quadrature in C++ for one or two nested stages.
+#'   Choose common steps (`"RSM"`), partial credit (`"PCM"`) or generalized
+#'   partial credit (`"GPCM"`, alias `"GMFRM"`). The model supports individual
+#'   `anchors`, `group_anchors` and zero-margin `facet_interactions`.
+#'   See Cai (2010) and Cai, Yang and Hansen (2011) for related methods.
+#'
+#'   If one person's ratings are essential to identify a facet location,
+#'   the person-clustered sandwich interval is withheld with reason
+#'   `single_person_facet`. This check keeps the fitted mean and
+#'   facet constraints. Use [mfrm_contrasts()] to check specific
+#'   differences, which may still have independent support.
+#'
+#'   For `predict(fit, type = "decision", cut_scores = list(logit = 0))`,
+#'   `Decision` compares the unrounded EAP estimate to the logit cut.
+#'   Companion fits inherit the workflow decision rule. The default for
+#'   standalone fits is at or above. A lower rule includes equality in
+#'   the lower category, and a no-decision rule rejects classification.
+#'   `PassProb` uses the chosen tail of the normal posterior approximation
+#'   conditional on the fitted calibration.
+#'   `level` controls only the `Certainty` screen. `ClearPass` requires
+#'   `PassProb >= (1 + level) / 2`, `ClearFail` requires
+#'   `PassProb <= (1 - level) / 2`, and values between them are `Borderline`.
+#'   See `attr(out, "summary")` for the decision and certainty denominators
+#'   at each cut, including when either is unavailable.
 #' @param data Data frame of ordinal ratings.
 #' @param person Column name of examinee identifiers (default `"Person"`).
 #' @seealso [check_mfrm_testlet_design()] for the observed replication at each stage.
@@ -17,6 +41,7 @@
 #'   length 2 (nested two-stage hierarchy within person, e.g. `c("Task", "Rater")`).
 #'   Columns named in `testlet` may also appear in `facets` as fixed main effects.
 #' @param facets Optional character vector of fixed-effect facet column names.
+#'   With no fixed facets, summaries and facet interval tables have zero facet rows.
 #' @param score Column name of rubric scores (default `"Score"`).
 #' @param model `"RSM"` (shared step thresholds), `"PCM"` (step thresholds
 #'   varying across `step_facet`), or `"GPCM"` (alias `"GMFRM"`; adds
@@ -76,6 +101,9 @@
 #'   `Converged` from `InferenceReady` and reports `variance_intervals` for
 #'   the requested confidence level and standard errors. See `readiness` for
 #'   fit-level review reasons and `block_design` for observed replication.
+#'   Profile intervals recheck quadrature at constrained estimates, including
+#'   variances that move away from zero. Check the interval status for failed
+#'   optimization or unresolved quadrature.
 #' @export
 fit_mfrm_testlet <- function(data,
                              person = "Person",
@@ -170,7 +198,9 @@ fit_mfrm_testlet <- function(data,
 }
 
 #' @rdname fit_mfrm_testlet
-#' @description Batch testlet MML calibration uses replicate score matrices.
+#' @description Use `mfrm_testlet_batch_fit()` to fit several score columns
+#'   on the same assignment. With `return_fits = FALSE` and no callback,
+#'   check `InferenceReady` and `Reason` for each replicate.
 #'
 #' Reuses the encoded assignment across columns. With verification off, the
 #' previous fit can supply starting values. Verified fits start independently.
@@ -343,6 +373,35 @@ mfrm_testlet_batch_fit <- function(data,
   .mfrm_batch_collect(fits, keys$id, return_fits)
 }
 
+# Delete all of one person's blocks together. The fitted testlet design
+# includes group constraints and interactions. A fixed mean contributes
+# no free column. Random blocks have mean zero under the fitted model.
+.testlet_single_person <- function(fit, prep = NULL, facet = NULL, L = NULL) {
+  if (is.null(prep)) prep <- .testlet_rebuild_prep(fit)
+  d <- prep$retained_data
+  person <- match(d[[prep$person_col]], prep$persons)
+  cell <- prep$row_d0 + 1L
+  rows <- which(prep$w_vec > 0)
+  rows <- rows[!duplicated(cbind(person[rows], cell[rows]))]
+  first <- !duplicated(cell[rows])
+  shared <- duplicated(cell[rows], fromLast = TRUE)[first]
+  if (all(shared)) return(logical(if (is.null(L)) nrow(fit$facets) else nrow(L)))
+  rows <- rows[first]
+  owner <- person[rows]
+  owner[shared] <- 0L
+  B <- prep$design_X[cell[rows], , drop = FALSE]
+  if (!isTRUE(fit$fixed_spec$fixed_population_mean)) {
+    mean_col <- if (identical(fit$slope_type, "ability_only"))
+      exp(drop(prep$design_slope_X[cell[rows], , drop = FALSE] %*%
+        fit$parameters_free[fit$layout$idx_gamma])) else 1
+    B <- cbind(B, mean_col)
+  }
+  blocks <- prep$basis[prep$facets]
+  cols <- .mfrm_facet_block_columns(blocks)
+  if (is.null(L)) .mfrm_single_person_rank(B, owner, blocks, cols) else
+    .mfrm_single_person_rank(B, owner, list(L), list(cols[[facet]]))
+}
+
 .mfrm_testlet_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_character_,
                                     level = 0.95, se_type = c("model", "sandwich"), response_id = NULL, tolerance = NULL) {
   fit <- .testlet_review_saved(fit)
@@ -371,18 +430,23 @@ mfrm_testlet_batch_fit <- function(data,
     }
     W[i, names(w)] <- w
   }
-  V <- if (se_type == "sandwich") fit$covariance_sandwich[[facet]] else fit$covariance_model[[facet]]
+  fit <- .mfrm_check_facet_sandwich(fit)
+  Bf_c <- fit$prep$basis[[facet]]
+  cols <- .mfrm_facet_block_columns(fit$prep$basis[fit$prep$facets])[[facet]]
+  V <- if (se_type == "sandwich")
+    .mfrm_contrast_sandwich(fit, facet, Bf_c, cols) else fit$covariance_model[[facet]]
   ready <- isTRUE(fit$readiness$ready) && is.matrix(V) && all(is.finite(V)) &&
     !anyDuplicated(ids) && !anyDuplicated(rownames(V)) && !anyDuplicated(colnames(V)) &&
     setequal(ids, rownames(V)) && setequal(ids, colnames(V))
   fixed <- ids[tab$Anchored]
   support <- lapply(seq_along(labels), function(i) ids[W[i, ] != 0])
   free_sup <- lapply(support, setdiff, fixed)
-  Bf_c <- fit$prep$basis[[facet]]
-  is_fixed <- vapply(seq_along(labels), function(i) {
-    if (is.null(Bf_c) || ncol(Bf_c) == 0L) return(TRUE)
-    all(abs(as.double(W[i, ids] %*% Bf_c[ids, , drop = FALSE])) < 1e-12)
-  }, logical(1))
+  # Rank decisions use normalized weights. Return estimates and covariance
+  # on the caller's original scale, even for very small contrasts.
+  scaled <- W / apply(abs(W), 1L, max)
+  basis <- Bf_c[ids, , drop = FALSE]
+  free_coef <- scaled %*% basis
+  is_fixed <- .mfrm_fixed_contrast(scaled, basis, free_coef)
   locs <- stats::setNames(tab$Estimate, ids)
   est <- as.double(W %*% locs)
   cov_c <- matrix(NA_real_, length(labels), length(labels), dimnames = list(labels, labels))
@@ -415,7 +479,19 @@ mfrm_testlet_batch_fit <- function(data,
       status[i] <- "nonpositive_or_unavailable_variance"
     }
   }
-  est[!status %in% c("provided", "fixed_by_design")] <- NA_real_
+  single <- rep(NA, length(labels))
+  eligible <- which(!is_fixed & !cross_sub & isTRUE(fit$readiness$ready))
+  if (length(eligible)) {
+    # A linear combination of independently identified levels cannot
+    # lose identification. Rebuild the design only for affected facets.
+    affected <- fit$facets$Facet[fit[["single_person_facets"]]]
+    single[eligible] <- if (facet %in% affected)
+      .testlet_single_person(fit, facet = facet, L = free_coef[eligible, , drop = FALSE]) else FALSE
+    if (se_type == "sandwich") status[single %in% TRUE] <- "single_person_facet"
+  }
+  withheld <- !status %in% c("provided", "fixed_by_design")
+  cov_c[withheld, ] <- cov_c[, withheld] <- NA_real_
+  est[withheld] <- NA_real_
   se <- ifelse(status == "provided", sqrt(var_c), NA_real_)
   z <- stats::qnorm((1 + level) / 2)
   d <- fit$prep$retained_data
@@ -477,11 +553,12 @@ mfrm_testlet_batch_fit <- function(data,
     Interval = paste(se_type, "Wald"),
     Unit = if (identical(fit$slope_type, "ability_only")) "response logit" else "logit",
     FacetSign = tab$Sign[1L],
-    PositiveLocation = if (tab$Sign[1L] < 0) "harder / more severe" else "easier / more lenient",
+    PositiveLocation = .mfrm_positive_location(fit, tab$Sign[1L]),
     Status = status,
     MatchedBlocks = paired,
     MatchedWithRepeat = repeated,
     SharedPersons = shared_p,
+    SinglePerson = single,
     SharedResponses = shared_r,
     JMLInformativeSharedPersons = rep(NA_integer_, length(labels)),
     LinkBasis = ifelse(status == "fixed_by_design", "fixed constraints",
@@ -623,11 +700,17 @@ mfrm_testlet_batch_fit <- function(data,
   if (length(matched)) paste(matched, collapse = " ") else NULL
 }
 
-.testlet_print_review <- function(readiness, model = NULL, step_facet = NULL) {
+.testlet_print_review <- function(readiness, model = NULL, step_facet = NULL, checks = NULL) {
   if (!is.null(readiness$person_record_hold))
     cat("Person inference withheld (", readiness$person_record_hold, ").\n", sep = "")
   if (length(readiness$reason_codes))
     cat("Review:", paste(readiness$reason_codes, collapse = ", "), "\n")
+  if ("optimizer_not_converged" %in% readiness$reason_codes &&
+      isTRUE(checks$ConvergenceCode == 0L) && isTRUE(checks$MaxProjectedGradient >= 5e-4)) {
+    cat(sprintf(paste0("The optimizer reported success, but the maximum projected gradient ",
+                       "(%.6g) must be below 0.0005 for inference.\n"), checks$MaxProjectedGradient))
+    cat("Intervals withheld. Check the design and numerical settings before refitting.\n")
+  }
   advice <- .testlet_design_advice(readiness, model = model, step_facet = step_facet)
   if (length(advice)) cat(strwrap(advice), sep = "\n")
 }
@@ -663,7 +746,7 @@ print.mfrm_testlet <- function(x, digits = 3L, ...) {
   cat(sprintf("  Fit : MML logLik = %.*f | AIC = %.*f | BIC = %.*f | EAP rel = %.*f | Converged = %s | Ready = %s\n",
               digits, x$loglik, digits, x$aic, digits, x$bic,
               digits, x$eap_reliability %||% NA_real_, x$converged, x$readiness$ready))
-  .testlet_print_review(x$readiness, model = x$model, step_facet = x$step_facet)
+  .testlet_print_review(x$readiness, model = x$model, step_facet = x$step_facet, checks = x$checks)
   nb <- x$near_boundary
   if (is.data.frame(nb) && nrow(nb) > 0L) {
     cat("  Near-boundary concentration:",
@@ -736,7 +819,7 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
 #' @export
 print.summary.mfrm_testlet <- function(x, digits = 3L, ...) {
   print(.testlet_round_df(x$overview, digits = digits), row.names = FALSE)
-  .testlet_print_review(x$readiness, model = x$overview$Model[1L], step_facet = x$step_facet)
+  .testlet_print_review(x$readiness, model = x$overview$Model[1L], step_facet = x$step_facet, checks = x$checks)
   nb <- x$near_boundary
   if (is.data.frame(nb) && nrow(nb) > 0L) {
     cat("Near-boundary concentration:",
@@ -829,7 +912,8 @@ vcov.mfrm_testlet <- function(object, facet = NULL, se_type = c("model", "sandwi
   if (!is.character(facet) || length(facet) != 1L || !facet %in% names(object$covariance_model)) {
     stop("`facet` must name one of the fitted fixed facets.", call. = FALSE)
   }
-  if (se_type == "sandwich") object$covariance_sandwich[[facet]] else object$covariance_model[[facet]]
+  if (se_type == "sandwich")
+    .mfrm_check_facet_sandwich(object)$covariance_sandwich[[facet]] else object$covariance_model[[facet]]
 }
 
 #' @export
@@ -857,13 +941,19 @@ confint.mfrm_testlet <- function(object, parm = c("facets", "variance", "steps",
   }
   z <- stats::qnorm((1 + level) / 2)
   if (parm == "facets") {
+    if (se_type == "sandwich") object <- .mfrm_check_facet_sandwich(object)
     tb <- object$facets
     se <- if (se_type == "sandwich") tb$SandwichSE else tb$ModelSE
-    return(data.frame(
+    out <- data.frame(
       Facet = tb$Facet, Level = tb$Level, Estimate = tb$Estimate, SE = se,
       Lower = tb$Estimate - z * se, Upper = tb$Estimate + z * se,
-      ConfidenceLevel = level, SEType = se_type, stringsAsFactors = FALSE
-    ))
+      ConfidenceLevel = rep(level, nrow(tb)), SEType = rep(se_type, nrow(tb)), stringsAsFactors = FALSE
+    )
+    idx <- object[["single_person_facets"]]
+    if (se_type == "sandwich" && length(idx))
+      attr(out, "reason_code") <- stats::setNames(rep("single_person_facet", length(idx)),
+                                                  paste(tb$Facet[idx], tb$Level[idx], sep = ":"))
+    return(out)
   }
   if (parm == "slopes") {
     tb <- object$slopes
@@ -1393,6 +1483,7 @@ predict.mfrm_testlet <- function(object,
     stop("Supply `cut_scores` only when `type = 'decision'`.", call. = FALSE)
   }
   if (identical(type, "decision")) {
+    lower <- .mfrm_lower_pass(object)
     if (!is.finite(object$person_variance) || as.double(object$person_variance) <= 0) {
       stop("Individual EAP pass/fail decisions require a positive person variance; ",
            "with `person_variance = 0`, all EAP estimates collapse to the prior mean with SD = 0.",
@@ -1405,6 +1496,14 @@ predict.mfrm_testlet <- function(object,
     if (!is.null(names(cut_scores))) names(cut_scores) <- trimws(names(cut_scores))
     cut_scores <- mfrm_validate_cut_scores(cut_scores, notify = FALSE)
     cut_nms <- names(cut_scores) %||% paste0("Cut_", seq_along(cut_scores))
+    # Use the same two-sided screen for the person rows and each cut summary.
+    rule <- list(DecisionRule = if (lower) "EAP <= logit cut" else "EAP >= logit cut",
+                 ProbabilityBasis = "Normal posterior approximation, fixed calibration",
+                 CertaintyLevel = unname(level),
+                 ClearPassMin = unname((1 + level) / 2),
+                 ClearFailMax = unname((1 - level) / 2))
+    if (rule$ClearPassMin <= 0.5 || rule$ClearFailMax >= 0.5 || rule$ClearPassMin >= 1)
+      stop("Choose a less extreme `level` for distinct, finite-precision certainty thresholds.", call. = FALSE)
     p_tab <- if (is.null(newdata)) {
       object$person
     } else {
@@ -1412,37 +1511,40 @@ predict.mfrm_testlet <- function(object,
     }
     est_p <- as.double(p_tab$Estimate)
     sd_p <- as.double(p_tab$SD)
+    hold <- object$readiness$person_record_hold
+    if (!is.null(hold)) sd_p[] <- NA_real_
     ok_p <- is.finite(est_p) & is.finite(sd_p) & sd_p > 0
-    z_crit <- stats::qnorm((1 + level) / 2)
+    n_screen <- sum(ok_p)
     out <- data.frame(
       Person = as.character(p_tab$Person),
       ObsCount = p_tab$ObsCount,
       Estimate = est_p,
       SD = sd_p,
-      Category = .mfrm_point_category(est_p, cut_scores),
+      Category = .mfrm_point_category(est_p, cut_scores, lower = lower),
       stringsAsFactors = FALSE
     )
     if (!is.null(newdata)) out$Status <- p_tab$Status
-    hold <- object$readiness$person_record_hold
     if (!is.null(hold)) {
       out$InferenceReason <- hold
       out$Category[] <- NA_integer_
     }
     sum_rows <- vector("list", length(cut_scores))
+    screens <- list()
     for (ci_i in seq_along(cut_scores)) {
       c_val <- cut_scores[ci_i]
-      p_abv <- ifelse(ok_p, stats::pnorm((est_p - c_val) / sd_p), NA_real_)
-      col_nm <- if (length(cut_scores) == 1L) "PassProb" else paste0("ProbAbove_", cut_nms[ci_i])
-      out[[col_nm]] <- p_abv
-      pass_v <- .mfrm_cut_pass(est_p, c_val)
+      pass_prob <- ifelse(ok_p, stats::pnorm((est_p - c_val) / sd_p, lower.tail = !lower), NA_real_)
+      col_nm <- if (length(cut_scores) == 1L) "PassProb" else
+        paste0(if (lower) "ProbBelow_" else "ProbAbove_", cut_nms[ci_i])
+      out[[col_nm]] <- pass_prob
+      pass_v <- .mfrm_cut_pass(est_p, c_val, lower = lower)
       elig <- !is.na(pass_v) & is.null(hold)
-      clr_p <- ok_p & p_abv >= (1 + level) / 2
-      clr_f <- ok_p & p_abv <= (1 - level) / 2
+      clr_p <- ok_p & pass_prob >= rule$ClearPassMin
+      clr_f <- ok_p & pass_prob <= rule$ClearFailMax
       brd <- ok_p & !clr_p & !clr_f
-      if (length(cut_scores) == 1L) {
-        out$Decision <- ifelse(elig, ifelse(pass_v, "Pass", "Fail"), NA_character_)
-        out$Certainty <- ifelse(ok_p, ifelse(clr_p, "ClearPass", ifelse(clr_f, "ClearFail", "Borderline")), NA_character_)
-      }
+      suffix <- if (length(cut_scores) == 1L) "" else paste0("_", cut_nms[ci_i])
+      screens[[paste0("Decision", suffix)]] <- ifelse(elig, ifelse(pass_v, "Pass", "Fail"), NA_character_)
+      screens[[paste0("Certainty", suffix)]] <- ifelse(ok_p, ifelse(clr_p, "ClearPass", ifelse(clr_f, "ClearFail", "Borderline")), NA_character_)
+      screens[[paste0("CutLogit", suffix)]] <- unname(c_val)
       n_elig <- sum(elig)
       sum_rows[[ci_i]] <- data.frame(
         Label = cut_nms[ci_i],
@@ -1451,12 +1553,16 @@ predict.mfrm_testlet <- function(object,
         PendingCount = as.integer(nrow(out) - n_elig),
         PassCount = if (n_elig > 0L) as.integer(sum(pass_v[elig])) else NA_integer_,
         PassRatePct = if (n_elig > 0L) 100 * mean(pass_v[elig]) else NA_real_,
-        ClearPass = as.integer(sum(clr_p)),
-        Borderline = as.integer(sum(brd)),
-        ClearFail = as.integer(sum(clr_f)),
+        ClearPass = if (n_screen) sum(clr_p) else NA_integer_,
+        Borderline = if (n_screen) sum(brd) else NA_integer_,
+        ClearFail = if (n_screen) sum(clr_f) else NA_integer_,
+        CertaintyAvailable = n_screen,
+        rule,
         stringsAsFactors = FALSE
       )
     }
+    out[names(screens)] <- screens
+    out[names(rule)] <- rule
     attr(out, "summary") <- do.call(rbind, sum_rows)
     return(out)
   }
@@ -1623,7 +1729,7 @@ predict.mfrm_testlet <- function(object,
     probs_na <- matrix(NA_real_, nrow = n, ncol = K + 1L,
                        dimnames = list(NULL, as.character(s_vals)))
     return(list(expected = rep(NA_real_, n), variance = rep(NA_real_, n),
-                probs = probs_na, observed = observed))
+                probs = probs_na, observed = observed, residual = rep(NA_real_, n)))
   }
   th_idx <- match(d[[pr$person_col]], object$person$Person)
   th_row <- object$person$Estimate[th_idx]
@@ -1682,13 +1788,13 @@ predict.mfrm_testlet <- function(object,
     probs <- probs + u_weights[qi] * (ex / rowSums(ex))
   }
   colnames(probs) <- as.character(s_vals)
-  expected <- as.double(probs %*% s_vals)
-  variance <- if (is.null(pr$rating_levels)) {
-    pmax(0.0, as.double(probs %*% (s_vals^2)) - expected^2)
-  } else {
-    rowSums(probs * outer(expected, s_vals, "-")^2)
-  }
-  list(expected = expected, variance = variance, probs = probs, observed = observed)
+  # Center before computing both the residual and the second moment.
+  # A common score offset can otherwise swamp the within-row variance.
+  grades <- s_vals - s_vals[1L]
+  mean0 <- as.double(probs %*% grades)
+  variance <- rowSums(probs * outer(mean0, grades, "-")^2)
+  list(expected = s_vals[1L] + mean0, variance = variance, probs = probs,
+       observed = observed, residual = (observed - s_vals[1L]) - mean0)
 }
 
 #' @export
@@ -1708,7 +1814,7 @@ residuals.mfrm_testlet <- function(object, type = c("response", "pearson", "stan
   object <- .testlet_review_saved(object)
   type <- match.arg(type)
   pred <- .testlet_row_predictions(object)
-  raw_res <- pred$observed - pred$expected
+  raw_res <- pred$residual
   if (identical(type, "response")) return(raw_res)
   floor_var <- if (is.null(object$rating_levels)) 1e-12 else 0
   ifelse(is.finite(pred$variance) & pred$variance > floor_var, raw_res / sqrt(pred$variance), NA_real_)
@@ -1728,6 +1834,7 @@ tidy.mfrm_testlet <- function(x, component = c("facets", "variance", "steps", "p
   reason_codes <- x$readiness$reason_codes
   reason_str <- paste(reason_codes, collapse = "; ")
   if (identical(component, "facets")) {
+    x <- .mfrm_check_facet_sandwich(x)
     ci <- confint.mfrm_testlet(x, parm = "facets", level = conf.level, se_type = se_type)
     tb <- x$facets
     anchored <- if ("Anchored" %in% names(tb)) tb$Anchored %in% TRUE else rep(FALSE, nrow(tb))
@@ -1739,12 +1846,14 @@ tidy.mfrm_testlet <- function(x, component = c("facets", "variance", "steps", "p
                      if (!ready) x$readiness$status else "unavailable"))
     reason <- ifelse(anchored, paste(c("fixed_by_design", reason_codes), collapse = "; "),
                      ifelse(status == "ready", "", if (!ready) reason_str else "interval_unavailable"))
+    if (ready && se_type == "sandwich") reason[x[["single_person_facets"]]] <- "single_person_facet"
     se_use[anchored] <- sw_se[anchored] <- lo[anchored] <- hi[anchored] <- NA_real_
     return(tibble::tibble(
       facet = tb$Facet, term = tb$Level, estimate = tb$Estimate,
       std.error = se_use, sandwich.se = sw_se, interval.se = se_use,
       interval_basis = se_type, conf.low = lo, conf.high = hi,
-      anchored = anchored, inference_status = status, inference_reason = reason
+      anchored = anchored, inference_status = as.character(status), inference_reason = as.character(reason),
+      higher_estimate = as.character(.mfrm_bias_direction(tb$Sign %||% rep(NA_real_, nrow(tb))))
     ))
   }
   if (identical(component, "population")) {

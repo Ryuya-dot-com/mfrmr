@@ -195,7 +195,7 @@
   retained_full[[score]] <- y_int
 
   kept_idx <- which(keep)
-  dup_mask <- duplicated(df[id_cols]) | duplicated(df[id_cols], fromLast = TRUE)
+  dup_mask <- .mfrm_cell_duplicates(df[id_cols], all_rows = TRUE)
   duplicate_rows <- kept_idx[dup_mask]
   if (length(duplicate_rows) > 0L && repeated_ratings == "review") {
     warning(

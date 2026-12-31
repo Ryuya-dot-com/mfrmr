@@ -36,11 +36,7 @@
     }
     out <- do.call(rbind, rows)
     rownames(out) <- NULL
-    attr(out, "weights") <- p$weights
-    attr(out, "assumption") <- "normal"
-    attr(out, "source_design") <- d$gstudy$design[c("facets", "counts", "method", "balanced", "complete",
-        "score_convention")]
-    attr(out, "source_rows") <- d$gstudy$data_usage$counts
+    out <- .mfrm_mvgt_interval_source(out, d$gstudy, p$weights)
     attr(out, "diagnostics") <- diagnostics
     attr(out, "mean_squares") <- list(normalized = p$ms, scale = p$restore, df = p$design$df, component_map = p$design$A)
     attr(out, "notes") <- c("Experimental methods for a complete balanced Person-by-two-random-facet ANOVA source, one selected score or prespecified composite, and independent normal effects. Finite-sample evaluation is limited; these are not distribution-robust intervals.",
@@ -266,7 +262,12 @@
     L <- solve(map$A)
     units <- diag(L)
     tail <- -expm1(log(level)/length(map$df))/2
-    list(units = units, B = sweep(L, 2L, units, "/"), low = map$df/stats::qchisq(tail, map$df, lower.tail = FALSE),
+    # After division by its own replication count each component enters
+    # an expected mean square once or not at all. Remove solve() roundoff.
+    B <- sweep(L, 2L, units, "/")
+    if (any(abs(B - round(B)) > 1e-8) || !all(round(B) %in% 0:1))
+        stop("Could not verify the expected mean-square map.", call. = FALSE)
+    list(units = units, B = round(B), low = map$df/stats::qchisq(tail, map$df, lower.tail = FALSE),
         high = map$df/stats::qchisq(tail, map$df), tail = tail)
 }
 
@@ -291,31 +292,44 @@
         ans$status <- "Mean-square region below numeric resolution"
         return(ans)
     }
+    # A large person mean square must not turn a nonzero residual bound
+    # into zero at the solver tolerance. Scale each nonnegative unknown by
+    # its tightest marginal upper bound, then each row by its own bound.
+    B <- setup$B
+    span <- apply(B, 2L, function(col) min(hi[col > 0]))
+    bound <- lo / hi
+    A <- sweep(B, 2L, span, "*") / hi
+    if (any(!is.finite(A)) || any(bound <= 0)) {
+        ans$status <- "Mean-square region below numeric resolution"
+        return(ans)
+    }
+    directions <- rep("<=", 2L * length(ms))
+    unit <- span / setup$units
     if (ratio) {
+        # Charnes-Cooper transformation. Near one, optimize the error
+        # fraction to keep the objective sensitive to small changes.
         person <- c(1, rep(0, length(ms) - 1L))
-        u <- person/setup$units
-        v <- (person + error)/setup$units
+        v <- (person + error) * unit
         scale <- max(v)
-        u <- u/scale
-        v <- v/scale
-        C <- rbind(cbind(setup$B, -hi), cbind(-setup$B, lo), c(v, 0))
+        complement <- unit[1L] > max(error * unit)
+        num <- (if (complement) error else person) * unit
+        C <- rbind(cbind(A, -1), cbind(-A, bound), c(v / scale, 0))
         rhs <- c(rep(0, 2L * length(ms)), 1)
-        directions <- c(rep("<=", 2L * length(ms)), "=")
-        objective <- c(u, 0)
+        directions <- c(directions, "=")
+        objective <- c(num, 0)
     }
     else {
-        objective <- error/setup$units
-        scale <- max(abs(objective))
-        if (scale == 0)
-            scale <- 1
-        objective <- objective/scale
-        C <- rbind(setup$B, -setup$B)
-        rhs <- c(hi, -lo)
-        directions <- rep("<=", length(rhs))
+        objective <- error * unit
+        C <- rbind(A, -A)
+        rhs <- c(rep(1, length(ms)), -bound)
     }
-    row_scale <- pmax(1, apply(abs(C), 1L, max), abs(rhs))
-    C <- C/row_scale
-    rhs <- rhs/row_scale
+    objective_scale <- max(abs(objective))
+    if (objective_scale == 0) objective_scale <- 1
+    objective <- objective / objective_scale
+    if (any(!is.finite(c(C, objective)))) {
+        ans$status <- "Mean-square region below numeric resolution"
+        return(ans)
+    }
     fits <- lapply(c("min", "max"), function(direction) lpSolve::lp(direction, objective, C, directions,
         rhs))
     ans$solver_status <- vapply(fits, function(f) as.integer(f$status), integer(1))
@@ -327,15 +341,24 @@
     }
     bounds <- vapply(fits, function(f) f$objval, numeric(1))
     ans$residual <- vapply(fits, function(f) {
-        got <- drop(C %*% f$solution)
-        max(0, -f$solution, (got - rhs)[directions == "<="], abs((got - rhs)[directions == "="]), abs(sum(objective *
-            f$solution) - f$objval))
+        # Undo the fractional transform and check the original bounds
+        # separately, including those that are tiny on the global scale.
+        t <- if (ratio) tail(f$solution, 1L) else 1
+        if (!is.finite(t) || t <= 0) return(Inf)
+        x <- f$solution[seq_along(ms)] / t
+        implied <- drop(B %*% (x * span))
+        max(0, -x, 1 - implied / lo, implied / hi - 1,
+            if (ratio) abs(sum(v / scale * x) * t - 1),
+            abs(sum(objective * f$solution) - f$objval))
     }, numeric(1))
+    if (ratio) {
+        bounds <- bounds * (objective_scale / scale)
+        if (complement) bounds <- 1 - rev(bounds)
+    }
     tol <- 1e-07
     nonnegative <- ratio || all(error >= 0)
     if (any(!is.finite(c(bounds, ans$residual))) || any(ans$residual > tol) || (nonnegative && bounds[1L] <
-        -tol) || (ratio && bounds[2L] > 1 + tol) || bounds[1L] > bounds[2L] || (ratio && any(vapply(fits,
-        function(f) tail(f$solution, 1L) <= 0, logical(1))))) {
+        -tol) || (ratio && bounds[2L] > 1 + tol) || bounds[1L] > bounds[2L] || (ratio && diff(bounds) == 0)) {
         ans$status <- "Linear-program numerical check failed"
         return(ans)
     }
@@ -343,7 +366,7 @@
         pmin(1, pmax(0, bounds))
     else (if (nonnegative)
         pmax(0, bounds)
-    else bounds) * scale * ms_scale
+    else bounds) * objective_scale * ms_scale
     if (any(!is.finite(ans$bounds)) || (!ratio && any(ans$bounds == 0 & bounds != 0 & (!nonnegative |
         bounds > 0)))) {
         ans$bounds[] <- NA_real_

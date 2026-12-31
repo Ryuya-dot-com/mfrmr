@@ -844,7 +844,9 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     numerical_ready <- isTRUE(est$outer_converged) && isTRUE(inner$grad_max < 1e-04) && info_ready &&
         quadrature_stable && !pop_sd_at_boundary
     if (!est$outer_converged) {
-        warning("Outer Empirical Bayes iteration reached `maxit` before `tol` convergence; inspect `fit$checks`.",
+        warning(if (identical(eb_method, "full_laplace"))
+            "Final Laplace BFGS optimization failed to converge; inspect `fit$checks`."
+        else "Outer Empirical Bayes iteration reached `maxit` before `tol` convergence; inspect `fit$checks`.",
             call. = FALSE)
     }
     if (dat$fixed_separated) {
@@ -860,7 +862,9 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     else sum(colSums(dat$rc_counts) == 0L)
     unobs_rt <- sum(dat$rt_counts == 0L)
     checks <- data.frame(NumericalReady = numerical_ready, InformationPositive = info_ready, HyperCurvaturePositive = est$hyper_positive,
-        OuterConverged = est$outer_converged, OuterIterations = as.integer(est$outer_iterations), MaxGradient = inner$grad_max,
+        OuterConverged = est$outer_converged, OuterIterations = as.integer(est$outer_iterations),
+        EMConverged = est$em_converged %||% NA, LaplaceConverged = est$laplace_converged %||% NA,
+        MaxGradient = inner$grad_max,
         QuadraturePoints = quad_points, CheckPoints = check_quad_points, LogLikDifference = ll_diff,
         GradientDifference = grad_diff, QuadratureStable = quadrature_stable, FixedFacetSeparation = dat$fixed_separated,
         PopSDAtBoundary = pop_sd_at_boundary, Wave1Centered = isTRUE(layout$wave1_centered),
@@ -893,6 +897,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         checks = checks, matrices = tabs$matrices, coefficients = xi_hat, vcov_conditional = inner$V_xi,
         vcov_total = V_total, vcov_hyper = V_s, posterior = list(quad_nodes = quad_post$nodes, quad_weights = quad_post$weights,
             person_weights = inner$pi_jm), input = list(columns = dat$columns, levels = dat$levels, active_facets = dat$active_facets,
+            location_design = .drift_location_design(layout, dat$T),
             facet_basis = dat$facet_basis, score_levels = dat$score_levels, n_raw = dat$N_raw, n_used = dat$N,
             n_omitted = dat$N_omitted, data_hash = dat$data_hash, anchors = anchors_applied), settings = list(model = model, drift_mode = drift_mode, eb_method = eb_method,
             mu_sigma = mu_sigma, delta_sigma = delta_sigma, beta1_sd = beta1_sd, step_sd = step_sd,
@@ -903,7 +908,10 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         package_version = .mfrm_runtime()[["mfrmr"]]), class = "mfrm_drift")
     if (!is.null(rating_levels)) out_obj$rating_levels <- dat$score_levels
     .drift_warn_near_boundary(out_obj)
-    .drift_refresh_object(out_obj)
+    out_obj <- .drift_refresh_object(out_obj)
+    note <- .drift_design_note(out_obj)
+    if (length(note)) warning(note, call. = FALSE)
+    out_obj
 }
 
 .drift_near_boundary_elements <- function(dat, severity_table, facet_table) {
@@ -1017,6 +1025,13 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     invisible(nb)
 }
 
+# The final coefficients use the BFGS fit whenever it was attempted.
+.drift_outer_status <- function(em_converged, laplace = NULL) {
+    ok <- if (is.null(laplace)) NA else identical(laplace$convergence, 0L) && is.finite(laplace$value)
+    list(em_converged = em_converged, laplace_converged = ok,
+        outer_converged = if (is.null(laplace)) em_converged else ok)
+}
+
 .drift_estimate_outer <- function(dat, quad, layout, drift_mode, eb_method, mu_sigma, delta_sigma, beta1_sd,
     step_sd, logistic_scale, maxit, tol) {
     R <- dat$R
@@ -1111,6 +1126,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
             break
         }
     }
+    opt_lap <- NULL
     if (identical(eb_method, "full_laplace")) {
         env_cache <- new.env(parent = emptyenv())
         env_cache$xi <- xi_cur
@@ -1138,8 +1154,8 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         s_vec <- if (identical(drift_mode, "markov_hetero"))
             opt_lap$par
         else rep(opt_lap$par[1L], R)
-        outer_converged <- outer_converged || identical(opt_lap$convergence, 0L)
     }
+    status <- .drift_outer_status(outer_converged, opt_lap)
     inner <- .drift_solve_inner(xi_init = xi_cur, dat = dat, quad = quad, layout = layout, D = logistic_scale,
         prior_mode = "markov", log_sigma_r = s_vec, beta1_sd = beta1_sd, step_sd = step_sd, tol = 1e-10)
     d2Phi_dxi_ds <- matrix(0, nrow = layout$n_free, ncol = R)
@@ -1215,7 +1231,8 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     }
     laplace_obj <- inner$obj - 0.5 * inner$log_det_H + 0.5 * (n_facet_free + (layout$n_pop_free %||% 0L)) * log(2 * pi) + hyper_quad +
         occam_hyper
-    list(inner = inner, outer_converged = outer_converged, outer_iterations = outer_iterations, hyper_positive = hyper_positive,
+    list(inner = inner, outer_converged = status$outer_converged, outer_iterations = outer_iterations,
+        em_converged = status$em_converged, laplace_converged = status$laplace_converged, hyper_positive = hyper_positive,
         log_sigma_hat = s_vec, sigma_map = exp(s_vec), sigma_eap = sigma_eap,
         V_s = V_s, V_total = V_total, df_hyper = df_hyper, laplace_obj = laplace_obj)
 }
@@ -1754,13 +1771,30 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     need_hyper <- d_mode %in% c("markov_hetero", "markov_homo")
     hyper_ok <- !need_hyper || (isTRUE(x$checks$HyperCurvaturePositive) && !isTRUE(x$hyper_se_unavailable))
     is_static <- identical(d_mode, "static")
+    x <- .drift_check_locations(x)
     st <- x$severity_table
     rd <- x$rater_drift_table
     sp <- x$step_table
     ft <- x$facet_table
     pt_pop <- x$population_table
 
-    if (!ready) {
+    # Companion drift uses a conditionally independent response likelihood.
+    # Keep numerical success and descriptive predictions separate from inference.
+    halo <- "local_dependence" %in% x$person_intervals$hold_codes ||
+        grepl("local_dependence", x$checks$person_record_hold %||% "", fixed = TRUE)
+    x$checks$RecordIssue <- if (halo) "local_dependence" else ""
+    if (halo) {
+        for (nm in c("vcov_conditional", "vcov_total", "vcov_hyper"))
+            if (is.matrix(x[[nm]])) x[[nm]][] <- NA_real_
+        for (nm in c("se_beta_cond", "se_beta_total", "se_d_cond", "se_d_total"))
+            if (is.matrix(x$matrices[[nm]])) x$matrices[[nm]][] <- NA_real_
+        st$ChangeReason[st$WaveIndex > 1L & !nzchar(st$ChangeReason)] <- x$checks$RecordIssue
+        rd$NetDriftReason[!nzchar(rd$NetDriftReason)] <- x$checks$RecordIssue
+        x$model_summary$EAPReliability <- NA_real_
+        x$person_table$ThetaPSD <- NA_real_
+        x$checks$person_record_hold <- x$checks$person_record_hold %||% x$checks$RecordIssue
+    }
+    if (!ready || halo) {
         if (is.data.frame(st)) {
             for (nm in intersect(c("ConditionalSE", "TotalSE", "ChangeConditionalSE", "ChangeSE", "AbsZ"), names(st))) {
                 st[[nm]] <- rep(NA_real_, nrow(st))
@@ -1833,7 +1867,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
         support <- .drift_contrast_support(st)
         baseline <- support$BaselineObserved | support$BaselineAnchored
         post <- st$WaveIndex > 1L
-        st$FlaggedDrift[!baseline | (post & !support$Observed)] <- NA
+        st$FlaggedDrift[!baseline | (post & (!support$Observed | !st$ChangeIdentified))] <- NA
         by_r <- split(st$FlaggedDrift[post], factor(st$Rater[post], levels = rd$Rater))
         rd$Flagged <- vapply(by_r, function(v) if (all(is.na(v))) NA else any(v, na.rm = TRUE), logical(1))
         if (is.data.frame(x$model_summary))
@@ -1841,6 +1875,9 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
     }
     if (is.data.frame(x$model_summary) && is.data.frame(rd))
         x$model_summary$EvaluatedRaters <- sum(!is.na(rd$Flagged))
+    st$ChangeBasis <- switch(d_mode %||% "unknown",
+        markov_hetero = , markov_homo = "empirical_bayes",
+        independent = "independent_normal", static = "fixed_zero", "unknown")
     x$severity_table <- st
     x$rater_drift_table <- rd
     x$step_table <- sp
@@ -1872,6 +1909,10 @@ print.mfrm_drift <- function(x, digits = 3, ...) {
         digits, ms$MML_LogLik, digits, ms$LaplaceLogPost, ms$EffectiveDF, digits, ms$EAPReliability))
     cat(sprintf("  Checks: NumericalReady = %s | QuadratureStable = %s | BridgePersons = %d | Flagged raters = %s\n",
         x$checks$NumericalReady, x$checks$QuadratureStable, x$checks$BridgePersons, flag_txt))
+    precision <- .drift_precision_note(x)
+    if (length(precision)) cat("  ", precision, "\n", sep = "")
+    note <- .drift_design_note(x)
+    if (length(note)) cat("  Review: ", note, "\n", sep = "")
     if (!is.null(x$checks$person_record_hold))
         cat("Person inference withheld (", x$checks$person_record_hold, ").\n", sep = "")
     nb <- x$near_boundary
@@ -1910,6 +1951,7 @@ summary.mfrm_drift <- function(object, level = 0.95, se_type = c("total", "condi
     notes <- character()
     if (!is.null(object$checks$person_record_hold))
         notes <- paste0("Person inference withheld (", object$checks$person_record_hold, ").")
+    notes <- c(notes, .drift_design_note(object), .drift_precision_note(object))
     if (isTRUE(object$checks$PopSDAtBoundary)) {
         notes <- c(notes, "Estimated population SD hit the numerical boundary; standard errors, drift flags, and confidence intervals are withheld (`NA`).")
     } else if (!isTRUE(object$checks$NumericalReady) || !isTRUE(object$checks$InformationPositive)) {
@@ -2010,6 +2052,8 @@ coef.mfrm_drift <- function(object, parm = c("severity", "drift_sd", "contrasts"
     rlang::check_dots_empty()
     object <- .drift_refresh_object(object)
     parm <- match.arg(parm)
+    if (parm != "steps" && nzchar(object$checks$LocationIssue))
+        warning(.drift_design_note(object), call. = FALSE)
     switch(parm, severity = {
         st <- object$severity_table
         stats::setNames(st$Estimate, paste0(st$Rater, "@", st$Time))
@@ -2099,7 +2143,7 @@ confint.mfrm_drift <- function(object, parm = c("severity", "contrasts", "drift_
         if (!ready)
             se <- rep(NA_real_, length(se))
         return(data.frame(Parameter = "severity", Rater = st$Rater, Time = st$Time, WaveIndex = st$WaveIndex,
-            Observed = st$Observed, Estimate = st$Estimate, SE = se, Lower = st$Estimate - z * se, Upper = st$Estimate +
+            Observed = st$Observed, SeverityIdentified = st$SeverityIdentified, Estimate = st$Estimate, SE = se, Lower = st$Estimate - z * se, Upper = st$Estimate +
                 z * se, Level = level, SEType = se_type, stringsAsFactors = FALSE))
     }
     if (identical(parm, "contrasts")) {
@@ -2111,10 +2155,16 @@ confint.mfrm_drift <- function(object, parm = c("severity", "contrasts", "drift_
         if (!ready)
             se <- rep(NA_real_, length(se))
         base_lbl <- object$input$levels$time[1L]
+        lower <- st$ChangeFromBaseline - z * se
+        upper <- st$ChangeFromBaseline + z * se
         return(data.frame(Parameter = "contrast", Rater = st$Rater, Time = st$Time, Baseline = rep(base_lbl,
-            nrow(st)), Estimate = st$ChangeFromBaseline, SE = se, Lower = st$ChangeFromBaseline - z *
-            se, Upper = st$ChangeFromBaseline + z * se, Level = level, SEType = se_type,
-            support[object$severity_table$WaveIndex > 1L, ], row.names = NULL, stringsAsFactors = FALSE))
+            nrow(st)), Estimate = st$ChangeFromBaseline, SE = se, Lower = lower,
+            Upper = upper, Level = level, SEType = se_type,
+            support[object$severity_table$WaveIndex > 1L, ], ChangeIdentified = st$ChangeIdentified,
+            ChangeReason = st$ChangeReason, IntervalBasis = st$ChangeBasis,
+            IncludesZero = ifelse(is.finite(lower) & is.finite(upper) & st$ChangeBasis != "fixed_zero",
+                                  lower <= 0 & upper >= 0, NA),
+            row.names = NULL, stringsAsFactors = FALSE))
     }
     if (identical(parm, "drift_sd")) {
         rd <- object$rater_drift_table
@@ -2144,7 +2194,7 @@ confint.mfrm_drift <- function(object, parm = c("severity", "contrasts", "drift_
     }
     ft <- object$facet_table
     if (nrow(ft) == 0L) {
-        return(data.frame(Parameter = character(), Facet = character(), LevelName = character(), Estimate = numeric(),
+        return(data.frame(Parameter = character(), Facet = character(), LevelName = character(), LocationIdentified = logical(), Estimate = numeric(),
             SE = numeric(), Lower = numeric(), Upper = numeric(), Level = numeric(), SEType = character(),
             stringsAsFactors = FALSE))
     }
@@ -2153,7 +2203,7 @@ confint.mfrm_drift <- function(object, parm = c("severity", "contrasts", "drift_
     else ft$ConditionalSE
     if (!ready)
         se <- rep(NA_real_, length(se))
-    data.frame(Parameter = "facet", Facet = ft$Facet, LevelName = ft$Level, Estimate = ft$Estimate, SE = se,
+    data.frame(Parameter = "facet", Facet = ft$Facet, LevelName = ft$Level, LocationIdentified = ft$LocationIdentified, Estimate = ft$Estimate, SE = se,
         Lower = ft$Estimate - z * se, Upper = ft$Estimate + z * se, Level = level, SEType = se_type,
         stringsAsFactors = FALSE)
 }
@@ -2161,11 +2211,19 @@ confint.mfrm_drift <- function(object, parm = c("severity", "contrasts", "drift_
 predict.mfrm_drift <- function(object, newdata = NULL, type = c("fair_score", "expected", "probabilities"),
     ref_time = NULL, ref_raters = NULL, ability = NULL, integration = c("posterior", "plugin"), ...) {
     rlang::check_dots_empty()
-    .drift_validate_grades(object)
+    object <- .drift_refresh_object(object)
     if (!isTRUE(object$checks$NumericalReady) || !isTRUE(object$checks$InformationPositive)) {
         stop("Resolve numerical and information checks in `object$checks` before prediction.", call. = FALSE)
     }
     integration <- match.arg(integration)
+    if (is.null(newdata) && !is.null(ability))
+        stop("Supply `newdata` to predict at a specified `ability`. Fair scores use fitted persons.", call. = FALSE)
+    if (!is.null(newdata) && (!is.null(ref_time) || !is.null(ref_raters)))
+        stop("Use `ref_time` and `ref_raters` only for fair scores without `newdata`.", call. = FALSE)
+    design <- object$input$location_design
+    if (identical(object$checks$LocationIssue, "location_design_unknown"))
+        stop(.drift_design_note(object), call. = FALSE)
+    check_location <- identical(object$checks$LocationIssue, "location_confounded")
     if (is.null(newdata)) {
         type <- if (missing(type))
             "fair_score"
@@ -2204,6 +2262,12 @@ predict.mfrm_drift <- function(object, newdata = NULL, type = c("fair_score", "e
                 stop("Unknown `ref_raters` label(s): ", paste(setdiff(ref_raters, r_lvls),
                   collapse = ", "), ".", call. = FALSE)
             }
+        }
+        if (check_location) {
+            cells <- as.vector(outer((r_idx - 1L) * length(t_lvls), w_idx, "+"))
+            shift <- sweep(design$severity[cells, , drop = FALSE], 2L, design$mean)
+            if (any(.drift_alias(shift)))
+                stop("The reference severity is confounded with a fixed facet. Check the reference raters and waves.", call. = FALSE)
         }
         fit_core <- list(beta_rt = object$matrices$beta_rt, d_rm = object$matrices$d_rm, person_eap = object$person_table$ThetaEAP,
             pi_jm = object$posterior$person_weights, quad = list(nodes = object$posterior$quad_nodes),
@@ -2247,6 +2311,10 @@ predict.mfrm_drift <- function(object, newdata = NULL, type = c("fair_score", "e
     if (anyNA(t_id))
         stop("`newdata` contains unknown time/wave level(s).", call. = FALSE)
     eta_offset <- object$matrices$beta_rt[cbind(r_id, t_id)]
+    if (check_location) {
+        cells <- (r_id - 1L) * ncol(object$matrices$beta_rt) + t_id
+        shift <- design$severity[cells, , drop = FALSE]
+    }
     if (length(object$input$active_facets) > 0L) {
         ft <- object$facet_table
         for (fc in object$input$active_facets) {
@@ -2255,11 +2323,13 @@ predict.mfrm_drift <- function(object, newdata = NULL, type = c("fair_score", "e
             if (anyNA(f_id))
                 stop("`newdata` contains unknown level(s) for fixed facet `", fc, "`.", call. = FALSE)
             eta_offset <- eta_offset + sub_ft$Estimate[f_id]
+            if (check_location) shift <- shift + design$facets[which(ft$Facet == fc)[f_id], , drop = FALSE]
         }
     }
     use_post <- FALSE
     if (!is.null(ability)) {
         if (is.character(ability) && length(ability) == 1L && ability %in% names(newdata)) {
+            .mfrm_check_columns(newdata, ability, "`newdata`")
             th_vec <- newdata[[ability]]
         }
         else {
@@ -2282,6 +2352,11 @@ predict.mfrm_drift <- function(object, newdata = NULL, type = c("fair_score", "e
     else {
         stop("Supply either a known `", cols$person, "` column in `newdata` or explicit `ability`.",
             call. = FALSE)
+    }
+    if (check_location) {
+        if (is.null(ability)) shift <- sweep(shift, 2L, design$mean)
+        if (any(.drift_alias(shift)))
+            stop("A requested combination of rater, wave and facets is confounded in the calibration. Check the assignments.", call. = FALSE)
     }
     K <- length(object$input$score_levels)
     s_vals <- as.numeric(object$input$score_levels)
@@ -2432,8 +2507,10 @@ tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps",
     ready <- isTRUE(x$checks$NumericalReady) && isTRUE(x$checks$InformationPositive) && isTRUE(x$checks$QuadratureStable)
     hyper_ok <- !need_hyper || (isTRUE(x$checks$HyperCurvaturePositive) && !isTRUE(x$hyper_se_unavailable))
     ok_use <- if (identical(se_type, "total") && need_hyper) ready && hyper_ok else ready
-    status_label <- if (ok_use) "ready" else "review_required"
+    record <- x$checks$RecordIssue
+    status_label <- if (nzchar(record)) "withheld" else if (ok_use) "ready" else "review_required"
     reasons <- c(
+        if (nzchar(record)) record,
         if (!isTRUE(x$checks$NumericalReady)) "numerical_not_ready",
         if (!isTRUE(x$checks$InformationPositive)) "information_not_positive",
         if (!isTRUE(x$checks$QuadratureStable)) "quadrature_not_stable",
@@ -2446,6 +2523,11 @@ tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps",
         anc_s <- if ("Anchored" %in% names(st)) !is.na(st$Anchored) & st$Anchored else rep(FALSE, nrow(st))
         inf_st <- ifelse(anc_s, "fixed_by_design", status_label)
         inf_rs <- ifelse(anc_s, "fixed_by_design", reason_str)
+        alias <- !st$SeverityIdentified & st$Observed
+        inf_st[alias] <- "withheld"
+        inf_rs[alias] <- x$checks$LocationIssue
+        change_se <- if (identical(se_type, "total")) st$ChangeSE else st$ChangeConditionalSE
+        change_se[st$WaveIndex == 1L] <- NA_real_
         return(tibble::tibble(
             rater = st$Rater, time = st$Time, wave_index = st$WaveIndex,
             n_obs = st$NObs, observed = st$Observed,
@@ -2453,12 +2535,18 @@ tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps",
             conf.low = ci$Lower, conf.high = ci$Upper,
             interval_basis = se_type,
             change_from_baseline = st$ChangeFromBaseline,
+            change_identified = st$ChangeIdentified, change_reason = st$ChangeReason,
             flagged_drift = st$FlaggedDrift,
-            inference_status = inf_st, inference_reason = inf_rs
+            inference_status = inf_st, inference_reason = inf_rs,
+            change_basis = st$ChangeBasis, change_std.error = change_se
         ))
     }
     if (identical(component, "rater_drift")) {
         rd <- x$rater_drift_table
+        st <- x$severity_table
+        final <- st[st$WaveIndex == max(st$WaveIndex), , drop = FALSE]
+        net_se <- if (identical(se_type, "total")) final$ChangeSE else final$ChangeConditionalSE
+        net_se <- net_se[match(rd$Rater, final$Rater)]
         ci <- confint.mfrm_drift(x, parm = "drift_sd", level = conf.level, se_type = se_type)
         return(tibble::tibble(
             rater = rd$Rater, n_obs = rd$NObs, active_waves = rd$ActiveWaves,
@@ -2466,9 +2554,10 @@ tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps",
             drift_sd_map = rd$DriftSD_MAP, drift_sd_eap = rd$DriftSD_EAP,
             conf.low = ci$Lower, conf.high = ci$Upper,
             baseline_severity = rd$BaselineSeverity, final_severity = rd$FinalSeverity,
-            net_drift = rd$NetDrift, net_drift_se = rd$NetDriftSE,
+            net_drift = rd$NetDrift, net_drift_se = net_se,
             max_abs_change = rd$MaxAbsChange, flagged = rd$Flagged,
-            inference_status = status_label, inference_reason = reason_str
+            inference_status = ifelse(nzchar(rd$NetDriftReason) & !nzchar(record), "review_required", status_label),
+            inference_reason = ifelse(nzchar(rd$NetDriftReason), rd$NetDriftReason, reason_str)
         ))
     }
     if (identical(component, "steps")) {
@@ -2491,6 +2580,8 @@ tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps",
         anc_f <- if ("Constraint" %in% names(ft) && nrow(ft) == nrow(ci)) ft$Constraint == "fixed_anchor" else rep(FALSE, nrow(ci))
         inf_st <- ifelse(anc_f, "fixed_by_design", status_label)
         inf_rs <- ifelse(anc_f, "fixed_by_design", reason_str)
+        inf_st[!ft$LocationIdentified] <- "withheld"
+        inf_rs[!ft$LocationIdentified] <- x$checks$LocationIssue
         return(tibble::tibble(
             facet = ci$Facet, term = ci$LevelName,
             estimate = ci$Estimate, std.error = ci$SE,
@@ -2505,6 +2596,10 @@ tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps",
         is_fixed <- ci$Constraint == "fixed"
         inf_st <- ifelse(is_fixed, "fixed_by_design", status_label)
         inf_rs <- ifelse(is_fixed, "fixed_by_design", reason_str)
+        if (!is_fixed[1L] && !x$checks$MeanIdentified) {
+            inf_st[1L] <- "withheld"
+            inf_rs[1L] <- x$checks$LocationIssue
+        }
         return(tibble::tibble(
             term = ci$Parameter,
             estimate = ci$Estimate,
@@ -2521,7 +2616,7 @@ tidy.mfrm_drift <- function(x, component = c("severity", "rater_drift", "steps",
     hold <- x$checks$person_record_hold
     if (!is.null(hold)) {
         ready <- FALSE
-        reasons <- c(reasons, hold)
+        reasons <- union(reasons, hold)
     }
     z <- stats::qnorm(0.5 + 0.5 * conf.level)
     se_p <- if (ready) pt$ThetaPSD else rep(NA_real_, nrow(pt))
@@ -2545,6 +2640,12 @@ glance.mfrm_drift <- function(x, ...) {
     ck <- x$checks
     ready <- isTRUE(ck$NumericalReady) && isTRUE(ck$InformationPositive) && isTRUE(ck$QuadratureStable)
     records <- .mfrm_glance_person(x, list(ready = ready, reason_codes = if (!ready) "calibration_not_ready"))
+    if (!is.null(ck$person_record_hold)) {
+        records$status <- "withheld"
+        records$reason <- ck$person_record_hold
+    }
+    ready <- ready && !nzchar(ck$LocationIssue) && !nzchar(ck$RecordIssue) &&
+        (!ms$DriftMode %in% c("markov_hetero", "markov_homo") || isTRUE(ck$HyperCurvaturePositive))
     tibble::tibble(
         model = ms$Model,
         drift_mode = ms$DriftMode,
@@ -2563,6 +2664,9 @@ glance.mfrm_drift <- function(x, ...) {
         eap_reliability = ms$EAPReliability,
         person_mean = if ("PersonMean" %in% names(ms)) ms$PersonMean else NA_real_,
         person_sd = if ("PersonSD" %in% names(ms)) ms$PersonSD else NA_real_,
+        location_issue = ck$LocationIssue,
+        record_issue = ck$RecordIssue,
+        aliased_changes = ck$AliasedChanges,
         flagged_raters = ms$FlaggedRaters,
         evaluated_raters = ms$EvaluatedRaters,
         quadrature_points = ck$QuadraturePoints,

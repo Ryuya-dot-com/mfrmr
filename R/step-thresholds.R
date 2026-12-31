@@ -70,7 +70,7 @@
       LevelA = if (pair) cells[[1L]][i] else rownames(counts)[i],
       FacetB = rep(if (pair) labels[2L] else NA_character_, n),
       LevelB = if (pair) cells[[2L]][i] else rep(NA_character_, n),
-      Category = as.integer(colnames(counts)[j]),
+      Category = .mfrm_rating_values(cal$encoding)[j],
       Interior = j > 1L & j < ncol(counts),
       Ratings = unname(rowSums(counts)[i]), stringsAsFactors = FALSE, row.names = NULL)
   }
@@ -117,7 +117,8 @@ mfrm_step_thresholds <- function(fit, newdata = NULL, level = 0.95,
     newdata <- .mfrm_normalize_ids(newdata, intersect(fit$encoding$base_facets, names(newdata)))$data
   V <- fit[[paste0("xi_covariance_", se_type)]]
   cols <- seq_len(cal$layout$step_start + cal$layout$step_len)
-  ready <- .mfrm_readiness(fit)
+  ready <- .mfrm_test_readiness(fit)
+  if (!ready$ready) cal$covariance <- NULL
   if (ready$ready && is.matrix(V) && all(dim(V) >= length(cols)))
     cal$covariance[[se_type]] <- V[cols, cols, drop = FALSE]
   result <- .mfrm_step_thresholds(cal, newdata, level, se_type, covariance)

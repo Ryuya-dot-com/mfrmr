@@ -3,37 +3,83 @@
 \name{check_mfrm_testlet_design}
 \alias{check_mfrm_testlet_design}
 \alias{print.mfrm_testlet_design}
-\title{Check Within-Person Replication Before Testlet Calibration}
+\title{Check whether rating blocks have enough repeated observations}
 \usage{
 check_mfrm_testlet_design(
-  data, person = "Person", testlet = NULL, facets = NULL, score = "Score",
-  weight = NULL, missing = c("omit", "error"),
-  repeated_ratings = c("review", "independent"), rating_levels = NULL
+  data,
+  person = "Person",
+  testlet = NULL,
+  facets = NULL,
+  score = "Score",
+  weight = NULL,
+  missing = c("omit", "error"),
+  repeated_ratings = c("review", "independent"),
+  rating_levels = NULL
 )
 
 \method{print}{mfrm_testlet_design}(x, ...)
 }
 \arguments{
-\item{data}{A data frame of ratings.}
-\item{person}{Examinee identifier column.}
-\item{testlet}{One or two column names, from outer to inner within person.}
-\item{facets}{Fixed-effect columns used for the calibration. Supply these
-to match its missing-row and repeated-cell checks.}
-\item{score}{Column of rubric scores. Use integers unless declaring \code{rating_levels}.}
+\item{data}{A data frame with one row per rating.}
+
+\item{person}{Name of the examinee ID column.}
+
+\item{testlet}{One or two grouping columns, ordered from outer to inner
+within each person. For example, \code{c("Task", "Rater")} groups ratings
+by task and then by rater within each task.}
+
+\item{facets}{Fixed-effect columns for the intended fit. Include them
+to reproduce its incomplete-row and repeated-cell checks.}
+
+\item{score}{Name of the numeric score column. Supply integer grades
+unless you declare \code{rating_levels}.}
+
+\item{weight}{Optional column of nonnegative weights. Zero excludes a row.}
+
+\item{missing}{Omit incomplete rows (\code{"omit"}) or stop (\code{"error"}).
+The alias \code{"fail"} is deprecated.}
+
+\item{repeated_ratings}{Use \code{"review"} to flag repeated cells or
+\code{"independent"} for confirmed independent repeat occasions.}
+
 \item{rating_levels}{All permitted numeric grades in increasing order,
-including unused grades. Use the same scale as in \code{\link{fit_mfrm_testlet}}.}
-\item{weight}{Optional nonnegative numeric weight column. Zero-weight rows are omitted.}
-\item{missing}{Omit incomplete rows (\code{"omit"}) or raise an error (\code{"error"}; \code{"fail"} is accepted as a deprecated alias).}
-\item{repeated_ratings}{Warn about repeated cells or declare independent repeats.}
+including unused grades. Use the same scale for the fit.}
+
 \item{x}{Result of \code{check_mfrm_testlet_design()}.}
+
 \item{...}{Reserved for print methods.}
 }
+\value{
+A \code{mfrm_testlet_design} list. The \code{stages} table counts
+\code{Parents}, parents with multiple blocks (\code{SplitParents}), \code{Blocks}
+and blocks with multiple rows (\code{RepeatedBlocks}). \code{WithinPairs} counts
+unordered pairs of distinct retained rows sharing a block at that stage.
+\code{DeepestPairs} counts only pairs whose deepest shared block is at that
+stage. Pairs are unweighted and can overlap.
+
+\code{Replicated} is the stage check. \code{AtMinimum} marks a passing stage with
+exactly two split parents or two repeated blocks. Inspect both counts
+and the precision of the variance estimate. Larger counts alone cannot
+guarantee a usable interval. \code{replication_ok} is true when every stage
+passes. \code{problems} describes failed checks.
+
+\code{rows} maps original 1-based \code{InputRow} positions to \code{Person}, \code{Block}
+and, for two stages, \code{SubBlock}. Block numbers are local to this call
+and can change with row order. \code{omitted_rows} and \code{duplicate_rows} index
+the original input. \code{nonunit_weights} indicates weights other than one
+among retained rows.
+}
 \description{
-Uses the grouping and retained rating rows of \code{\link{fit_mfrm_testlet}}
-without estimating a model. This checks replication only. It does not establish
-identification, connectivity, numerical stability or suitability of the grouping.
+Can you estimate a shared effect for several ratings of the same performance?
+Supply one row per rating and name the columns that define a block within
+each person. Check \code{replication_ok} first. If it is false, use \code{stages}
+and \code{problems} to locate the stage with too few repeated observations.
 }
 \details{
+The check uses the grouping and row selection of \code{\link[=fit_mfrm_testlet]{fit_mfrm_testlet()}}.
+A pass establishes the minimum replication only. Check connectivity,
+identification and numerical stability separately.
+
 A stage requires at least two parent units with multiple blocks and at
 least two blocks with multiple ratings. The first parents are persons.
 At the second stage each outer block is a parent. The two counts at
@@ -52,39 +98,25 @@ only if it still represents the dependence expected from the design.
 Report the stage order, retained rows and both replication counts per
 stage. Duplicating a rating cannot supply independent evidence.
 }
-\value{
-A \code{mfrm_testlet_design} list. The \code{stages} table counts
-\code{Parents}, parents with multiple blocks (\code{SplitParents}),
-\code{Blocks}, and blocks with multiple rows (\code{RepeatedBlocks}).
-\code{WithinPairs} counts unordered pairs of distinct retained rows
-sharing a block at that stage. \code{DeepestPairs} counts only pairs
-whose deepest shared block is at that stage. Pairs are unweighted and can
-overlap. \code{Replicated} is the stage check.
-\code{AtMinimum} identifies a passing stage where either
-\code{SplitParents} or \code{RepeatedBlocks} equals two. Inspect both
-counts and the precision of the variance estimate. Larger counts alone
-cannot guarantee a usable interval. \code{replication_ok} is
-true when every stage passes. \code{problems} describes any failed checks.
-
-\code{rows} maps original 1-based \code{InputRow} positions to
-\code{Person}, \code{Block} and, for two stages, \code{SubBlock}.
-Block numbers are local to the call and can change when rows are reordered.
-\code{omitted_rows} and \code{duplicate_rows} index the original input.
-\code{nonunit_weights} indicates weights other than one among retained rows.
-}
 \examples{
+# Several judges score each task. Do they also give several marks per task?
 d <- load_mfrmr_data("example_agreement")
 a <- check_mfrm_testlet_design(d, testlet = c("Task", "Rater"),
                                facets = c("Task", "Rater"))
-a$stages
-head(a$rows)
-# Each person-task-rater combination has just one rating.
-# Several raters per task do not replicate ratings within a rater block.
+a$replication_ok
+a$stages[c("Block", "SplitParents", "RepeatedBlocks", "Replicated")]
+# All 12 task blocks have several judges. Each judge gives just one mark
+# per task and person, leaving zero repeated blocks at the second stage.
 a$problems
+head(a$rows)
 stopifnot(!a$replication_ok, a$stages$RepeatedBlocks[2] == 0)
 
-# A shared task effect answers a different question. Check it separately.
+# If the proposed shared effect is the task alone, check that design.
 b <- check_mfrm_testlet_design(d, testlet = "Task", facets = c("Task", "Rater"))
 b$stages
 stopifnot(b$replication_ok, identical(a$rows$InputRow, b$rows$InputRow))
+}
+\seealso{
+\code{\link[=fit_mfrm_testlet]{fit_mfrm_testlet()}} for estimation and \code{\link[=check_mfrm_connectivity]{check_mfrm_connectivity()}}
+for links between facets.
 }

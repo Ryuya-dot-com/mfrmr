@@ -127,7 +127,7 @@
   labels
 }
 
-.mfrm_normalize_ids <- function(data, ids) {
+.mfrm_normalize_ids <- function(data, ids, warn = FALSE) {
   trimmed <- integer(length(ids))
   names(trimmed) <- ids
   for (id in ids) {
@@ -135,7 +135,8 @@
     original <- .mfrm_id_labels(raw, paste0("`", id, "`"))
     label <- trimws(original)
     blank <- which(!is.na(label) & !nzchar(label))
-    if (length(blank)) stop("Blank ", id, " ID at row ", blank[1L], ".", call. = FALSE)
+    if (length(blank)) stop("Blank ", id, " ID at row ", blank[1L],
+                            ". Supply nonmissing, nonblank labels.", call. = FALSE)
     trimmed[id] <- sum(label != original, na.rm = TRUE)
     if (trimmed[id]) {
       if (is.factor(raw)) {
@@ -144,6 +145,9 @@
       } else data[[id]] <- label
     }
   }
+  if (warn && any(trimmed > 0L))
+    warning("Trimmed whitespace in rating IDs: ", paste(names(trimmed)[trimmed > 0L], collapse = ", "),
+            ".", call. = FALSE)
   list(data = data, trimmed = trimmed)
 }
 
@@ -172,7 +176,9 @@
   data <- input$data
   raw <- data[[score]]
   y <- if (is.null(rating_levels)) .mfrm_score_values(raw) else .mfrm_rating_codes(raw, rating_levels)
-  bad <- which(is.nan(y) | is.infinite(y) | (is.na(y) & !is.na(raw) & nzchar(trimws(as.character(raw)))))
+  invalid <- is.nan(y) | is.infinite(y)
+  if (anyNA(y)) invalid <- invalid | (is.na(y) & !is.na(raw) & nzchar(trimws(as.character(raw))))
+  bad <- which(invalid)
   if (length(bad)) stop("Invalid score in `", score, "`: ", length(bad), " row(s), first at row ", bad[1L],
                          " ('", raw[bad[1L]], "'). Supply finite integer scores.", call. = FALSE)
   if (any(abs(y - round(y)) > 1e-8 | abs(y) > .Machine$integer.max, na.rm = TRUE))
@@ -190,7 +196,7 @@
 # agreement. Use normalized IDs and only rows entering this person's likelihood.
 .mfrm_review_scoring_repeats <- function(out, data, ids, policy, warn = TRUE) {
   if (identical(policy, "independent") || !nrow(data)) return(out)
-  repeated <- duplicated(data[ids])
+  repeated <- .mfrm_cell_duplicates(data[ids])
   if (!any(repeated)) return(out)
   held <- out$Person %in% data[[ids[1L]]][repeated]
   if (warn)
@@ -229,11 +235,13 @@
     add(which(input$keep & input$weights != 1), weight, "nonunit_weight")
   }
   kept <- which(input$keep)
-  repeats <- duplicated(input$data[kept, ids, drop = FALSE])
+  cells <- if (all(input$keep) && identical(class(input$data), "data.frame"))
+    input$data[ids] else input$data[kept, ids, drop = FALSE]
+  repeats <- .mfrm_cell_duplicates(cells)
   add(kept[repeats], NA_character_,
       if (identical(repeat_policy, "independent")) "independent_repeat" else "repeated_cell")
-  if (!length(events)) return(data.frame(InputRow = integer(), Column = character(),
-                                         Reason = character(), Retained = logical()))
+  if (!length(events)) return(list2DF(list(InputRow = integer(), Column = character(),
+                                          Reason = character(), Retained = logical())))
   out <- do.call(rbind, events)
   out <- out[order(out$InputRow, out$Reason, out$Column), , drop = FALSE]
   rownames(out) <- NULL
@@ -358,7 +366,7 @@
   )
 
   if (identical(mode, "error")) {
-    stop(msg, call. = FALSE)
+    stop(errorCondition(msg, class = "mfrm_category_span"))
   }
   warning(msg, call. = FALSE)
   invisible(msg)
@@ -410,17 +418,20 @@
     stop("`data` must be a non-empty data.frame.", call. = FALSE)
   }
   data <- .mfrm_ungroup(data)
-  if (!is.character(person) || is.object(person) || length(person) != 1L || is.na(person) || !nzchar(trimws(person))) {
+  valid_name <- function(x) {
+    is.character(x) && !is.object(x) && length(x) == 1L && !is.na(x) && nzchar(trimws(x))
+  }
+  if (!valid_name(person)) {
     stop("`person` must be a single column name.", call. = FALSE)
   }
   if (!is.character(facets) || is.object(facets) || length(facets) < 1L || anyNA(facets) ||
       any(!nzchar(trimws(facets)))) {
     stop("`facets` must be a non-empty character vector of distinct non-person facet column names.", call. = FALSE)
   }
-  if (!is.character(score) || is.object(score) || length(score) != 1L || is.na(score) || !nzchar(trimws(score))) {
+  if (!valid_name(score)) {
     stop("`score` must be a single column name.", call. = FALSE)
   }
-  if (!is.null(weight) && (!is.character(weight) || is.object(weight) || length(weight) != 1L || is.na(weight) || !nzchar(trimws(weight)))) {
+  if (!is.null(weight) && !valid_name(weight)) {
     stop("`weight` must be NULL or a single numeric column name.", call. = FALSE)
   }
   required <- c(person, facets, score, weight)
@@ -539,16 +550,17 @@
   )
 }
 
-.mfrm_warn_score_gap <- function(scores, input_rows) {
+.mfrm_warn_score_gap <- function(scores, input_rows, rating_levels = NULL) {
   values <- sort(unique(scores))
   gaps <- which(diff(values) > 1)
   if (length(gaps)) {
     counts <- tabulate(match(scores, values), nbins = length(values))
     edges <- unique(c(gaps, gaps + 1L))
     singles <- values[edges[counts[edges] == 1L]]
+    label <- function(x) if (is.null(rating_levels)) x else rating_levels[x + 1L]
     detail <- if (length(singles)) paste0(" Single ratings next to a gap: ",
-      paste0(singles, " at input row ", input_rows[match(singles, scores)], collapse = ", "), ".")
+      paste0(label(singles), " at input row ", input_rows[match(singles, scores)], collapse = ", "), ".")
     warning("Missing intermediate score categories. Preserved rubric codes. Observed score (count): ",
-            paste0(values, " (", counts, ")", collapse = ", "), ".", detail, call. = FALSE)
+            paste0(label(values), " (", counts, ")", collapse = ", "), ".", detail, call. = FALSE)
   }
 }

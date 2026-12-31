@@ -1049,7 +1049,7 @@
   } else if (include_fair) {
     out$person$FairM <- out$person$FairLower <- out$person$FairUpper <- NA_real_
   }
-  out
+  .mfrm_check_facet_sandwich(out, prep)
 }
 
 .testlet_fair_scores_eval <- function(object,
@@ -1199,7 +1199,7 @@
   )
 }
 
-# Exact profile-likelihood confidence intervals for population mean and variance components.
+# Numerical profile-likelihood confidence intervals for population mean and variance components.
 .testlet_profile_variance_ci <- function(object, level = 0.95) {
   tb <- object$variance_components
   n_rows <- nrow(tb)
@@ -1254,42 +1254,107 @@
   row_idx <- c(lay$idx_mu, lay$idx_vth, lay$idx_v1, lay$idx_v2)
   fixed_base <- row_idx[fixed]
 
+  axis_idx <- c(lay$idx_vth, lay$idx_v1, lay$idx_v2)
   make_prof_fn <- function(idx_k) {
     free_idx <- setdiff(seq_len(lay$n_par), unique(c(fixed_base, idx_k)))
     last_par <- par_hat
+    grid <- eval_rules
+    center <- ll_hat
+    last_value <- ll_hat
+    # A constrained point may have a positive variance on an axis which
+    # collapsed at the MLE. Check each active axis after optimization.
+    solve_point <- function(p0) {
+      evaluate <- function(z, rules) {
+        .testlet_eval_objective(prep, lay, z, rules, gradient = length(free_idx) > 0L, scores = FALSE)
+      }
+      best <- p0
+      if (length(free_idx)) {
+        # Use the same tail trimming as extra-start optimization. Always
+        # check the constrained solution and its gradient with all nodes.
+        work <- lapply(grid, function(q) {
+          keep <- abs(q$nodes) <= 9
+          list(nodes = q$nodes[keep], weights = q$weights[keep])
+        })
+        last_x <- NULL
+        last_ev <- NULL
+        eval_c <- function(x) {
+          if (!identical(last_x, x)) {
+            z <- p0
+            z[free_idx] <- x
+            last_ev <<- evaluate(z, work)
+            last_x <<- x + 0.0
+          }
+          last_ev
+        }
+        opt <- tryCatch(
+          stats::optim(
+            p0[free_idx],
+            fn = function(x) -eval_c(x)$loglik,
+            gr = function(x) -eval_c(x)$gradient_free[free_idx],
+            method = "L-BFGS-B",
+            lower = lower_all[free_idx],
+            upper = upper_all[free_idx],
+            control = list(maxit = 120L, factr = 10, pgtol = 1e-6)
+          ),
+          error = function(e) NULL
+        )
+        if (is.null(opt) || !is.finite(opt$value)) return(NULL)
+        best[free_idx] <- opt$par
+        fit <- evaluate(best, grid)
+        # Variance zero is admissible. A location or variance at its
+        # artificial search limit cannot certify the profile likelihood.
+        bounds <- opt$par >= upper_all[free_idx] - 1e-5 |
+          (opt$par <= lower_all[free_idx] + 1e-5 & !free_idx %in% var_indices)
+        g <- fit$gradient_free[free_idx]
+        at_zero <- opt$par == 0 & free_idx %in% var_indices
+        g[at_zero] <- pmax(0, g[at_zero])
+        pg <- max(abs(g))
+        if (any(bounds) || !is.finite(pg) || pg >= 5e-4 ||
+            (opt$convergence != 0L && pg >= 1e-4)) return(NULL)
+      } else {
+        fit <- evaluate(best, grid)
+      }
+      if (!is.finite(fit$loglik)) return(NULL)
+      next_grid <- grid
+      unresolved <- FALSE
+      for (j in which(best[axis_idx] > 0)) {
+        n <- length(grid[[j]]$nodes)
+        check <- grid
+        check[[j]] <- rule(if (n == 243L) 242L else min(243L, 2L * n + 1L))
+        trial <- evaluate(best, check)
+        delta <- abs(trial$loglik - fit$loglik)
+        grad <- if (length(free_idx)) max(abs(trial$gradient_free[free_idx] -
+                                              fit$gradient_free[free_idx])) else 0
+        if (!is.finite(delta) || delta >= 1e-5 || !is.finite(grad) || grad >= 1e-4) {
+          if (n < 243L) next_grid[[j]] <- check[[j]] else unresolved <- TRUE
+        }
+      }
+      list(par = best, ll = fit$loglik, grid = next_grid, unresolved = unresolved)
+    }
     function(val) {
+      if (val == par_hat[idx_k]) return(ll_hat)
+      if (val == last_par[idx_k]) return(last_value)
       p0 <- last_par
       p0[idx_k] <- val
-      if (!length(free_idx)) {
-        return(.testlet_eval_objective(prep, lay, p0, eval_rules, gradient = FALSE)$loglik)
-      }
-      last_x <- NULL
-      last_ev <- NULL
-      eval_c <- function(x) {
-        if (!identical(last_x, x)) {
-          z <- p0; z[free_idx] <- x
-          z[var_indices] <- pmax(0.0, z[var_indices])
-          last_ev <<- .testlet_eval_objective(prep, lay, z, eval_rules, gradient = TRUE, scores = FALSE)
-          last_x <<- x + 0.0
+      repeat {
+        point <- solve_point(p0)
+        if (is.null(point)) {
+          failure <<- "Profile optimization failed"
+          return(NA_real_)
         }
-        last_ev
+        if (identical(grid, point$grid)) break
+        grid <<- point$grid
+        center <<- .testlet_eval_objective(prep, lay, par_hat, grid, gradient = FALSE)$loglik
+        p0 <- point$par
       }
-      opt <- tryCatch(
-        stats::optim(
-          pmin(upper_all[free_idx], pmax(lower_all[free_idx], p0[free_idx])),
-          fn = function(x) -eval_c(x)$loglik,
-          gr = function(x) -eval_c(x)$gradient_free[free_idx],
-          method = "L-BFGS-B",
-          lower = lower_all[free_idx],
-          upper = upper_all[free_idx],
-          control = list(maxit = 120L, factr = 1e4, pgtol = 1e-6)
-        ),
-        error = function(e) NULL
-      )
-      if (is.null(opt) || !is.finite(opt$value)) return(-Inf)
-      z_best <- p0; z_best[free_idx] <- opt$par
-      last_par <<- z_best
-      -opt$value
+      if (point$unresolved || !is.finite(center) || abs(center - ll_hat) >= 1e-4) {
+        failure <<- "Profile quadrature unresolved"
+        return(NA_real_)
+      }
+      last_par <<- point$par
+      # Compare the two log likelihoods on the same refined grid.
+      last_value <<- (point$ll - center) + ll_hat
+      last_value
     }
   }
 
@@ -1299,8 +1364,9 @@
     est_k <- tb$Estimate[k]
     if (!is.finite(est_k)) next
     se_k <- tb$ModelSE[k]
+    failure <- NULL
     prof_ll <- make_prof_fn(idx_k)
-    f_root <- function(v) prof_ll(v) - ll_target
+    f_root <- function(v) if (is.null(failure)) prof_ll(v) - ll_target else NA_real_
 
     if (variance[k]) {
       # Lower bound (clamped cleanly at 0 when boundary is within the profile set)
@@ -1371,6 +1437,7 @@
       }
       if (is.finite(lo[k]) && is.finite(hi[k])) status[k] <- "Profile estimated"
     }
+    if (!is.null(failure)) status[k] <- failure
   }
   available <- status %in% c("Profile estimated", "Profile boundary")
   lo[!available] <- NA_real_

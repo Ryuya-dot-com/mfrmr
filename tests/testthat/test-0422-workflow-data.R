@@ -21,8 +21,10 @@ test_that("the first calibration and saved reports exclude the last zero-weight 
     expect_identical(s$missing_by_level, attached$missing_by_level)
     expect_equal(s$planned_coverage$ObservedCells, 384)
     expect_equal(s$planned_coverage$MissingExpectedCells, 1)
-    expect_match(render_mfrm_report(a), "Person-by-Rater graph: 2 connected")
-    expect_match(render_mfrm_report(a, "html"), "1 not observed")
+    text_report <- render_mfrm_report(a)
+    expect_match(text_report, "Person-by-Rater graph: 2 connected")
+    html_report <- render_mfrm_report(a, "html")
+    expect_match(html_report, "1 not observed")
   }
 })
 
@@ -44,8 +46,9 @@ test_that("G studies use the same codes across stages and keep separate inputs i
   old$design_basis <- NULL
   old$data <- d
   old$gtheory <- before$gtheory
-  expect_null(summary(old)$d_study)
-  expect_match(summary(old)$gtheory_reason, "Missing codes")
+  old_summary <- summary(old)
+  expect_null(old_summary$d_study)
+  expect_match(old_summary$gtheory_reason, "Missing codes")
   expect_error(mfrm_d_study(old), "step_mfrm_gtheory")
   d$Score[1:4] <- NA
   ref <- suppressWarnings(mfrm_analysis(d, "Person", fs, "Score"))

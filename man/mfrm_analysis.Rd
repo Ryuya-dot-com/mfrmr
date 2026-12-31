@@ -3,7 +3,7 @@
 \name{mfrm_analysis}
 \alias{mfrm_analysis}
 \alias{tidymfrm}
-\title{One-Stop End-to-End Many-Facet Measurement, Generalizability, and Audit}
+\title{Analyze ratings, compare rating plans and review raters}
 \usage{
 mfrm_analysis(
   data,
@@ -26,181 +26,167 @@ mfrm_analysis(
   measure = list(),
   gtheory = list(),
   diagnose = list(),
-  rating_levels = NULL
+  rating_levels = NULL,
+  direction = NULL
 )
 
 tidymfrm(...)
 }
 \arguments{
-\item{data}{A \code{data.frame} of observed ratings.}
+\item{data}{A data frame with one row per rating. Keep the original scores.}
 
 \item{person}{Character string naming the person identifier column.}
 
-\item{facets}{Character vector of non-person facet column names (e.g., \code{c("Rater", "Criterion")}). May be omitted when \code{formula} is supplied.}
+\item{facets}{Names of non-person facets such as \code{c("Rater", "Criterion")}.
+Omit when supplying \code{formula}.}
 
 \item{score}{Character string naming the numeric rating column.}
 
-\item{model}{\code{"RSM"}, \code{"PCM"}, or \code{"GPCM"}.}
+\item{model}{\code{"RSM"}, \code{"PCM"} or \code{"GPCM"}. The alias \code{"GMFRM"} is stored as \code{"GPCM"}.}
 
 \item{method}{Primary estimator. \code{"MML"} (default) and \code{"JML"} support
 all three model families. Use \code{"CML"} or \code{"JML_jeffreys"} only
 with the RSM or PCM.}
 
-\item{step_facet}{Facet owning category thresholds when \code{model} is \code{"PCM"} or \code{"GPCM"} (or \code{"Common"} for shared steps in \code{GPCM}). Kept at position 7 for positional compatibility with earlier releases.}
+\item{step_facet}{Facet carrying category thresholds in PCM or GPCM.
+Use \code{"Common"} to share GPCM steps. This remains the seventh
+argument for compatibility with older scripts.}
 
-\item{...}{Legacy named arguments forwarded to \code{\link{mfrm_workflow}} (\code{expected_design}, \code{rater_panels}), \code{\link{step_mfrm_measure}}, \code{\link{step_mfrm_gtheory}}, or \code{\link{step_mfrm_diagnose}}. Name every argument after \code{step_facet}.}
+\item{...}{Name every option after \code{step_facet}. Supply \code{expected_design}
+and \code{rater_panels} as in \code{\link[=mfrm_workflow]{mfrm_workflow()}}. Named stage options are
+also accepted here. Supply each setting once. An explicit \code{NULL}
+still counts when checking for duplicates across arguments and lists.}
 
 \item{rater_facet}{Column identifying the scorer. With multiple facets,
 specify it if no name or several names suggest a rater.}
 
-\item{occasion}{Optional character string naming the rating occasion/wave column for Markov rater drift modeling.}
+\item{occasion}{Optional occasion column for the companion Markov
+model of changes in rater severity.}
 
-\item{testlet}{Optional character vector of length 1 or 2 naming nested random-testlet block column(s) within person (e.g., \code{"Rater"} or \code{c("Task", "Rater")}) to run a companion \code{\link{fit_mfrm_testlet}} audit alongside the main workflow.}
+\item{testlet}{One or two nested block columns within person,
+for example \code{"Rater"} or \code{c("Task", "Rater")}, for a companion
+\code{\link[=fit_mfrm_testlet]{fit_mfrm_testlet()}} analysis.}
 
-\item{rating_min, rating_max}{Optional integer rubric bounds.}
+\item{rating_min, rating_max}{Lower and upper integer grades allowed by the rubric.}
 
-\item{rating_levels}{All allowed numeric grades in increasing order, including
-unused grades, as in \code{\link{fit_mfrm}}. Supply instead of integer bounds.
-Cutoffs and G-study scores use the original rubric. Declare missing codes
-on the input data and supply the original ratings without recoding.}
+\item{formula}{Optional one-sided design, for example
+\code{~ Rater + Criterion}. Choose \code{facets} or \code{formula}, never both.}
 
-\item{formula}{Optional right-hand-side facet formula (such as \code{~ Rater + Criterion} or \code{~ Rater + Criterion + Rater:Criterion}). Do not pass both \code{facets} and \code{formula}.}
+\item{missing_codes}{Optional missing values to recode as in \code{\link[=fit_mfrm]{fit_mfrm()}}.
+Give a vector of codes or \code{TRUE} for the package defaults. Supply
+the original ratings.}
 
-\item{missing_codes}{Optional missing-value code handling forwarded to \code{\link{step_mfrm_measure}} (\code{TRUE} or a numeric code vector).}
+\item{cut_scores}{Optional Fair(M) cutoffs in rubric points. Use
+\code{list(fair = c(2.5, 3))}. Check pending cases and the eligible
+denominator separately at each cutoff. A numeric vector also uses
+rubric points. A logit list is rejected.}
 
-\item{cut_scores}{Use \code{list(fair = 2.5)} for an explicit Fair(M) cut in rubric units. A logit list is rejected. Optional numeric vector of rubric-scale cut scores for pass/fail decision sensitivity.}
+\item{dff_group}{Optional person-group column name for a screen of
+rater severity differences across groups. See \code{\link[=analyze_dff]{analyze_dff()}}.}
 
-\item{dff_group}{Optional column name for group-level differential facet functioning (DFF) screening.}
+\item{measure}{Named \code{\link[=step_mfrm_measure]{step_mfrm_measure()}} options, for example
+\code{list(person_score = "WLE")}. Include \code{rating_records} here to document
+the scoring plan, dependence, selection and missingness.}
 
-\item{measure}{Named list of additional measurement options forwarded to \code{\link{step_mfrm_measure}} (e.g., \code{step_facet}, \code{slope_facet}, \code{anchors}, \code{group_anchors}, \code{weight}, \code{person_score}, \code{population_formula}, \code{population_sd}, \code{quad_points}, \code{spec}, \code{control}, \code{threads}, \code{bootstrap}, \code{compare_methods}).}
+\item{gtheory}{Named \code{\link[=step_mfrm_gtheory]{step_mfrm_gtheory()}} options, for example
+\code{list(g_method = "reml", target_g = 0.85)}.}
 
-\item{gtheory}{Named list of G-Study and D-Study options forwarded to \code{\link{step_mfrm_gtheory}} (e.g., \code{g_method}, \code{g_facets}, \code{nesting}, \code{g_scores}, \code{g_weights}, \code{g_facet_roles}, \code{g_fixed_weights}, \code{g_data}, \code{d_study_grid}, \code{d_interval}, \code{d_level}, \code{target_g}, \code{target_phi}).}
+\item{diagnose}{Named \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}} options, for example
+\code{list(mnsq_range = c(0.6, 1.4), fit_method = "plugin")}.}
 
-\item{diagnose}{Named list of diagnostic options forwarded to \code{\link{step_mfrm_diagnose}} (e.g., \code{mnsq_range}, \code{zstd_limit}, \code{fit_method}, \code{bias_df_method}, \code{dff_method}, \code{dff_min_obs}, \code{dff_focal}, \code{dff_reference}, \code{dff_p_adjust}, \code{dff_repeated}, \code{dff_purify}, \code{dff_anchor_levels}, \code{min_obs_for_decision}, \code{readiness_scope}, \code{threads}).}
+\item{rating_levels}{All allowed numeric grades in increasing order,
+including unused grades. Supply instead of integer bounds. The cutoffs
+and observed-score G-study use the original rubric.}
+
+\item{direction}{Optional named list with plain-text \code{construct}, \code{low_label}
+and \code{high_label}. Declare both rubric endpoints or all \code{rating_levels}.
+These labels describe the recorded grades. They never reverse scores.
+With labels, \code{decision} defaults to \code{"none"} and cuts are rejected.
+Select \code{"higher"} for Fair(M) at or above each cut or \code{"lower"} for
+Fair(M) at or below it. With \code{direction = NULL}, supplying cuts keeps
+the historical higher-passes rule. No cuts means no classifications.
+Attaching a fit preserves its labels. See \code{\link[=mfrm_analysis]{mfrm_analysis()}} for an example.}
 }
 \value{
-A completed \code{tidymfrm} object supporting \code{summary()}, \code{plot()},
-\code{predict()}, \code{coef()}, \code{vcov()}, \code{confint()}, \code{tidy()}, \code{glance()},
-\code{augment()}, and \code{\link[=render_mfrm_report]{render_mfrm_report()}}.
-For \code{logLik()}, \code{nobs()}, \code{AIC()}, \code{BIC()} and model
-comparisons see \code{\link[=tidymfrm-s3-methods]{workflow methods}}.
+A \code{tidymfrm} workflow containing \verb{$connectivity}, \verb{$fit},
+\verb{$gtheory} when available and \verb{$diagnostics}. Use \code{summary()} for
+decisions, \code{\link[=tidy]{tidy()}} for tables and \code{\link[=augment]{augment()}} for rating rows.
 }
 \description{
-Use one set of rating records to check the assignment, estimate facet
-locations, compare future rating plans and screen unusual observations.
-Specify each option once. Keep a record of rubric bounds, model,
-estimator, person scoring rule and the three option lists.
-For example, \code{method = "CML"} and
-\code{measure = list(spec = list(method = "CML"))} select the same
-estimator. Use only one of them. Similarly, for MML,
-\code{measure = list(control = list(person_score = "WLE"))} selects
-WLE scoring. Verify \code{x$fit$method}, \code{x$fit$model},
-\code{x$fit$score_method} and \code{nobs(x)} for a returned workflow \code{x}.
-\code{measure} row weights do not carry into the G-study. The \code{g_weights}
-option in \code{gtheory} combines score columns. Setting \code{missing_codes} directly
-or in \code{measure$spec} gives the same missing values in shared columns.
-A separately supplied \code{g_data} keeps its own coding.
-
-The analysis has three stages.
-\enumerate{
-\item \strong{Connectivity & Many-Facet Measurement}: Verifies multi-facet
-graph connectivity and fits \code{RSM}, \code{PCM}, or a Generalized Many-Facet Rasch Model
-(GMFRM, selected with \code{model = "GPCM"}) via \code{MML},
-\code{JML}, \code{JML_jeffreys}, or \code{CML} in C++ (\code{EAP} and Warm's \code{WLE}, optional
-dynamic Markov rater drift via \code{occasion}, \code{step_constraints},
-\code{category_support}, and explanatory \code{facet_formulas}).
-\item \strong{G-Study & D-Study Planning}: Decomposes observed rating variance
-(sparse-matrix \code{REML} or \code{urGENOVA} Henderson Method 1 via
-\code{g_method = "auto"} across crossed, nested, incomplete fixed-facet, and
-multivariate composite designs) and checks the evaluated designs separately against targets for
-\eqn{G} and \eqn{\Phi}{Phi}.
-\item \strong{Rater Diagnostics, Fair(M), Real SE, Bias, & DFF Screening}:
-Screens rater fit and severity, computes \code{RajuSA-Welch} pairwise bias,
-extracts unexpected ratings, and optionally screens group-level DFF and cutoffs.
-}
-}
-\section{Individual score uncertainty}{
-Pass the original assignment and scoring assumptions using
-\code{measure = list(rating_records = records)} as in \code{\link{fit_mfrm}}.
-Inspect \code{wf$fit$person_intervals} before using individual scores.
-The recorded plan supplies roster counts and identifies people with no
-retained ratings. Use a single consistent plan if also supplying \code{expected_design}.
+Start with one row per rating and the names of the person, facet and
+score columns. \code{mfrm_analysis()} checks the design, fits a many-facet
+model, compares rating plans and screens raters. Read \code{\link[=glance]{glance()}} first
+for the number of ratings used, convergence and inference status.
+Use \code{tidy(wf, "raters")} to identify raters whose records warrant review.
 }
 \details{
-\subsection{Minimal starting recipe}{
-Four inputs start the default RSM analysis with MML.
-\preformatted{
-wf <- mfrm_analysis(
-  ratings, person = "Person",
-  facets = c("Rater", "Criterion"), score = "Score"
-)
-summary(wf)
-}
-Pass stage-specific options via \code{measure}, \code{gtheory}, and \code{diagnose} lists:
-\preformatted{
-wf <- mfrm_analysis(
-  ratings, person = "Person",
-  facets = c("Rater", "Criterion"), score = "Score",
-  model = "PCM",
-  measure = list(step_facet = "Criterion", person_score = "WLE"),
-  gtheory = list(g_method = "reml", target_g = 0.85),
-  diagnose = list(mnsq_range = c(0.6, 1.4), fit_method = "plugin")
-)
-}
-Add \code{testlet = "Rater"} to audit within-person rater halo alongside the workflow, or \code{cut_scores = c(2.5, 3.0)} to evaluate pass/fail decisions.
-}
-\subsection{Starting point and estimator choice}{
-Use the default MML for marginal calibration with a modeled ability
-distribution. For a FACETS comparison, use ordinary RSM JML and
-\code{measure = list(control = list(facets_compat = TRUE))}. Match the rating
-rows, category bounds, sign, centering, scoring and extreme-score
-adjustment before comparing Tables 4, 6, 7, 13 and 14. CML conditions on
-person totals and does not estimate the population variance. See the
-Fair Average guide (\code{articles/fair-average-guide.html}) for FACETS table
-column mappings and the online Get Started article
-(\code{articles/get-started.html}) or
-\code{vignette("mfrmr-workflow", package = "mfrmr")} for worked walkthroughs.
-}
-\subsection{Which function should I use?}{
-Start with \code{mfrm_analysis()} for most studies: it runs connectivity
-checks, calibration, G/D-studies, and rater diagnostics in one call, forwards
-the full set of \code{\link{fit_mfrm}} modeling options via \code{measure},
-and accepts \code{occasion} and \code{testlet} for companion drift and halo
-audits. Use \code{\link{mfrm_workflow}} with \code{step_mfrm_*()} when reusing
-one calibrated fit across multiple diagnostic rules, \code{\link{fit_mfrm}} for
-lightweight direct calibration, \code{\link{fit_mfrm_testlet}} for dependent
-ratings within performances, \code{\link{fit_mfrm_drift}} for dynamic Markov
-rater drift, and \code{\link{check_mfrm_connectivity}} for pre-fit roster or
-fixed-pair schedule audits.
-}
-\subsection{When to change key defaults}{
-Keep the defaults (\code{model = "RSM"}, \code{method = "MML"}) for an
-initial run. Add \code{method = "JML", measure = list(control = list(facets_compat = TRUE))}
-to align with \code{FACETS} \code{Xtreme = 0.3} tables,
-\code{model = "PCM", measure = list(step_facet = "Criterion")} for
-criterion-specific step spacings,
-\code{model = "GPCM", measure = list(slope_facet = "Criterion")} to estimate
-discrimination slopes, and explicit \code{rating_min}/\code{rating_max}
-whenever integer rubric endpoints may be unobserved. For ordered grades with
-half-point spacing, use \code{rating_levels = seq(1, 4, by = 0.5)} for a
-seven-category rubric starting at 1. A mean of multiple ratings requires a
-separate measurement rationale.
-}
-\subsection{Readiness checks, G-study fallback, and deprecated alias}{
-Inspect \code{glance(wf)$inference_status} (and \code{summary(wf)$readiness} when
-\code{"review_required"} appears) before interpreting confidence intervals. If the
-G-Study design yields unavailable variance components, the workflow warns,
-retains the calibration and rating diagnostics, and stores the reason in
-\code{summary(wf)$gtheory_reason}. Supply \code{gtheory = list(g_facets = ...)}
-to declare a subset for planning when the full design contains more than four
-non-person facets. The connectivity summary uses the category support of the
-fitted calibration. For pre-fitted calibrations (including anchored or custom
-fits from \code{\link{fit_mfrm}}), attach the fit via
-\code{mfrm_workflow(..., fit = fit)} (skipping \code{\link{step_mfrm_measure}}).
+\subsection{What does a higher rating mean?}{
+Declare a common rubric even when individual raters use only part of it.
+A higher person measure predicts higher ratings, other effects fixed.
+For perceived accentedness this can mean a stronger perceived accent.
+It says nothing on its own about intelligibility or performance quality.
+With the default rater sign, higher rater locations predict lower ratings.
+Changing \code{positive_facets} changes the coefficient convention only.
 
-\strong{Deprecated alias:} \code{tidymfrm()} is deprecated in favor of
-\code{mfrm_analysis()} and emits a warning when called. The \code{"tidymfrm"}
-S3 class and its methods remain supported.
+Check \code{summary(wf)$category_use} for the observed range and unused
+permitted grades by rater. Counts in \code{tidy(wf, "category_use")} include
+zero cells. A shared step can be estimated from other raters. With
+rater-specific steps, inspect \code{wf$fit$steps$Identified} and the readiness
+reasons even when optimization converged. Never set \code{category_support}
+from the sample minima and maxima.
+}
+\subsection{Which steps do you need?}{
+Use \code{\link[=check_mfrm_connectivity]{check_mfrm_connectivity()}} to inspect the assignment alone.
+Use \code{\link[=fit_mfrm]{fit_mfrm()}} for calibration alone. To reuse a fit, attach it
+with \code{mfrm_workflow(..., fit = fit)}, skip \code{\link[=step_mfrm_measure]{step_mfrm_measure()}}
+and run only the planning or diagnostic steps you need.
+
+Specify each setting once. For example, \code{method = "CML"} and
+\code{measure = list(spec = list(method = "CML"))} select the same estimator.
+For MML, \code{measure = list(control = list(person_score = "WLE"))} selects
+WLE scoring. Verify \code{wf$fit$method}, \code{wf$fit$model}, \code{wf$fit$score_method}
+and \code{nobs(wf)} before comparing results.
+
+The default rating scale model (RSM) shares step spacings and uses
+marginal maximum likelihood (MML) with a modeled ability distribution.
+For criterion-specific spacings and Warm scores, use \code{model = "PCM"}
+and \code{measure = list(step_facet = "Criterion", person_score = "WLE")}.
+For discrimination slopes, use \code{model = "GPCM"} and
+\code{measure = list(slope_facet = "Criterion")}. Use \code{occasion} for
+a companion \code{\link[=fit_mfrm_drift]{fit_mfrm_drift()}} analysis or \code{testlet = "Rater"} for
+a \code{\link[=fit_mfrm_testlet]{fit_mfrm_testlet()}} check of dependence within person-rater pairs.
+
+CML conditions on person totals and cannot estimate population variance.
+For a FACETS comparison, use ordinary RSM JML with
+\code{measure = list(control = list(facets_compat = TRUE))} for Xtreme = 0.3.
+Match rating rows, category bounds, sign, centering, scoring and
+extreme-score adjustment before comparing tables with \code{\link[=export_facets_tables]{export_facets_tables()}}.
+}
+\subsection{Which scores enter each analysis?}{
+Declare unobserved integer endpoints with \code{rating_min} and \code{rating_max}.
+For a seven-category half-point rubric use \code{rating_levels = seq(1, 4, by = 0.5)}.
+A mean across several ratings requires a separate measurement rationale.
+The fitted category support informs the connectivity summary.
+
+\code{missing_codes} and \code{measure$spec$missing_codes} have the same effect
+on shared columns. Separate \code{g_data} keeps its own coding. Measurement
+row weights do not carry into the observed-score G-study. Use \code{g_weights}
+in \code{gtheory} to combine score columns. Specify \code{gtheory = list(g_facets = ...)}
+to select up to four non-person facets when the full design has more.
+If variance components cannot be estimated, the workflow warns and
+keeps calibration and diagnostics. Read \code{summary(wf)$gtheory_reason}.
+}
+\subsection{What can you report?}{
+Check \code{summary(wf)$readiness} for calibration warnings and
+\code{wf$fit$person_intervals$by_person} for individual restrictions.
+A connected graph and a converged fit alone cannot verify the scoring
+process. Review the original assignment and rating records before
+interpreting conditional intervals. A screen can be unavailable even
+when the corresponding point estimate is finite.
+
+\code{tidymfrm()} warns and calls \code{mfrm_analysis()}. Change the function
+name in older scripts. The \code{tidymfrm} class and its methods remain
+supported.
 }
 }
 \examples{
@@ -208,15 +194,43 @@ ratings <- load_mfrmr_data("example_core")
 # First check whether the default MML calibration supports inference.
 wf <- mfrm_analysis(
   ratings, person = "Person", facets = c("Rater", "Criterion"), score = "Score",
-  model = "RSM", rating_min = 1, rating_max = 4, cut_scores = c(2.5, 3.0)
+  rating_min = 1, rating_max = 4, cut_scores = list(fair = c(2.5, 3.0))
 )
-glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
+audit <- glance(wf)
+audit[c("n_obs", "n_person", "connected", "converged", "inference_status")]
+# Calibration can be ready while the scoring process still needs review.
+audit$person_interval_status
+audit$person_interval_reason
 tidy(wf, "raters")[c("term", "estimate", "std.error", "fair_m", "infit_mnsq", "flag")]
 # Compare the number passing each cutoff with the eligible denominator.
-summary(wf)$decisions[c("CutFairM", "PassCount", "DecisionEligible", "PendingCount")]
+rules <- summary(wf)$decisions
+rules[c("CutFairM", "CutLogit", "PassCount", "DecisionEligible", "PendingCount")]
+# Review these separately. Missing borderline counts cannot establish certainty.
+rules[c("PersonIntervalStatus", "ModelIntervalCount", "Available_ModelSE",
+        "Borderline90_ModelSE")]
 # Predict for one particular rater and criterion at ability zero.
 predict(wf, newdata = data.frame(theta = 0, Rater = "R01", Criterion = "Content"))
 plot(wf, type = "wright", palette = "viridis")
+
+# Synthetic speech ratings. Everyone could use 1 to 9.
+speech <- expand.grid(Speaker = 1:100, Rater = LETTERS[1:3], Task = 1:3,
+                      stringsAsFactors = FALSE)
+set.seed(426)
+x <- rnorm(100)[speech$Speaker] + rnorm(nrow(speech), sd = 1.4)
+speech$Accent <- pmax(2, pmin(8, round(5 + x))) +
+  c(A = 0, B = -1, C = 1)[speech$Rater]
+scale_info <- list(construct = "Perceived accentedness",
+  low_label = "No perceived accent", high_label = "Strong perceived accent",
+  decision = "none")
+speech_wf <- mfrm_analysis(speech, "Speaker", c("Rater", "Task"), "Accent",
+  rating_min = 1, rating_max = 9, direction = scale_info)
+summary(speech_wf)$direction_note
+summary(speech_wf)$category_use
+subset(tidy(speech_wf, "category_use"), Status == "Unused")
+plot(speech_wf, "category_use")
+# The largest person measure points toward stronger perceived accent.
+# On this rubric a positive rater location points toward weaker accent.
+tidy(speech_wf, "raters")[c("term", "estimate", "higher_toward")]
 
 # For an external table comparison, declare both estimation and fit settings.
 wf_jml <- mfrm_analysis(
@@ -226,4 +240,18 @@ wf_jml <- mfrm_analysis(
   diagnose = list(fit_method = "plugin")
 )
 glance(wf_jml)[c("method", "converged", "inference_status")]
+
+# Migration check only. Suppress just the expected deprecation warning.
+old <- withCallingHandlers(
+  tidymfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+           rating_min = 1, rating_max = 4, cut_scores = list(fair = c(2.5, 3.0))),
+  deprecatedWarning = function(w) invokeRestart("muffleWarning")
+)
+stopifnot(isTRUE(all.equal(coef(old), coef(wf))))
+}
+\seealso{
+\code{\link[=render_mfrm_report]{render_mfrm_report()}} for a shareable report, \link[=tidymfrm-s3-methods]{workflow methods}
+for \code{plot()}, \code{predict()}, \code{coef()}, \code{vcov()}, \code{confint()}, \code{logLik()},
+\code{nobs()}, \code{AIC()}, \code{BIC()} and comparisons, and
+\code{vignette("mfrmr-workflow", package = "mfrmr")} for a worked analysis.
 }

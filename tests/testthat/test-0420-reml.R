@@ -80,6 +80,15 @@ test_that("missing positive-weight fixed levels do not silently redefine the sco
       facet_roles=c(Rater="random","Task form"="fixed"),
       fixed_weights=list("Task form"=c("1"=1-w,"2"=w)))
   x <- fit(.3)
+  # Independent dense GLS for both fixed columns on the incomplete panel.
+  X <- x$reml_design$X
+  v <- x$variance_components$Estimate
+  V <- diag(tail(v, 1L), nrow(d))
+  for (j in seq_along(x$reml_design$Z_list))
+    V <- V + v[j] * tcrossprod(as.matrix(x$reml_design$Z_list[[j]]))
+  W <- crossprod(X, solve(V))
+  beta <- solve(W %*% X, W %*% d$Score)
+  expect_equal(x$fixed_effects$Estimate, as.numeric(beta), tolerance = 1e-7)
   expect_equal(x$reml_design$missing_fixed, 1)
   expect_match(x$g_study_summary$GStatus, "Missing positive-weight")
   expect_true(is.na(x$g_study_summary$G) && is.na(x$g_study_summary$Phi))
@@ -88,6 +97,25 @@ test_that("missing positive-weight fixed levels do not silently redefine the sco
   y <- fit(0)
   expect_true(is.finite(y$g_study_summary$G))
   expect_equal(x$variance_components$Estimate, y$variance_components$Estimate)
+})
+
+test_that("REML reuses an identical standardized sum in its own variance units", {
+  d <- expand.grid(Person = 1:8, Rater = 1:4)
+  d$A <- with(d, Person + Rater + (Person * Rater) %% 5)
+  d$B <- with(d, 2 * Person - Rater + (Person + Rater) %% 3)
+  fits <- 0L
+  fit <- .mfrm_reml_fit_scaled
+  local_mocked_bindings(.mfrm_reml_fit_scaled = function(...) {
+    fits <<- fits + 1L
+    fit(...)
+  }, .package = "mfrmr")
+  run <- function(w) mfrm_g_study(d, c("A", "B"), facets = "Rater", weights = w, method = "reml")
+  average <- run(c(.5, .5))
+  expect_identical(fits, 4L)  # mean, A, B and difference
+  weighted <- run(c(.7, .3))
+  expect_identical(fits, 9L)  # the sum now needs its own fit
+  expect_equal(average$components, weighted$components, tolerance = 1e-10)
+  expect_false(identical(average$variance_components$Estimate, weighted$variance_components$Estimate))
 })
 
 test_that("two sampled levels call for caution on the absolute coefficient", {

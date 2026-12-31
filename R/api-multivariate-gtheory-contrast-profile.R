@@ -586,10 +586,7 @@
     source$objective <- NULL
     attr(out, "reml_source") <- source
     attr(out, "source_data") <- g$data
-    attr(out, "weights") <- weights
-    attr(out, "assumption") <- "normal"
-    attr(out, "source_design") <- g$design[c("facets", "counts", "method", "balanced", "complete", "score_convention")]
-    attr(out, "source_rows") <- g$data_usage$counts
+    out <- .mfrm_mvgt_interval_source(out, g, weights)
     attr(out, "reference") <- list(scenario = as.integer(reference), counts = d$design_grid[reference,
         , drop = FALSE], value = tab[[metric]][reference], point_status = tab[[paste0(metric, "Status")]][reference])
     attr(out, "diagnostics") <- diagnostics

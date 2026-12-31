@@ -43,7 +43,7 @@
     if (is.logical(v)) return(ifelse(is.na(v), "NA", ifelse(v, "Yes", "No")))
     if (is.integer(v)) return(ifelse(is.na(v), "NA", as.character(v)))
     if (is.numeric(v)) return(.mfrm_report_number(v, digits))
-    as.character(ifelse(is.na(v), "NA", v))
+    ifelse(is.na(v), "NA", as.character(v))
   }
   escape_cell <- function(x) vapply(x, function(value) {
     value <- gsub("[\r\n]+", " ", value)
@@ -265,13 +265,15 @@
   fc[, intersect(cols, names(fc)), drop = FALSE]
 }
 
-#' Format Measurement Model, Diagnostic, Planning, and Workflow Tables
+#' Prepare one results table for a report
 #'
-#' Format a fitted model, a named list of fitted models, diagnostics, bias/DFF
-#' screens, G/D-studies, a tidy workflow, or a result table.
+#' Choose a table from a model, workflow or diagnostic result. Use
+#' `engine = "data.frame"` to inspect estimates, units and interval
+#' status before formatting the table for a report. Even this option
+#' rounds values. Use [tidy()] or the original results for decisions.
 #' @param x A fitted `mfrm_fit`, named list of fitted models, `mfrm_diagnostics`,
 #'   `mfrm_bias`, `mfrm_dff`, `mfrm_gtheory`, `mfrm_drift`, `tidymfrm` workflow,
-#'   or `data.frame`.
+#'   Fair Average or comparison result, or a data frame.
 #' @param component For one fit, `facets` (default), `raters`, `persons`, `steps`,
 #'   `slopes`, `population` (latent regression coefficients and SD), `explanatory`,
 #'   `interactions`, `fit` (element Infit/Outfit statistics), `measures`,
@@ -279,20 +281,38 @@
 #'   `glance`. For `mfrm_diagnostics`, defaults to `reliability` (also `measures` /
 #'   `fit`, `unexpected`, `steps`, `slopes`). For `mfrm_bias`, defaults to `bias`
 #'   (also `pairwise`, `glance`). For `mfrm_dff`, defaults to `dff`. For a named
-#'   list of fits, defaults to `comparison`. Workflows default to `facets`. For rater screening, request `raters`.
-#' @param engine Markdown, plain data frame, HTML via kableExtra, or Office via flextable.
-#' @param digits Number of decimal places. Test probabilities use at least three
-#'   places. Values below 0.001 are displayed as less than .001.
-#' @param se_type Fitted parameter tables use model SE by default. Real SE applies
-#'   to facets and persons. Sandwich SE applies to MML structural parameters.
-#' @param level Interval level for fitted parameter tables (default `0.95`).
-#'   `conf.level` is accepted as a deprecated alias.
+#' list of fits, defaults to `comparison`. For a workflow, request
+#'   `raters` for the diagnostic screen or `facets` (default) for all
+#'   facet locations. A G-study supports `g_study` (default) and `d_study`.
+#'   For drift, use `drift` (default) or `glance`. A DFF result also
+#'   supports `pairwise` for multi-group follow-ups and `glance`.
+#' @param engine Use `"markdown"` for a string, `"data.frame"` for a
+#'   rounded table, `"kableExtra"` for HTML (requires **knitr** and
+#'   **kableExtra**) or `"flextable"` for Office (requires **flextable**).
+#' @param digits Number of decimal places, from 0 to 15 (default `3L`).
+#'   Numeric `pValue`, `pAdj` and `p.value` columns use at least three
+#'   places. Values below 0.001 are shown as less than .001.
+#' @param se_type Fitted parameter tables use model SE by default.
+#'   Fit-inflated real SE applies to facets and persons. Person-clustered
+#'   sandwich SE applies to MML structural parameters.
+#' @param level Interval level for tables supporting intervals (default
+#'   `0.95`). Workflow parameter tables use the [tidy()] interval basis
+#'   when `se_type` is omitted.
 #' @param conf.level Deprecated alias for `level`.
 #' @param nested Request a nested likelihood-ratio test in a multi-model comparison.
 #' @return A Markdown string, data frame (with optional \code{"caption"} attribute),
 #'   kableExtra object, or flextable object.
-#' @details Estimates and intervals retain the fitted scale and sign. Slope intervals
-#'   use log slopes and return to the ratio scale. EAP model intervals use posterior SD
+#' @details
+#' \subsection{Counts and averages}{
+#' For a fit or workflow with `component = "fit"`, `RatingRows` counts
+#' positive-weight ratings. `ObsCount` sums their weights and `ObsAvg`
+#' gives the corresponding original-scale mean. `DiagnosticWeight` and
+#' `DiagnosticObsAvg` refer to the rows used for fit statistics. The
+#' diagnostic object retains its diagnostic totals. See [fair_average_table()].
+#' }
+#' \subsection{Intervals and comparisons}{
+#'   Estimates and intervals retain the fitted scale and sign. Slope intervals
+#'   use log slopes and return to the fitted discrimination scale. EAP model intervals use posterior SD
 #'   conditional on calibration. Real-SE intervals are descriptive. Fixed parameters,
 #'   unsupported steps, missing intervals and withheld estimates have distinct statuses.
 #'   Named model columns show `estimate (SE) [lower, upper]`. Parameter tables require
@@ -300,8 +320,10 @@
 #'   facet-specific steps occupy separate rows. Comparison statistics and test eligibility
 #'   follow [compare_mfrm()]. A parameter missing from a model is labelled explicitly.
 #'   Check `interval_basis` and `fit_basis` separately. Use [mfrm_contrasts()]
-#'   for a rater comparison with covariance. Save unrounded results for
-#'   analysis. Even the `"data.frame"` engine rounds values for display.
+#'   for a rater comparison with covariance.
+#' }
+#' @seealso [render_mfrm_report()] for a full report and [export_facets_tables()]
+#'   for tables with FACETS column headings.
 #' @examples
 #' ratings <- load_mfrmr_data("example_core")
 #' wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
@@ -309,11 +331,14 @@
 #' # With the default sign a larger location means a stricter rater.
 #' # The interval uses the model SE. Infit describes response patterns.
 #' tab <- format_mfrm_table(wf, "raters", engine = "data.frame", se_type = "model")
-#' tab[c("term", "estimate", "interval_basis", "conf.low", "conf.high",
-#'       "fit_basis", "infit_mnsq")]
-#' cat(format_mfrm_table(wf, component = "raters", engine = "markdown"))
+#' keep <- c("term", "estimate", "interval_basis", "conf.low", "conf.high",
+#'           "inference_status", "fit_basis", "infit_mnsq")
+#' cat(format_mfrm_table(tab[keep], engine = "markdown"), "\n")
+#' # Save the unrounded values for further calculations.
+#' raw <- tidy(wf, "raters", se_type = "model")
+#' stopifnot(isTRUE(all.equal(tab$estimate, round(raw$estimate, 3))))
 #' # Shared step offsets are in logits. They describe category transitions.
-#' cat(format_mfrm_table(wf$fit, component = "steps"))
+#' cat(format_mfrm_table(wf$fit, component = "steps"), "\n")
 #' @export
 format_mfrm_table <- function(x,
                               component = c("raters", "facets", "persons", "steps", "slopes",
@@ -389,7 +414,7 @@ format_mfrm_table <- function(x,
       fit = , measures = .mfrm_fit_display(x$measures, basis),
       unexpected = x$unexpected,
       steps = x$steps,
-      slopes = x$slopes,
+      slopes = .mfrm_slope_display(x$fit),
       stop("Select reliability, measures (or fit), unexpected, steps, or slopes for `mfrm_diagnostics`.", call. = FALSE)
     )
   } else if (inherits(x, "mfrm_bias")) {
@@ -434,9 +459,17 @@ format_mfrm_table <- function(x,
     caption <- "Observed-score D-Study and latent-scale precision comparison"
     df <- x$comparison
   } else if (inherits(x, "mfrm_drift")) {
+    caption <- .drift_precision_note(x)
     df <- as.data.frame(x, component = if (component == "glance") "summary" else "severity")
   } else if (inherits(x, "tidymfrm")) {
-    x <- .tidymfrm_refresh(x)
+    # Native extractors refresh their input. Other tables need the checked
+    # workflow here, including DFF captions built from the reviewed screen.
+    delegated <- missing(conf.level) && identical(class(x), "tidymfrm") &&
+      .mfrm_standard_summary(x$fit) &&
+      if (component == "glance") identical(utils::getS3method("glance", "tidymfrm"), glance.tidymfrm)
+      else component %in% c(par_components, "g_study", "d_study", "drift") &&
+        identical(utils::getS3method("tidy", "tidymfrm"), tidy.tidymfrm)
+    if (!delegated) x <- .tidymfrm_refresh(x)
     if (!missing(conf.level) && !component %in% c(par_components, "g_study"))
       stop("This workflow table does not provide confidence intervals.", call. = FALSE)
     if (component == "glance") {
@@ -557,7 +590,8 @@ format_mfrm_table <- function(x,
     notes <- c(notes, note)
   }
   equal_count <- ds[ds$TotalRatingsPerPerson %in% budgets,
-    c(facets, "TotalRatingsPerPerson", "G", "Phi", "MeetsTargetG", "MeetsTargetPhi"), drop = FALSE]
+    c(facets, "TotalRatingsPerPerson", "G", "Phi", "MeetsTargetG", "MeetsTargetPhi",
+      if (!is.null(gt[["d_interval"]])) c("GDecision", "PhiDecision")), drop = FALSE]
   equal_count <- equal_count[order(equal_count$TotalRatingsPerPerson), , drop = FALSE]
   if (length(budgets)) notes <- c(notes, paste("These are point projections for the evaluated",
     "designs. Check staffing costs and the availability of comparable raters or criteria."))
@@ -633,8 +667,10 @@ format_mfrm_table <- function(x,
   out
 }
 
-.mfrm_apa_rename_cols <- function(df, rename_estimate = TRUE) {
+.mfrm_apa_rename_cols <- function(digits, df, rename_estimate = TRUE) {
   if (!is.data.frame(df) || !ncol(df)) return(df)
+  # Identify tests before the APA headings replace their source names.
+  df <- .mfrm_report_probabilities(df, digits)
   map <- c(
     ObsCount = "n",
     RatingRows = "Ratings",
@@ -752,6 +788,13 @@ format_mfrm_table <- function(x,
   if (is.na(st[["method"]] %||% NA_character_)) {
     stop("Rerun DFF screening to verify the method and contrast units before plotting.", call. = FALSE)
   }
+  sign <- st[["facet_sign"]]
+  if (is.null(sign) && identical(st$method, "mh")) {
+    enc <- x$fit$encoding
+    sign <- enc$facet_signs[match(st$facet %||% x$spec$rater_facet, enc$base_facets)]
+    if (length(sign) != 1L || !sign %in% c(-1, 1))
+      stop("Rerun DFF screening to establish the direction of the matched rating difference.", call. = FALSE)
+  }
   dff_obj <- list(
     method = st$method,
     facet = st$facet %||% x$spec$rater_facet %||% "",
@@ -762,7 +805,7 @@ format_mfrm_table <- function(x,
     focal = st$focal,
     p_adjust = st$p_adjust,
     sign_note = st$sign_note,
-    facet_sign = st$facet_sign %||% -1,
+    facet_sign = sign,
     repeated = st$repeated,
     logistic_audit = st$logistic_audit,
     mh_matching = st$mh_matching,
@@ -792,12 +835,16 @@ format_mfrm_table <- function(x,
 .mfrm_report_figures <- function(x, style = "apa", gaps = NULL) {
   pal <- if (identical(style, "apa")) "viridis" else "okabe_ito"
   specs <- list(
-    list(type = "wright", title = "Wright Map of Examinee Abilities, Facet Locations, and Category Thresholds",
-         alt = "Wright map displaying examinee ability distribution, facet locations, and step thresholds on a common logit scale.",
+    list(type = "wright", title = "Wright Map of Person Measures, Facet Locations, and Category Thresholds",
+         alt = "Wright map displaying distribution of person measures, facet locations, and step thresholds on a common logit scale.",
          cond = !is.null(x$fit)),
-    list(type = "raters", title = "Rater Severity and Fit Screening Pathway",
-         alt = "Rater severity estimates plotted against fit mean-square statistics with screening bounds.",
+    list(type = "raters", title = "Rater Location and Fit Screening Pathway",
+         alt = "Rater location estimates plotted against fit mean-square statistics with screening bounds.",
          cond = !is.null(x$diagnostics)),
+    list(type = "category_use", title = "Observed and Unused Grades by Rater",
+         alt = "Counts for each rater and grade, with unused and unavailable grades distinguished.",
+         cond = !is.null(x$fit) && length(.mfrm_rating_values(x$fit)) <= 18L &&
+           length(x$fit$encoding$facet_levels[[x$spec$rater_facet]]) <= 24L),
     list(type = "dff_review", title = "Differential Facet Functioning (DFF) Screening Summary",
          alt = "Summary panel of differential facet functioning decisions, counts, and test statistics.",
          cond = !is.null(x$diagnostics$dff)),
@@ -837,9 +884,14 @@ format_mfrm_table <- function(x,
                "Focal minus reference mean ability in logits. Withheld comparisons have a reason and no point.")
     }
   }
+  # The assessment report has already refreshed this workflow. Keep custom
+  # plot methods on the public dispatch path.
+  draw_panel <- if (identical(class(x), "tidymfrm") && .mfrm_standard_summary(x$fit) &&
+                    identical(utils::getS3method("plot", "tidymfrm"), plot.tidymfrm))
+    .mfrm_workflow_plot else plot
   for (sp in specs) {
     if (!isTRUE(sp$cond)) next
-    p <- tryCatch(plot(x, type = sp$type, palette = pal, draw = FALSE), error = function(e) NULL)
+    p <- tryCatch(draw_panel(x, type = sp$type, palette = pal, draw = FALSE), error = function(e) NULL)
     save_fig(p, sp$title, sp$alt)
   }
   dg <- x$diagnostics
@@ -862,7 +914,8 @@ format_mfrm_table <- function(x,
   .mfrm_manifest_table(c(manifest, refit, report_mfrmr = runtime[["mfrmr"]], report_R = runtime[["R"]]))
 }
 
-.mfrm_methods_specification_text <- function(fit, n_input_rows = NULL, wf = NULL) {
+.mfrm_methods_specification_text <- function(fit, n_input_rows = NULL, wf = NULL,
+                                               readiness = .mfrm_readiness(fit)) {
   if (is.null(fit) || !inherits(fit, "mfrm_fit")) return(NULL)
   enc <- fit$encoding
   ctrl <- fit$control %||% list()
@@ -875,9 +928,11 @@ format_mfrm_table <- function(x,
     GPCM = "Generalized Many-Facet Rasch / Partial Credit Model (GPCM)",
     as.character(fit$model)
   )
+  fixed_people <- .mfrm_all_fixed_people(fit)
   method_full <- switch(
     as.character(fit$method %||% ""),
-    MML = "marginal maximum likelihood (MML)",
+    MML = if (fixed_people) "maximum likelihood with all person measures fixed (MML engine)"
+      else "marginal maximum likelihood (MML)",
     CML = "conditional maximum likelihood (CML)",
     JML = "joint maximum likelihood (JML)",
     JML_jeffreys = "Jeffreys-penalized joint maximum likelihood (JML_jeffreys)",
@@ -958,17 +1013,18 @@ format_mfrm_table <- function(x,
     paste0(paste(x[-length(x)], collapse = ", "), ", and ", x[length(x)])
   }
 
-  pol_parts <- "Person ability was positively oriented (higher logits indicate higher ability)"
+  pol_parts <- "Higher person measures indicate higher expected ratings, holding other effects constant"
   if (length(neg_facets)) {
     pol_parts <- c(pol_parts, sprintf(
-      "%s %s negatively oriented (subtracted in the linear predictor; higher logits indicate greater severity or difficulty)",
+      "%s %s negatively oriented (subtracted in the linear predictor; higher logits predict lower ratings)",
       join_names(neg_facets), if (length(neg_facets) == 1L) "was" else "were"
     ))
   }
   if (length(pos_facets)) {
     pol_parts <- c(pol_parts, sprintf(
-      "%s %s positively oriented (added in the linear predictor; higher logits indicate greater leniency or easiness)",
-      join_names(pos_facets), if (length(pos_facets) == 1L) "was" else "were"
+      "%s %s positively oriented (added in the linear predictor; higher logits predict higher ratings%s)",
+      join_names(pos_facets), if (length(pos_facets) == 1L) "was" else "were",
+      if (is.null(fit[["direction"]])) ", conventionally called greater leniency or easiness when high scores are preferred" else ""
     ))
   }
   if (length(dummy_facets)) {
@@ -977,7 +1033,7 @@ format_mfrm_table <- function(x,
       paste(dummy_facets, collapse = ", ")
     ))
   }
-  s2 <- paste0(paste(pol_parts, collapse = "; "), ".")
+  s2 <- paste(c(.mfrm_direction_note(fit), paste0(paste(pol_parts, collapse = ". "), ".")), collapse = " ")
 
   # 3. Origin, centering, person population, and anchors
   centered_facets <- base_facets[active_idx[fnonc[active_idx] == 0L]]
@@ -987,7 +1043,9 @@ format_mfrm_table <- function(x,
   } else {
     0L
   }
-  n_grp_anc <- NROW(enc$group_anchors)
+  n_grp_anc <- if (NROW(enc$group_anchors)) {
+    nrow(unique(enc$group_anchors[c("Facet", "Group")]))
+  } else 0L
   n_pers_anc <- if (!is.null(enc$person_anchor)) sum(is.finite(enc$person_anchor)) else 0L
 
   cscope <- enc$centering_scope %||% 0L
@@ -1020,7 +1078,9 @@ format_mfrm_table <- function(x,
   }
 
   pop <- fit$population %||% list()
-  if (identical(fit$method, "MML")) {
+  if (fixed_people) {
+    origin_parts <- c(origin_parts, "all person measures were fixed at their supplied values. No person distribution was fitted or integrated")
+  } else if (identical(fit$method, "MML")) {
     pmode <- as.character(pop$mode %||% "unknown")
     psig <- as.numeric(pop$sigma %||% NA_real_)
     pcoef <- pop$coefficients
@@ -1038,7 +1098,7 @@ format_mfrm_table <- function(x,
         "the latent person distribution was modeled as zero-mean normal N(0, SD^2) with mean fixed at 0 logits and %s SD (%.3f logits)",
         if (sd_estimated) "freely estimated" else "fixed", psig
       ))
-    } else if (length(pcoef) == 1L) {
+    } else if (length(pcoef) == 1L && identical(names(pcoef), "(Intercept)")) {
       origin_parts <- c(origin_parts, sprintf(
         "the latent person distribution was modeled as normal with a freely estimated mean (%.3f logits) and %s SD (%.3f logits)",
         as.numeric(pcoef[1L]), if (sd_estimated) "freely estimated" else "fixed", psig
@@ -1046,8 +1106,9 @@ format_mfrm_table <- function(x,
     } else {
       cov_nms <- setdiff(names(pcoef), "(Intercept)")
       origin_parts <- c(origin_parts, sprintf(
-        "the latent person distribution followed a normal latent regression on %s with residual SD %.3f logits",
-        paste(cov_nms, collapse = ", "), psig
+        "the latent person distribution followed a normal latent regression on %s%s with %s residual SD %.3f logits",
+        paste(cov_nms, collapse = ", "), if ("(Intercept)" %in% names(pcoef)) "" else " without an intercept",
+        if (sd_estimated) "freely estimated" else "fixed", psig
       ))
     }
   } else if (identical(fit$method, "CML")) {
@@ -1093,30 +1154,16 @@ format_mfrm_table <- function(x,
     ))
   }
   if (identical(fit$model, "GPCM")) {
-    sl_fac <- if (!is.null(enc$slope_facet)) {
-      paste(enc$slope_facet, collapse = ", ")
-    } else if (is.data.frame(fit$slopes) && nrow(fit$slopes) && "Facet" %in% names(fit$slopes)) {
-      paste(unique(as.character(fit$slopes$Facet)), collapse = ", ")
-    } else {
-      "unspecified"
-    }
-    sl_type <- enc$slope_type %||% "full_predictor"
-    gpcm_id <- enc$gpcm_mml_identification %||% "free_population"
-    id_desc <- switch(
-      gpcm_id,
-      free_population = "geometric-mean discrimination constrained to 1 with freely estimated person SD",
-      fixed_standard_normal = "a standard-normal N(0, 1) person distribution",
-      unconstrained_slopes = "unconstrained discrimination slopes",
-      gpcm_id
-    )
-    sl_ref <- enc$slope_reference %||% NULL
-    if (length(sl_ref) && nzchar(as.character(sl_ref[1L]))) {
-      id_desc <- sprintf("%s (reference slope family: %s)", id_desc, as.character(sl_ref[1L]))
-    }
+    sl <- .mfrm_slope_display(fit)
+    sl_fac <- paste(unique(sl$Facet), collapse = ", ")
+    sl_type <- enc$slope_type %||% if (isTRUE(enc$slope_formula == 1L)) "ability_only" else "full_predictor"
+    id_desc <- paste(unique(paste(sl$Facet, sl$ScaleConstraint)), collapse = ", ")
+    if (identical(fit$method, "MML") && identical(enc$gpcm_mml_identification, "fixed_standard_normal"))
+      id_desc <- paste("scale unit identified via a standard-normal N(0, 1) person distribution,", id_desc)
     sl_prior <- ctrl$slope_prior_sd %||% NA_real_
     prior_txt <- if (is.finite(sl_prior)) sprintf("; log-slope normal prior SD = %.3g", as.numeric(sl_prior)) else ""
     struct_parts <- c(struct_parts, sprintf(
-      "discrimination slopes were estimated for %s (%s placement; scale unit identified via %s%s)",
+      "discrimination slopes were estimated for %s (%s placement, %s%s)",
       sl_fac, sl_type, id_desc, prior_txt
     ))
   }
@@ -1124,7 +1171,7 @@ format_mfrm_table <- function(x,
 
   # 5. Primary scoring, numerical controls, and readiness
   q_txt <- ""
-  if (identical(fit$method, "MML")) {
+  if (identical(fit$method, "MML") && !fixed_people) {
     qp <- ctrl$quad_points %||% NA_integer_
     qmode <- if (is.null(ctrl[["adaptive_quad"]])) "unspecified" else
       if (isTRUE(ctrl$adaptive_quad)) "adaptive" else "fixed"
@@ -1132,7 +1179,7 @@ format_mfrm_table <- function(x,
       q_txt <- sprintf(" with %d-point %s Gauss-Hermite quadrature", as.integer(qp), qmode)
     }
   }
-  rd <- .mfrm_readiness(fit)
+  rd <- if (is.null(wf) || .mfrm_standard_summary(fit)) readiness else .mfrm_readiness(fit)
   rd_txt <- if (isTRUE(rd$ready)) {
     "ready"
   } else {
@@ -1140,8 +1187,10 @@ format_mfrm_table <- function(x,
     if (length(rc)) sprintf("%s (%s)", rd$status, paste(rc, collapse = ", ")) else as.character(rd$status)
   }
   s5 <- sprintf(
-    "Primary person measures used %s%s; optimization %s (inference status: %s).",
-    as.character(fit$score_method %||% "default"), q_txt,
+    "%s. Optimization %s (inference status: %s).",
+    if (fixed_people) "Person scores were supplied benchmarks" else
+      sprintf("%s used %s%s", if (n_pers_anc) "Unanchored person measures" else "Primary person measures",
+              as.character(fit$score_method %||% "default"), q_txt),
     if (isTRUE(fit$converged)) "converged" else "did not converge",
     rd_txt
   )
@@ -1195,7 +1244,7 @@ format_mfrm_table <- function(x,
         if (is.finite(d_waves)) as.character(d_waves) else "multiple",
         as.character(d_mode), .mfrm_calibration_version(dr),
         if (!is.null(d_curv)) sprintf(" (hyperparameter curvature positive: %s)", if (isTRUE(d_curv)) "yes" else "no") else ""
-      ))
+      ), .drift_design_note(dr), .drift_precision_note(dr))
     }
     tl <- wf[["testlet"]]
     if (!is.null(tl)) {
@@ -1209,7 +1258,7 @@ format_mfrm_table <- function(x,
     }
   }
 
-  paste(Filter(nzchar, c(s1, s2, s3, s4, s5, extra_sentences)), collapse = " ")
+  paste(Filter(nzchar, c(s1, s2, s3, s4, .mfrm_slope_note(fit), s5, extra_sentences)), collapse = " ")
 }
 
 .mfrm_testlet_methods_spec <- function(object) {
@@ -1290,12 +1339,14 @@ format_mfrm_table <- function(x,
   bridge_txt <- if (isTRUE(ck$StationaryCohortRequired)) {
     "; cross-wave shifts relied on a stationary cohort distribution"
   } else ""
-  rd_txt <- if (isTRUE(ck$NumericalReady) && isTRUE(ck$InformationPositive) && !isTRUE(ck$PopSDAtBoundary)) {
+  rd_txt <- if (isTRUE(ck$NumericalReady) && isTRUE(ck$InformationPositive) && !isTRUE(ck$PopSDAtBoundary) &&
+                !length(.drift_design_note(object)) &&
+                (!st$drift_mode %in% c("markov_hetero", "markov_homo") || isTRUE(ck$HyperCurvaturePositive))) {
     "ready"
   } else {
     "review_required"
   }
-  sprintf(
+  method <- sprintf(
     "A dynamic Markov rater-severity drift %s model (%s) was fitted via marginal maximum likelihood in mfrmr (version %s) to %d retained ratings from %d examinees, %d raters, and %d wave(s) on a %d-category scale (%d-point quadrature). %s%s%s. Hyperparameter curvature positive: %s (inference status: %s).",
     as.character(ms$Model %||% st$model %||% "RSM"),
     as.character(ms$DriftMode %||% st$drift_mode %||% "markov"),
@@ -1304,62 +1355,36 @@ format_mfrm_table <- function(x,
     id_txt, anc_txt, bridge_txt,
     if (isTRUE(ck$HyperCurvaturePositive)) "yes" else "no", rd_txt
   )
+  paste(c(method, .drift_design_note(object), .drift_precision_note(object)), collapse = " ")
 }
 
-#' Render Measurement Reports and Individual Rater Feedback
+#' Create an assessment report, a rater card or a scoring report
 #'
-#' Generates a structured Markdown, standalone HTML, or Word (`docx`) report
-#' synthesizing multi-facet connectivity, Many-Facet Rasch and Generalized Partial
-#' Credit Measurement (`RSM`/`PCM`/`GPCM` and optional Markov rater drift),
-#' observed-score Generalizability and Decision Studies (`G-Study`/`D-Study`),
-#' rater diagnostics (`Fair(M)`, `ModelSE` vs `RealSE`, `Infit`/`Outfit`),
-#' optional `RajuSA-Welch` pairwise bias, DFF, and cut-score sensitivity tables,
-#' and individual rater calibration feedback cards.
-#' The opening summary distinguishes differential rater severity across groups
-#' (DFF) from differences in latent ability. For requested ability comparisons,
-#' it gives the direction, interval adjustment and reasons for withholding results.
-#' The full report lists DFF decisions, group counts and suggested next checks
-#' by rater, including exclusions. A focused rater card includes the selected
-#' rater's DFF decision, evidence and next check.
-#' The opening summary highlights withheld pass decisions and limits of
-#' rater screening. When calibration requires review, it suggests a first check.
-#' The main facet, step and rater tables omit standard errors during review.
-#' Feedback cards omit adjusted scores. A standalone card retains the
-#' descriptive location if weights alone prompted review. See [mfrmr_messages].
-#' Compare equal-count plans in the D-study section. In the unexpected
-#' ratings table, `InputRow` is the one-based row of the supplied data frame.
-#' Only finite standardized residuals contribute to the unexpected-rating count.
-#' During calibration review, these residuals describe the provisional fit.
-#' Only tested pairwise contrasts enter the ranking. A separate table counts
-#' withheld comparisons by reason. Use `summary(wf)$pairwise_bias` for all rows.
-#'
-#' Scoring batches report WLE for ordinary fits or EAP for testlet fits,
-#' conditional uncertainty, status, rating row events and a
-#' reproducibility manifest. Requested cut points and score sensitivity by omitted level are included.
-#' For these reports, supply format, file, title, digits or style.
-#' The reproducibility manifest distinguishes the original calibration
-#' (`calibration_mfrmr`), a separate rater split for ability comparisons
-#' (`group_refit_mfrmr`, when used), and report generation (`report_mfrmr`).
-#' A saved fit with no recorded package version is labelled `unknown`.
-#' Assessment reports also list the original G-study version (`g_study_mfrmr`)
-#' and estimator (`g_study_method`) when variance components are attached.
-#'
+#' Supply a workflow to summarize the assessment or name one `rater`
+#' to prepare individual feedback. Supply a scoring batch to review new
+#' scores under fixed calibration. Start with the opening summary.
+#' Check who was included, which decisions are pending and why.
+#' The default returns Markdown for review before sharing.
 #' @param x A workflow from [mfrm_analysis()] or [mfrm_workflow()], or a
 #'   fixed-calibration scoring batch from [score_mfrm_bundle()].
-#' @param format Output format: `"markdown"` (default), `"html"`, or `"docx"`
-#'   (requires optional `officer` package in `Suggests`).
-#' @param file Optional file path (use `tempfile(tmpdir = tempdir(), ...)` in
-#'   examples and tests). Required when `format = "docx"`.
+#' @param format Choose `"markdown"` (default), standalone `"html"` or
+#'   `"docx"` (requires **officer**).
+#' @param file Optional output path. Required for `format = "docx"`.
 #' @param title Report heading string.
-#' @param include_rater_cards Logical; if `TRUE` (default), appends individual
-#'   actionable calibration feedback cards for each rater. Omitting the cards
+#' @param include_rater_cards If `TRUE` (default), append individual
+#'   feedback cards for each rater. Omitting the cards
 #'   and setting `max_unexpected = 0` still leaves identifiers in rater tables,
 #'   linkage notes and supporting observations for contrasts. Review the report
 #'   before sharing it.
 #' @param max_unexpected Maximum number of unexpected rating rows (`|StdResidual| >= 2`)
 #'   to list (default `10L`).
-#' @param digits Rounding digits for formatted numeric tables (default `3L`).
-#' @param rater Optional ID for a focused rater feedback report.
+#' @param digits Decimal places in formatted tables (default `3L`). Test
+#'   probabilities use at least three places. Values below 0.001
+#'   are shown as less than .001.
+#' @param rater Optional ID for a detailed feedback card. With
+#'   `readiness_scope = "partial"` in [step_mfrm_diagnose()], check
+#'   the locally eligible rater's component. A local screen cannot
+#'   establish a common severity scale or rank across the whole panel.
 #' @param tolerance Optional practical tolerance in logits. Supply a nonnegative half-width or a lower and upper limit containing zero.
 #' @param facet_contrasts Optional named list of signed contrasts for the assessment report.
 #' @param group_contrasts Optional named list of arguments to [mfrm_group_contrasts()]
@@ -1374,8 +1399,12 @@ format_mfrm_table <- function(x,
 #' @param response_id Optional performance identifier for direct overlap in [mfrm_contrasts()].
 #' @param criterion_facet Optional non-rater facet for within-criterion score
 #'   SDs, residual versus expected-score correlations and matched residual
-#'   associations. Interpretation depends on the fitted model and assignment.
-#' @param reference_plan Optional common rating plan for original-scale person scores.
+#'   associations. These descriptive correlations alone cannot diagnose
+#'   central tendency or halo. Their null baseline depends on the model
+#'   and assignment. Neither zero nor a fixed negative correction is a
+#'   calibrated cutoff.
+#' @param reference_plan Optional common rating plan for person Fair Average
+#'   intervals in rubric units. See [fair_average_table()].
 #' @param fair_level Level of the conditional normal approximation for common-plan scores.
 #' @param se_type Optional calibration interval tables using model, real or sandwich SE.
 #'   Real SE covers facets. Model and MML sandwich SE also cover steps and slopes.
@@ -1386,25 +1415,114 @@ format_mfrm_table <- function(x,
 #' @param level Confidence level for parameter intervals (default `0.95`).
 #'   Supplying a level alone selects model SE. Omit both arguments for the usual report.
 #' @param conf.level Deprecated alias for `level`.
-#' @param style Report formatting style: `"apa"` (default; APA 7th Edition
-#'   headings, Executive Summary, core `Table 1..` vs. appendix `Table S1..`
-#'   with readable headers and notes, booktabs-style HTML rules, split Word wide
-#'   tables, and MFRM reporting citations) or `"default"` (legacy diagnostic
-#'   layout).
-#' @param include_plots Logical; if `TRUE`, embeds representative `ggplot2`
-#'   figures (Wright map and available diagnostic, DFF, drift, and cut-score
-#'   panels). With `group_contrasts`, also draws intervals from the same unrounded
-#'   results, up to six comparisons per page, including withheld comparisons.
-#'   Defaults to `FALSE` to keep routine reports lightweight.
+#' @param style Use `"apa"` (default) for APA-style headings, an executive
+#'   summary, numbered core and supplementary tables, notes, HTML rules,
+#'   split wide Word tables and reporting references. Use `"default"`
+#'   for the legacy layout. Applies to reports and individual cards.
+#' @param include_plots Set to `TRUE` for workflow figures, including the
+#'   Wright map and available diagnostic, DFF, drift and cutoff panels.
+#'   With `group_contrasts`, figures use unrounded results with up to six
+#'   comparisons per page, including withheld comparisons. Markdown saves
+#'   figures beside `file` or embeds them when `file = NULL`. HTML and
+#'   Word embed figures. The default is `FALSE`.
 #' @return Character string containing the formatted Markdown/HTML report, or
 #'   the output `.docx` file path (invisibly when `file` is supplied).
-#' @details Read the opening summary for the decision and its denominator. For
-#'   latent mean differences, check the subtraction order, the target and the
-#'   calibration assumptions. Save the request and the unrounded result from
-#'   `summary(wf, group_contrasts = request, se_type = "sandwich")`
-#'   under `report_tables[["Latent group contrasts"]]`.
+#' @details
+#' \subsection{Reading an assessment report}{
+#' Check the calibration status before interpreting uncertainty. During
+#' calibration review the main facet, step and rater tables omit standard
+#' errors and feedback cards omit adjusted scores. A standalone card keeps
+#' the descriptive location if weights alone prompted review. Follow
+#' [mfrmr_messages] to investigate a hold.
+#'
+#' For a planned roster, distinguish assigned cells with no input rows
+#' from those with only unusable ratings. The denominator is the number
+#' of planned cells for that level. Each facet summarizes the same
+#' assignments. Compare equal-count plans in the D-study section.
+#'
+#' `RatingRows` counts retained positive-weight ratings. `WeightSum` adds
+#' their weights. Observed means weight those scores, including extremes.
+#' `DiagnosticWeight` and `DiagnosticObsAvg` describe the rows used for fit.
+#' Fair(M) gives a model expectation in rubric units under reference
+#' conditions. Under the default sign a higher rater location predicts
+#' lower ratings. With `direction`, the report and the individual rater
+#' card show the endpoint meanings and the decision rule. Check the
+#' category use table before interpreting the observed range. The report
+#' includes the count grid with plots for up to 24 raters and 18 grades.
+#' }
+#' \subsection{Using rater feedback}{
+#' A focused card describes severity rank in a connected panel, rubric
+#' scores, fit, dispersion and the largest unexpected ratings. Rater SDs
+#' use unweighted scores. Endpoint counts use each rating's applicable
+#' limits. Between-criterion residual correlations need matched performance
+#' contexts and are withheld when the observed scores do not vary.
+#'
+#' `InputRow` indexes the supplied data, starting at one. Only finite
+#' standardized residuals contribute to the unexpected count. During review,
+#' these residuals describe the provisional fit. Check the original
+#' records. A large residual alone cannot establish an error, and passing
+#' a screen cannot establish suitability.
+#'
+#' Only tested pairwise contrasts enter the ranking. A separate table
+#' counts withheld comparisons by reason. Use `summary(wf)$pairwise_bias`
+#' for all rows. The differential facet functioning (DFF) screen examines
+#' rater severity across groups. Read group counts, exclusions and next
+#' checks in the full report or the selected rater's card.
+#' }
+#' \subsection{Comparing latent group means}{
+#' Use `group_contrasts` to study differences in mean ability. Check the
+#' subtraction order, target, adjustment and calibration assumptions.
+#' An unavailable comparison has no estimated direction. Preserve the
+#' exact request and unrounded results. For a workflow, call
+#' `summary(wf, group_contrasts = request, se_type = "sandwich")` and
+#' keep `report_tables[["Latent group contrasts"]]`. The corresponding
+#' direct fit summary stores `$group_contrasts`.
+#' }
+#' \subsection{Reporting methods and limitations}{
+#' `summary(wf)$methods_specification` and `summary(fit)$methods_specification`
+#' give the model, estimator, version, rubric, signs, centering, population
+#' origin, anchor counts and GPCM scale identification. The workflow also
+#' describes DFF, drift and testlet settings when available. Check the
+#' original literature and the journal's requirements before using the draft.
+#'
+#' The report includes available agreement, conditional expected agreement,
+#' reliability, anchor constraints and displacement, purification, design
+#' connectivity and multivariate G-study results. For free facet levels the
+#' homogeneity test uses their joint model covariance. Check the test status
+#' and reason separately from descriptive reliability. Group displacement estimates a one-step
+#' common location shift holding other measures fixed. Request the tables
+#' and metadata using `summary(wf, reference_plan = ..., fair_level = ...)`.
+#'
+#' For sharing, replace identifying labels before fitting. Review identifiers,
+#' examples and unexpected ratings even if you omit the cards. Word splits
+#' wide tables with repeated identifiers and uses the selected Infit basis.
+#' The overall Word report gives brief individual notes when requested.
+#' Check page breaks in the destination editor.
+#' }
+#' \subsection{Scoring batches and reproducibility}{
+#' For a batch use only `format`, `file`, `title`, `digits` and `style`.
+#' The report shows WLE for ordinary fits or EAP for testlet fits,
+#' conditional uncertainty, status, rating row events and a reproducibility
+#' manifest. Check requested cut points in logits and sensitivity to
+#' omitting each level when available. Workflow Fair(M) cutoffs use rubric
+#' points.
+#'
+#' The manifest distinguishes `calibration_mfrmr`, `group_refit_mfrmr`
+#' for a separate rater split when used, and `report_mfrmr`. A missing
+#' version is labeled `unknown`. When variance components are available,
+#' assessment reports give `g_study_mfrmr` and `g_study_method`.
+#' }
+#' @seealso [format_mfrm_table()] for one table and [augment()] for
+#'   the rating records behind unexpected scores.
 #' @examples
-#' d <- mfrmr_example_core
+#' d <- load_mfrmr_data("example_core")
+#' basic <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score",
+#'                        rating_min = 1, rating_max = 4)
+#' # Read the opening of one rater's card before sharing any feedback.
+#' card <- render_mfrm_report(basic, rater = "R01")
+#' cat(head(strsplit(card, "\n", fixed = TRUE)[[1]], 7), sep = "\n")
+#'
+#' # For a group comparison, specify the population model before fitting.
 #' p <- unique(d[c("Person", "Group")])
 #' # Synthetic pre-scores with the same range but different group means.
 #' p$X <- rep(c(-1.5, -.5, .5, 1.5, -1.5, -.5), length.out = nrow(p))
@@ -1432,6 +1550,7 @@ format_mfrm_table <- function(x,
 #' tmp_html <- tempfile(tmpdir = tempdir(), fileext = ".html")
 #' render_mfrm_report(wf, format = "html", file = tmp_html,
 #'                    group_contrasts = request, contrast_se_type = "sandwich")
+#' stopifnot(file.size(tmp_html) > 0)
 #' unlink(tmp_html)
 #' @export
 render_mfrm_report <- function(x,
@@ -1502,13 +1621,23 @@ render_mfrm_report <- function(x,
     } else if (any(x$row_events$Reason == "independent_repeat")) {
       note <- c(note, "The calibration treats repeated rating cells as independent occasions. Verify this assumption for the incoming ratings.")
     }
+    direction <- attr(x$scores, "direction", exact = TRUE)
+    lower <- identical(direction$decision, "lower")
+    if (!is.null(direction)) {
+      endpoints <- attr(x$scores, "rating_endpoints", exact = TRUE)
+      info <- .mfrm_direction_text(direction, endpoints)
+      note <- c(note, info[1:2], if (direction$decision == "none") info[3] else
+        if (is.null(x$cut_scores)) "No classification cuts were supplied." else
+          paste("At each logit cut, the passing side is at or", if (lower) "below." else "above."))
+    }
     tables <- list("Person scores (logits)" = x$scores)
     checks <- x[intersect(c("cut_scores", "leave_one_out", "cut_unit", "influence", "influence_summary"), names(x))]
     if (length(checks) || "decision_sha256" %in% names(x$manifest)) {
       if (!identical(.mfrm_sha256(checks), unname(x$manifest["decision_sha256"])))
         stop("Decision results differ from the recorded SHA-256.", call. = FALSE)
       if (!is.null(x$cut_scores))
-        note <- c(note, paste0(method_label, " cuts in logits (use unrounded scores, equality enters the higher category): ",
+        note <- c(note, paste0(method_label, " cuts in logits (use unrounded scores, equality enters the ",
+                              if (lower) "lower" else "higher", " category): ",
                               paste(format(x$cut_scores, digits = 15, trim = TRUE), collapse = ", "), "."))
       if (!is.null(x$leave_one_out)) {
         note <- c(note, paste("Omit each level of", .tidymfrm_md_code(x$leave_one_out),
@@ -1667,18 +1796,20 @@ render_mfrm_report <- function(x,
       if (length(enc$person_anchor))
         sprintf("The calibration holds %d supplied ability values fixed. Rater contrasts and their intervals condition on those benchmarks.",
                 sum(is.finite(enc$person_anchor))),
-      if (length(positive)) paste("Higher locations imply more lenient scoring or easier conditions for positively oriented facets:",
+      if (length(positive)) paste("Higher locations predict higher ratings for positively oriented facets:",
                                   paste(positive, collapse = ", ")),
       if (any(x$fit$facets$Sign < 0, na.rm = TRUE))
-        "For negative facet signs, higher locations indicate stricter scoring or more difficult conditions.")
+        "For negative facet signs, higher locations predict lower ratings, holding other effects constant.")
   }
   if (!is.null(dg)) {
     rt <- .mfrm_observed_facet_report(enc, dg$raters)
     scale_note <- c(scale_note, .mfrm_fair_report_note)
   }
   score_columns <- c("Level", "SDScore", "ObservedMin", "ObservedMax", "AtMinimum", "AtMaximum", "ScorePattern")
-  slope_columns <- c("Facet", "Level", "Estimate", "ModelSE", "SandwichSE", "Formula")
-  metadata <- .mfrm_report_metadata(x)
+  scale_note <- c(scale_note, fit_summary$slope_note)
+  slope_columns <- c("Facet", "Level", "Estimate", "ModelSE", "SandwichSE", "FamilyGM",
+                     "RelativeSlope", "ScaleConstraint", "Formula", "InferenceStatus", "InferenceReason")
+  metadata <- .mfrm_report_metadata(x, fit_summary)
   report_tables <- .mfrm_report_tables(x, reference_plan, fair_level)
   group_overview <- refit <- gaps <- NULL
   if (!is.null(group_contrasts)) {
@@ -1722,7 +1853,7 @@ render_mfrm_report <- function(x,
       sprintf("Individual parameter intervals use %s; signed facet contrasts use %s covariance.",
               .mfrm_se_label(x$fit, "facets", basis), fit_summary$contrasts$design$CovarianceBasis[1L]),
     if (NROW(report_tables[["Separation, strata, and fixed-effect homogeneity"]]))
-      "Homogeneity uses diagonal ModelSE variances. Read its nominal p-value as a screen, particularly for EAP or constrained measures.",
+      "Homogeneity compares free facet locations using their joint model covariance. Wald p-values are asymptotic. Person scores have no such test. See InferenceReason for withheld tests.",
     if (NROW(report_tables[["Expected agreement and model-based kappa"]]))
       "Model-based agreement assumes independent ratings conditional on each fitted person's primary score and the fitted facets. Its exact kappa uses expected exact agreement on the same pairs.",
     if (NROW(report_tables[["Anchor displacement"]]))
@@ -1755,9 +1886,11 @@ render_mfrm_report <- function(x,
     reasons[is.na(reasons) | !nzchar(reasons)] <- "test_statistic_unavailable"
     as.data.frame(table(Reason = reasons), responseName = "Contrasts", stringsAsFactors = FALSE)
   }
-  details <- c(list("Calibration methods" = metadata$calibration), intervals, report_tables, list(
+  panel <- if (isTRUE(x$fit$method %in% c("JML", "JML_jeffreys")) && NROW(fit_summary$panel_size))
+    list("Retained ratings per person" = fit_summary$panel_size)
+  details <- c(list("Calibration methods" = metadata$calibration), panel, intervals, report_tables, list(
     "Anchor constraints" = .mfrm_anchor_constraints_table(x$fit),
-    "GMFRM Discrimination Parameters" = x$fit$slopes[, slope_columns, drop = FALSE],
+    "GMFRM Discrimination Parameters" = fit_summary$slopes[, slope_columns, drop = FALSE],
     "Reproducibility manifest" = .mfrm_report_manifest(
       c(manifest, .mfrm_gstudy_provenance(x$gtheory)), refit),
     "Calibration input row events" = event_counts,
@@ -1801,7 +1934,7 @@ render_mfrm_report <- function(x,
       pair <- weights[weights != 0]
       if (identical(sort(unname(pair)), c(-1, 1)) &&
           all(grepl("^[[:alnum:] ._-]+$", names(pair)))) {
-        direction <- if (ct$FacetSign < 0) "stricter" else "more lenient"
+        direction <- if (ct$FacetSign < 0) "predicted to assign lower ratings" else "predicted to assign higher ratings"
         msg <- c(msg, sprintf("%s minus %s = %.*f logits (%g%% individual CI [%.*f, %.*f]). A positive value means the first rater is %s.",
           names(pair)[pair > 0], names(pair)[pair < 0], digits, ct$Estimate,
           100 * ct$Level, digits, ct$Lower, digits, ct$Upper, direction),
@@ -1820,9 +1953,9 @@ render_mfrm_report <- function(x,
   cut_note <- .tidymfrm_cut_note(dg$decisions, x$fit)
   group_note <- NULL
   if (NROW(dff$review)) {
-    review[1L] <- paste("Fit and severity -", review[1L])
+    review[1L] <- paste(if (is.null(x$fit[["direction"]])) "Fit and severity -" else "Fit and location -", review[1L])
     counts <- table(dff$review$Decision)
-    group_note <- paste("Rater severity across groups (DFF) -", paste(names(counts), counts, collapse = ", "))
+    group_note <- paste(if (is.null(x$fit[["direction"]])) "Rater severity across groups (DFF) -" else "Rater location across groups (DFF) -", paste(names(counts), counts, collapse = ", "))
     if (!is.finite(ov$ElementsExcluded))
       group_note <- paste(group_note, "(exclusion counts unavailable)")
     group_note <- paste0(group_note, ". See DFF review by rater.")
@@ -1833,7 +1966,7 @@ render_mfrm_report <- function(x,
             paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
                   collapse = ", "))
   }
-  start_here <- c(.tidymfrm_migration(x)$notes, cut_note, nb_note, .tidymfrm_review_note(x, readiness),
+  start_here <- c(.mfrm_workflow_direction(x), .tidymfrm_migration(x)$notes, cut_note, nb_note, .tidymfrm_review_note(x, readiness),
                   if (isFALSE(readiness$ready))
                     "Use the fitted values for diagnosis only. Defer rater judgments and check each planned comparison separately.",
                   group_overview, lead, design,
@@ -1842,14 +1975,15 @@ render_mfrm_report <- function(x,
                   fit_summary$inference_scope, review[1L], group_note,
                   .tidymfrm_small_panel_note(dg),
                   if (!is.null(dg)) review[2L])
-  interpretation <- unique(c(calibration, roster_note, linkage, anchors, plan$notes,
+  interpretation <- unique(c(.mfrm_use_note(report_tables[["Category use by rater"]]), calibration, roster_note, linkage, anchors, plan$notes,
                              review[-1L], notes))
   # The calibration scope already includes the JML scoring note.
   interpretation <- setdiff(interpretation, c(start_here, .mfrm_jml_extreme_note(x$fit)))
 
   # Use the same identifiable locations in Markdown, HTML and Word tables.
   methods_spec <- if (!is.null(x$fit)) {
-    description <- .mfrm_methods_specification_text(x$fit, n_input_rows = nrow(x$data), wf = x)
+    description <- .mfrm_methods_specification_text(x$fit, n_input_rows = nrow(x$data), wf = x,
+                                                     readiness = readiness)
     if (length(refit)) description <- paste(description, sprintf(
       paste("The requested latent group contrasts used a separate calibration with group-specific",
             "severities for shared non-anchor raters in mfrmr (version %s).",
@@ -1873,6 +2007,7 @@ render_mfrm_report <- function(x,
   if (!is.null(x$fit)) {
     basis <- dg$fit_method %||% .mfrm_resolve_fit_method(x$fit$facets, x$fit$method)
     x$fit$facets <- .mfrm_observed_facet_report(enc, .mfrm_fit_display(fit_summary$facets, basis))
+    x$fit$explanatory <- fit_summary$explanatory
     if (!is.null(dg)) {
       rf_sub <- fit_summary$facets[as.character(fit_summary$facets$Facet) == sp$rater_facet, , drop = FALSE]
       if (nrow(rf_sub)) {
@@ -1922,39 +2057,39 @@ render_mfrm_report <- function(x,
       add_apa_core <- .mfrm_docx_writer(digits, prefix = "Table ")
       if (!is.null(x$fit)) {
         doc <- add_apa_core(doc, "Facet Parameter Estimates",
-          .mfrm_apa_rename_cols(x$fit$facets[, c("Facet", "Level", "RatingRows", "ObsAvg", "FairM", "Estimate", "ModelSE", "RealSE", "FitBasis", "InfitMnSq")]),
+          .mfrm_apa_rename_cols(digits, x$fit$facets[, c("Facet", "Level", "RatingRows", "ObsAvg", "FairM", "Estimate", "ModelSE", "RealSE", "FitBasis", "InfitMnSq")]),
           note = "Estimates are in logits; ModelSE and RealSE reflect conditional standard errors.")
         doc <- add_apa_core(doc, "Category Threshold Estimates",
-          .mfrm_apa_rename_cols(x$fit$steps[, c("ScaleLevel", "Step", "Estimate", "ModelSE")]))
+          .mfrm_apa_rename_cols(digits, x$fit$steps[, c("ScaleLevel", "Step", "Estimate", "ModelSE")]))
         if (!is.null(x$fit$explanatory) && nrow(x$fit$explanatory) > 0L) {
           doc <- add_apa_core(doc, "Explanatory Facet Covariates",
-            .mfrm_apa_rename_cols(x$fit$explanatory))
+            .mfrm_apa_rename_cols(digits, x$fit$explanatory))
         }
         if (!is.null(x$method_comparison)) {
           doc <- add_apa_core(doc, "Multi-Estimator Sensitivity Check",
-            .mfrm_apa_rename_cols(x$method_comparison))
+            .mfrm_apa_rename_cols(digits, x$method_comparison))
         }
         if (!is.null(x$bootstrap)) {
           doc <- add_apa_core(doc, "Conditional Parametric Bootstrap Facet Uncertainty",
-            .mfrm_apa_rename_cols(x$bootstrap))
+            .mfrm_apa_rename_cols(digits, x$bootstrap))
         }
       }
       if (!is.null(x$gtheory)) {
         doc <- add_apa_core(doc, "Generalizability Study Variance Components",
-          .mfrm_apa_rename_cols(tidy(x$gtheory), rename_estimate = FALSE))
+          .mfrm_apa_rename_cols(digits, tidy(x$gtheory), rename_estimate = FALSE))
         if (NROW(plan$table)) {
           doc <- add_apa_core(doc, "D-Study Plans at the Same Rating Count",
-            .mfrm_apa_rename_cols(plan$table, rename_estimate = FALSE))
+            .mfrm_apa_rename_cols(digits, plan$table, rename_estimate = FALSE))
         }
         doc <- add_apa_core(doc, "Decision Study Candidate Designs",
-          .mfrm_apa_rename_cols(x$gtheory$d_study, rename_estimate = FALSE))
+          .mfrm_apa_rename_cols(digits, x$gtheory$d_study, rename_estimate = FALSE))
       }
       if (!is.null(x$diagnostics)) {
         basis_cols <- if (identical(dg$fit_method, "posterior"))
           c("PostInfitMnSq", "PostInfitZSTD") else c("InfitMnSq", "InfitZSTD")
         for (nm in setdiff(basis_cols, names(rt))) rt[[nm]] <- NA_real_
         doc <- add_apa_core(doc, "Rater Diagnostic Audit",
-          .mfrm_apa_rename_cols(rt[, c("Level", "RatingRows", if ("WeightSum" %in% names(rt)) "WeightSum", "ObsAvg", "DiagnosticWeight",
+          .mfrm_apa_rename_cols(digits, rt[, c("Level", "RatingRows", if ("WeightSum" %in% names(rt)) "WeightSum", "ObsAvg", "DiagnosticWeight",
                  "FairM", "Estimate", "ModelSE", "RealSE", basis_cols, "DiagnosticFlag")]),
           note = sprintf("RealSE uses plug-in InfitMnSq. Unavailable rater screens: %d. DiagnosticFlag screens Infit MnSq + |Infit ZSTD| (for combined Infit-or-Outfit MnSq screening without ZSTD gating, see diagnose_mfrm()). p-values are formatted without leading zeros (< .001 when smaller than .001).",
                          sum(is.na(rt$ScreenFlagged))))
@@ -1964,16 +2099,16 @@ render_mfrm_report <- function(x,
           doc <- add_apa_core(doc,
             sprintf("Top Pairwise Bias Contrasts (%s)", if (identical(dg$bias$df_method, "facets"))
               "RajuSA-Welch, FACETS df convention" else dg$bias$test_label),
-            .mfrm_apa_rename_cols(pw_top[, c("TargetFacet", "TargetLevel", "Context1", "Context2", "Contrast", "ContrastSE", "t", "df", "pValue", "pAdj")]))
+            .mfrm_apa_rename_cols(digits, pw_top[, c("TargetFacet", "TargetLevel", "Context1", "Context2", "Contrast", "ContrastSE", "t", "df", "pValue", "pAdj")]))
         }
         if (NROW(dg$decisions)) doc <- add_apa_core(doc, "Cut-Score Classification Sensitivity",
-          .mfrm_apa_rename_cols(dg$decisions))
+          .mfrm_apa_rename_cols(digits, dg$decisions))
       }
       core_headings <- Filter(.mfrm_apa_is_core_detail, names(details))
       supp_headings <- setdiff(names(details), core_headings)
       for (heading in core_headings) {
         doc <- add_apa_core(doc, heading,
-          .mfrm_apa_rename_cols(details[[heading]], rename_estimate = .mfrm_apa_is_logit_detail(heading)))
+          .mfrm_apa_rename_cols(digits, details[[heading]], rename_estimate = .mfrm_apa_is_logit_detail(heading)))
       }
       if (length(report_figs)) {
         for (fi in seq_along(report_figs)) {
@@ -1989,7 +2124,7 @@ render_mfrm_report <- function(x,
         doc <- officer::body_add_par(doc, "Appendix: Supplementary Audit Tables", style = "heading 2")
         add_apa_supp <- .mfrm_docx_writer(digits, prefix = "Table S")
         for (heading in supp_nonempty) {
-          doc <- add_apa_supp(doc, heading, .mfrm_apa_rename_cols(details[[heading]], rename_estimate = FALSE))
+          doc <- add_apa_supp(doc, heading, .mfrm_apa_rename_cols(digits, details[[heading]], rename_estimate = FALSE))
         }
         if (NROW(unexpected) && max_unexpected > 0L) {
           doc <- add_apa_supp(doc, "Unexpected Ratings to Review", unexpected)
@@ -2069,220 +2204,55 @@ render_mfrm_report <- function(x,
     return(invisible(file))
   }
 
-  sec <- c(paste0("# ", title), "", "## Start here", "", paste0("- ", start_here), "")
-
-  # Section 1: Connectivity & Design
-  sec <- c(
-    sec,
-    "## 1. Rating Design and Multi-Facet Graph Connectivity",
-    sprintf("- **Total complete ratings**: %d across %d persons (%s).", conn$n_obs, conn$n_person, .tidymfrm_md_code(sp$person)),
-    sprintf("- **Non-person facets**: %s (designated rater facet: %s).",
-            paste(vapply(sp$facets, .tidymfrm_md_code, character(1)), collapse = ", "), .tidymfrm_md_code(sp$rater_facet)),
-    sprintf("- **Rubric category range**: %s to %s (%s).",
-            rmin, rmax,
-            if (isTRUE(conn$interior_categories_supported)) "all interior categories observed" else "WARNING: empty interior category detected"),
-    sprintf("- **Connectivity across all facets**: **%s** (`n_subsets = %d`).",
-            if (isTRUE(conn$connected)) "Multi-facet graph connected" else "DISCONNECTED SUBSETS",
-            conn$n_subsets)
-  )
-  if (!isTRUE(conn$connected)) {
-    sec <- c(
-      sec, "",
-      "> Check the links and any external anchors before comparing locations across disconnected subsets."
-    )
-  }
-  sec <- c(sec, "")
-
-  # Section 2: Measurement Model
-  if (!is.null(x$fit)) {
-    f <- x$fit
-    n_ext <- sum(f$person$ExtremeFlag != 0L)
-    sec <- c(
-      sec,
-      "## 2. Many-Facet Measurement",
-      sprintf("- **Model and Estimator**: `%s` estimated via `%s` (primary person measure: `%s`; converged = `%s` in %d iterations; `logLik = %.2f`).",
-              model_label, f$method, f$score_method, f$converged, f$iterations, f$loglik),
-      if (length(scale_note)) paste("- **Scale identification**:", paste(scale_note, collapse = " ")),
-      sprintf("- **Extreme person scores**: %d/%d persons at minimum/maximum possible score.", n_ext, f$n_person)
-    )
-    if (identical(f$method, "MML") && isTRUE(is.finite(f$population$sigma))) {
-      rel <- .mfrm_eap_reliability(f)
-      sec <- c(sec, sprintf("- **Latent person distribution**: Population SD = %.3f logits. %s",
-                f$population$sigma, if (is.finite(rel))
-                  sprintf("Marginal latent EAP reliability = %.4f.", rel) else
-                  "EAP reliability unavailable. It requires verified posterior precision for all free person scores and at least two such scores."))
-    }
-    sec <- c(sec, "",
-             if (length(methods_spec)) c("### Model Specification and Scale Identification (Methods Draft)", "", methods_spec, ""),
-             "### Non-Person Facet Parameter Summary", "")
-    f_cols <- c("Facet", "Level", "RatingRows", "ObsAvg", "FairM", "Estimate", "ModelSE", "RealSE", "DiagnosticWeight", "DiagnosticObsAvg",
-                "FitBasis", "InfitMnSq", "OutfitMnSq")
-    f_disp <- f$facets[, f_cols, drop = FALSE]
-    sec <- c(sec, .tidymfrm_fmt_df_md(f_disp, digits = digits), "")
-
-    sec <- c(sec, "### Andrich Step Thresholds", "")
-    s_disp <- f$steps[, c("ScaleLevel", "Step", "FromCategory", "ToCategory", "Estimate", "ModelSE"), drop = FALSE]
-    sec <- c(sec, .tidymfrm_fmt_df_md(s_disp, digits = digits), "")
-
-    if (!is.null(f$explanatory) && nrow(f$explanatory) > 0L) {
-      sec <- c(sec, "### Explanatory Facet Covariates", "", .tidymfrm_fmt_df_md(f$explanatory, digits = digits), "")
-    }
-    if (!is.null(x$method_comparison)) {
-      sec <- c(sec, "### Multi-Estimator Sensitivity Check", "", .tidymfrm_fmt_df_md(x$method_comparison, digits = digits + 1L), "")
-    }
-    if (!is.null(x$bootstrap)) {
-      sec <- c(sec, "### Conditional Parametric Bootstrap Facet Uncertainty", "",
-               .tidymfrm_fmt_df_md(x$bootstrap, digits = digits), "")
-    }
-  }
-
-  # Section 3: G-Study & D-Study
-  if (!is.null(x$gtheory)) {
-    gt <- x$gtheory
-    gs <- gt$g_study_summary
-    sec <- c(
-      sec,
-      "## 3. Generalizability (G-Study) and Decision (D-Study) Planning",
-      sprintf("- **Observed-score generalizability**: Relative `G = %.4f` (`RelSEM = %.3f` rubric points); Absolute dependability `Phi = %.4f` (`AbsSEM = %.3f` rubric points).",
-              gs$G, gs$RelSEM, gs$Phi, gs$AbsSEM),
-      if (!is.null(gt$design$facet_roles))
-        paste("> The G-study uses the weighted score over the specified fixed levels.",
-              "Only random facets vary across plans. Absolute error also includes their main effects.",
-              "These choices do not change the measurement model.")
-      else paste("> Observed-score G and Phi use", gt$method,
-                 "for variance estimation. Absolute error also includes facet main effects. These coefficients describe a rating design on the observed scale."),
-      "",
-      "### Variance Components",
-      "",
-      .tidymfrm_fmt_df_md(tidy(gt), digits = digits + 1L),
-      "",
-      if (NROW(plan$table)) c("### D-Study plans at the same rating count", "",
-                              .tidymfrm_fmt_df_md(plan$table, digits = digits), ""),
-      "### D-Study Candidate Designs",
-      "",
-      .tidymfrm_fmt_df_md(gt$d_study, digits = digits),
-      ""
-    )
-  }
-
-  # Section 4: Rater Diagnostics, Fair(M), Real SE, Bias, DFF, & Rater Cards
   if (!is.null(x$diagnostics)) {
     fm_lbl <- if (identical(dg$fit_method, "posterior")) {
       "posterior-integrated"
     } else {
       "point-estimate plug-in"
     }
-    sec <- c(
-      sec,
-      "## 4. Rater Diagnostics, Fair(M), Real SE, and Quality Assurance",
-      sprintf(paste("A fit flag requires %s `Infit MnSq` outside `%s`",
-        "and `|Infit ZSTD| >= %s`. Missing MnSq prevents screening. Missing ZSTD leaves an outside-MnSq result unresolved. `RealSE` uses plug-in `InfitMnSq`. `OutfitMnSq` and `OutfitZSTD` are shown separately for outlier inspection (for combined Infit-or-Outfit MnSq screening without ZSTD gating, see `diagnose_mfrm()`). Severity flags use a separate rule (not applicable with five or fewer finite raters)."),
-              fm_lbl, .mfrm_screen_band(dg$mnsq_range), .mfrm_screen_number(dg$zstd_limit, 1L)),
-      sprintf("- **Unavailable rater screens**: %d.", sum(is.na(rt$ScreenFlagged))),
-      "",
-      "### Rater Diagnostic Summary",
-      if (reviewing) "These estimates are provisional. Use observed counts to check assignments. Defer judgments about individual raters."
-      else "If you start with FACETS Table 7, read the measure (`Estimate`), `FairM`, SEs and Infit/Outfit here.",
-      ""
-    )
-    rt_cols <- c("Level", "RatingRows", if ("WeightSum" %in% names(rt)) "WeightSum", "ObsAvg", "DiagnosticWeight", "DiagnosticObsAvg", "FairM", "Estimate", "ModelSE", "RealSE",
-                 "FitBasis", .mfrm_fit_metrics, "DiagnosticFlag", "InferenceReason")
-    rt_disp <- rt[, rt_cols, drop = FALSE]
-    sec <- c(sec, .tidymfrm_fmt_df_md(rt_disp, digits = digits), "")
-
-    if (any(tested)) {
-      eligible <- pairs[tested, , drop = FALSE]
-      pw_top <- utils::head(eligible[order(-abs(eligible$t)), , drop = FALSE], 10L)
-      sec <- c(
-        sec,
-        sprintf("### Top Pairwise Bias Contrasts (%s)", if (identical(dg$bias$df_method, "facets"))
-          "RajuSA-Welch, FACETS df convention" else dg$bias$test_label),
-        "These contrasts compare an element across two contexts. Up to ten rows are shown in descending order of absolute t. See the interpretation notes for the adjustment method.",
-        "",
-        .tidymfrm_fmt_df_md(pw_top[, c("TargetFacet", "TargetLevel", "Context1", "Context2", "Contrast", "ContrastSE", "t", "df", "pValue", "pAdj")], digits = digits),
-        ""
-      )
-    }
-
-    if (!is.null(dg$decisions) && nrow(dg$decisions) > 0L) {
-      sec <- c(
-        sec,
-        "### Cut-Score Classification Sensitivity (`ModelSE` vs `RealSE`)",
-        "TotalPersons and PendingCount refer to the fitted cohort. ExpectedPersons describes the planned roster. ExpectedOnlyPersons have no retained ratings and UnexpectedPersons are rated outside that roster. DecisionEligible (aliased as PassAvailable) counts persons eligible for pass/fail classification, including verified extreme totals at interior cutoffs via monotone dominance (subject to min_obs_for_decision, default 2). FiniteMeasureCount counts finite logit measures. ExtremeResolved counts unanchored JML extreme totals resolved by monotone dominance; ExtremeExcluded counts extremes left pending. Check score support, the minimum rating count and whether the cutoff lies strictly inside the attainable range. Use the denominator for each cutoff. Borderline counts use conditional MML posterior exceedance (EAP) or signed profile likelihood ratio / discrete one-sided boundary tail probability (WLE/CML/JML) as recorded in ProbabilityBasis, with misfit-inflated Real scale; EAP_WLE_Discordant counts disagreements among EAP_WLE_Compared persons. ExtremeShrinkageReversal compares EAP with the attainable endpoint. CutLogit is unavailable if no cutoff can be inverted or if individual thresholds differ. CutLogitMin and CutLogitMax give the range of available thresholds.",
-        "",
-        .tidymfrm_fmt_df_md(dg$decisions, digits = digits),
-        ""
-      )
-    }
-
-    if (NROW(unexpected)) {
-      sec <- c(
-        sec,
-        sprintf("### Top Unexpected Ratings (`|StdResidual| >= 2.0`, up to %d rows)", max_unexpected),
-        if ("InputRow" %in% names(unexpected)) "For a FACETS Table 4-style review, use `InputRow` to look up the record in the supplied data frame, counting from 1.",
-        "",
-        .tidymfrm_fmt_df_md(unexpected, digits = digits),
-        ""
-      )
-    }
-
-    sec <- c(
-      sec,
-      if (reviewing) "> Resolve the calibration issue before using these screens to recommend training or a second rating."
-      else "> Use these screens to select rating records for review. Check the rubric, scoring rationales and performance samples before recommending training or a second rating.",
-      ""
-    )
-
-    if (isTRUE(include_rater_cards) && nrow(rt) > 0L) {
-      sec <- c(sec, "## 5. Individual Rater Calibration Feedback Cards", "")
-      for (i in seq_len(nrow(rt))) {
-        r_id <- rt$Level[i]
-        rows_scored <- sprintf("- **Ratings scored**: %d%s", rt$RatingRows[i],
-          if ("WeightSum" %in% names(rt)) paste0(" (weight sum = ", format(rt$WeightSum[i], trim = TRUE), ")") else "")
-        if (reviewing) {
-          obs_avg <- rt$ObsAvg[i]
-          sec <- c(sec, sprintf("### Rater %s -- Review required", .tidymfrm_md_code(r_id)),
-                   sprintf("%s (observed average = %.2f).", rows_scored, obs_avg),
-                   paste("-", rt$RecommendedAction[i]), "")
-          next
-        }
-        r_pos_i <- ("Sign" %in% names(rt)) && is.finite(rt$Sign[i]) && (rt$Sign[i] > 0)
-        rows <- rt_obs_ids == rt_raw_levels[i]
-        residual_note <- .mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")[rows])
-        cons_line <- sprintf(
-          "- **Consistency (%s)**: `Infit MnSq = %.3f` (`ZSTD = %.2f`), `Outfit MnSq = %.3f` (`ZSTD = %.2f`).",
-          fm_lbl, rt$InfitMnSq[i], rt$InfitZSTD[i], rt$OutfitMnSq[i], rt$OutfitZSTD[i])
-        sec <- c(
-          sec,
-          sprintf("### Rater %s -- %s", .tidymfrm_md_code(r_id), rt$DiagnosticFlag[i]),
-          sprintf("%s (Observed average = %.2f, model-adjusted `Fair(M)` = %.2f).",
-                  rows_scored, rt$ObsAvg[i], rt$FairM[i]),
-          sprintf(if (r_pos_i) {
-            "- **Leniency (`Sign = +1`)**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate more lenient ratings."
-          } else {
-            "- **Severity**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate stricter ratings."
-          }, rt$Estimate[i], rt$ModelSE[i], rt$RealSE[i]),
-          cons_line,
-          sprintf("- **Suggested focus**: %s %s", rt$RecommendedAction[i], residual_note),
-          ""
-        )
+  }
+  add_cards <- function(sec) {
+    for (i in seq_len(nrow(rt))) {
+      r_id <- rt$Level[i]
+      rows_scored <- sprintf("- **Ratings scored**: %d%s", rt$RatingRows[i],
+        if ("WeightSum" %in% names(rt)) paste0(" (weight sum = ", format(rt$WeightSum[i], trim = TRUE), ")") else "")
+      if (reviewing) {
+        obs_avg <- rt$ObsAvg[i]
+        sec <- c(sec, sprintf("### Rater %s -- Review required", .tidymfrm_md_code(r_id)),
+                 sprintf("%s (observed average = %.2f).", rows_scored, obs_avg),
+                 paste("-", rt$RecommendedAction[i]), "")
+        next
       }
+      r_pos_i <- ("Sign" %in% names(rt)) && is.finite(rt$Sign[i]) && (rt$Sign[i] > 0)
+      rows <- rt_obs_ids == rt_raw_levels[i]
+      residual_note <- .mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")[rows])
+      cons_line <- sprintf(
+        "- **Consistency (%s)**: `Infit MnSq = %.3f` (`ZSTD = %.2f`), `Outfit MnSq = %.3f` (`ZSTD = %.2f`).",
+        fm_lbl, rt$InfitMnSq[i], rt$InfitZSTD[i], rt$OutfitMnSq[i], rt$OutfitZSTD[i])
+      sec <- c(
+        sec,
+        sprintf("### Rater %s -- %s", .tidymfrm_md_code(r_id), rt$DiagnosticFlag[i]),
+        sprintf("%s (Observed average = %.2f, model-adjusted `Fair(M)` = %.2f).",
+                rows_scored, rt$ObsAvg[i], rt$FairM[i]),
+        sprintf(if (!is.null(x[["fit"]][["direction"]])) {
+          "- **Rater location** %.3f logits (ModelSE = %.3f, RealSE = %.3f). See the rating direction above."
+        } else if (r_pos_i) {
+          "- **Leniency (`Sign = +1`)**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate more lenient ratings."
+        } else {
+          "- **Severity**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate stricter ratings."
+        }, rt$Estimate[i], rt$ModelSE[i], rt$RealSE[i]),
+        cons_line,
+        sprintf("- **Suggested focus**: %s %s", rt$RecommendedAction[i], residual_note),
+        ""
+      )
     }
+    sec
   }
-
-  if (any(lengths(details) > 0L)) {
-    sec <- c(sec, "## Additional Diagnostic Tables", "")
-    for (heading in names(details)) {
-      table <- details[[heading]]
-      if (NROW(table)) sec <- c(sec, paste0("### ", heading), "", .tidymfrm_fmt_df_md(table, digits = digits), "")
-    }
-  }
-  if (length(report_figs)) {
+  add_figures <- function(sec) {
     fig_dir <- if (identical(format, "markdown") && !is.null(file)) {
       paste0(tools::file_path_sans_ext(file), "_files")
     } else NULL
     if (!is.null(fig_dir)) dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
-    sec <- c(sec, "## Figures", "")
     for (fi in seq_along(report_figs)) {
       fg <- report_figs[[fi]]
       src <- if (!is.null(fig_dir)) {
@@ -2293,13 +2263,195 @@ render_mfrm_report <- function(x,
         raw_b <- readBin(fg$path, what = "raw", n = file.info(fg$path)$size)
         paste0("data:image/png;base64,", .mfrm_base64_encode(raw_b))
       }
-      sec <- c(sec, paste0("### ", fg$title), "", sprintf("![%s](%s)", fg$alt, src), "")
-      if (nzchar(fg$note)) sec <- c(sec, fg$note, "")
+      if (identical(style, "apa")) {
+        sec <- c(sec, sprintf("**Figure %d**", fi), "", sprintf("*%s*", fg$title), "",
+                 sprintf("![%s](%s)", fg$alt, src), "")
+        if (nzchar(fg$note)) sec <- c(sec, sprintf("*Note.* %s", fg$note), "")
+      } else {
+        sec <- c(sec, paste0("### ", fg$title), "", sprintf("![%s](%s)", fg$alt, src), "")
+        if (nzchar(fg$note)) sec <- c(sec, fg$note, "")
+      }
     }
+    sec
   }
-  if (length(interpretation)) sec <- c(sec, "## Interpretation notes", "", paste0("- ", interpretation), "")
+  # Rendering both styles would also profile REML intervals and write figures twice.
+  if (identical(style, "default")) {
+    sec <- c(paste0("# ", title), "", "## Start here", "", paste0("- ", start_here), "")
 
-  if (identical(style, "apa")) {
+    # Section 1: Connectivity & Design
+    sec <- c(
+      sec,
+      "## 1. Rating Design and Multi-Facet Graph Connectivity",
+      sprintf("- **Total complete ratings**: %d across %d persons (%s).", conn$n_obs, conn$n_person, .tidymfrm_md_code(sp$person)),
+      sprintf("- **Non-person facets**: %s (designated rater facet: %s).",
+              paste(vapply(sp$facets, .tidymfrm_md_code, character(1)), collapse = ", "), .tidymfrm_md_code(sp$rater_facet)),
+      sprintf("- **Rubric category range**: %s to %s (%s).",
+              rmin, rmax,
+              if (isTRUE(conn$interior_categories_supported)) "all interior categories observed" else "WARNING: empty interior category detected"),
+      sprintf("- **Connectivity across all facets**: **%s** (`n_subsets = %d`).",
+              if (isTRUE(conn$connected)) "Multi-facet graph connected" else "DISCONNECTED SUBSETS",
+              conn$n_subsets)
+    )
+    if (!isTRUE(conn$connected)) {
+      sec <- c(
+        sec, "",
+        "> Check the links and any external anchors before comparing locations across disconnected subsets."
+      )
+    }
+    sec <- c(sec, "")
+
+    # Section 2: Measurement Model
+    if (!is.null(x$fit)) {
+      f <- x$fit
+      n_ext <- sum(f$person$ExtremeFlag != 0L)
+      sec <- c(
+        sec,
+        "## 2. Many-Facet Measurement",
+        sprintf("- **Model and Estimator**: `%s` estimated via `%s` (primary person measure: `%s`; converged = `%s` in %d iterations; `logLik = %.2f`).",
+                model_label, f$method, .mfrm_person_scoring_label(f), f$converged, f$iterations, f$loglik),
+        if (length(scale_note)) paste("- **Scale identification**:", paste(scale_note, collapse = " ")),
+        sprintf("- **Extreme person scores**: %d/%d persons at minimum/maximum possible score.", n_ext, f$n_person)
+      )
+      if (identical(f$method, "MML") && isTRUE(is.finite(f$population$sigma))) {
+        rel <- .mfrm_eap_reliability(f)
+        sec <- c(sec, sprintf("- **Latent person distribution**: Population SD = %.3f logits. %s",
+                  f$population$sigma, if (is.finite(rel))
+                    sprintf("Marginal latent EAP reliability = %.4f.", rel) else
+                    "EAP reliability unavailable. It requires verified posterior precision for all free person scores and at least two such scores."))
+      }
+      sec <- c(sec, "",
+               if (length(methods_spec)) c("### Model Specification and Scale Identification (Methods Draft)", "", methods_spec, ""),
+               "### Non-Person Facet Parameter Summary", "")
+      f_cols <- c("Facet", "Level", "RatingRows", "ObsAvg", "FairM", "Estimate", "ModelSE", "RealSE", "DiagnosticWeight", "DiagnosticObsAvg",
+                  "FitBasis", "InfitMnSq", "OutfitMnSq")
+      f_disp <- f$facets[, f_cols, drop = FALSE]
+      sec <- c(sec, .tidymfrm_fmt_df_md(f_disp, digits = digits), "")
+
+      sec <- c(sec, "### Andrich Step Thresholds", "")
+      s_disp <- f$steps[, c("ScaleLevel", "Step", "FromCategory", "ToCategory", "Estimate", "ModelSE"), drop = FALSE]
+      sec <- c(sec, .tidymfrm_fmt_df_md(s_disp, digits = digits), "")
+
+      if (!is.null(f$explanatory) && nrow(f$explanatory) > 0L) {
+        sec <- c(sec, "### Explanatory Facet Covariates", "", .tidymfrm_fmt_df_md(f$explanatory, digits = digits), "")
+      }
+      if (!is.null(x$method_comparison)) {
+        sec <- c(sec, "### Multi-Estimator Sensitivity Check", "", .tidymfrm_fmt_df_md(x$method_comparison, digits = digits + 1L), "")
+      }
+      if (!is.null(x$bootstrap)) {
+        sec <- c(sec, "### Conditional Parametric Bootstrap Facet Uncertainty", "",
+                 .tidymfrm_fmt_df_md(x$bootstrap, digits = digits), "")
+      }
+    }
+
+    # Section 3: G-Study & D-Study
+    if (!is.null(x$gtheory)) {
+      gt <- x$gtheory
+      gs <- gt$g_study_summary
+      sec <- c(
+        sec,
+        "## 3. Generalizability (G-Study) and Decision (D-Study) Planning",
+        sprintf("- **Observed-score generalizability**: Relative `G = %.4f` (`RelSEM = %.3f` rubric points); Absolute dependability `Phi = %.4f` (`AbsSEM = %.3f` rubric points).",
+                gs$G, gs$RelSEM, gs$Phi, gs$AbsSEM),
+        if (!is.null(gt$design$facet_roles))
+          paste("> The G-study uses the weighted score over the specified fixed levels.",
+                "Only random facets vary across plans. Absolute error also includes their main effects.",
+                "These choices do not change the measurement model.")
+        else paste("> Observed-score G and Phi use", gt$method,
+                   "for variance estimation. Absolute error also includes facet main effects. These coefficients describe a rating design on the observed scale."),
+        "",
+        "### Variance Components",
+        "",
+        .tidymfrm_fmt_df_md(tidy(gt), digits = digits + 1L),
+        "",
+        if (NROW(plan$table)) c("### D-Study plans at the same rating count", "",
+                                .tidymfrm_fmt_df_md(plan$table, digits = digits), ""),
+        "### D-Study Candidate Designs",
+        "",
+        .tidymfrm_fmt_df_md(gt$d_study, digits = digits),
+        ""
+      )
+    }
+
+    # Section 4: Rater Diagnostics, Fair(M), Real SE, Bias, DFF, & Rater Cards
+    if (!is.null(x$diagnostics)) {
+      sec <- c(
+        sec,
+        "## 4. Rater Diagnostics, Fair(M), Real SE, and Quality Assurance",
+        sprintf(paste("A fit flag requires %s `Infit MnSq` outside `%s`",
+          "and `|Infit ZSTD| >= %s`. Missing MnSq prevents screening. Missing ZSTD leaves an outside-MnSq result unresolved. `RealSE` uses plug-in `InfitMnSq`. `OutfitMnSq` and `OutfitZSTD` are shown separately for outlier inspection (for combined Infit-or-Outfit MnSq screening without ZSTD gating, see `diagnose_mfrm()`). Severity flags use a separate rule (not applicable with five or fewer finite raters)."),
+                fm_lbl, .mfrm_screen_band(dg$mnsq_range), .mfrm_screen_number(dg$zstd_limit, 1L)),
+        sprintf("- **Unavailable rater screens**: %d.", sum(is.na(rt$ScreenFlagged))),
+        "",
+        "### Rater Diagnostic Summary",
+        if (reviewing) "These estimates are provisional. Use observed counts to check assignments. Defer judgments about individual raters."
+        else "If you start with FACETS Table 7, read the measure (`Estimate`), `FairM`, SEs and Infit/Outfit here.",
+        ""
+      )
+      rt_cols <- c("Level", "RatingRows", if ("WeightSum" %in% names(rt)) "WeightSum", "ObsAvg", "DiagnosticWeight", "DiagnosticObsAvg", "FairM", "Estimate", "ModelSE", "RealSE",
+                   "FitBasis", .mfrm_fit_metrics, "DiagnosticFlag", "InferenceReason")
+      rt_disp <- rt[, rt_cols, drop = FALSE]
+      sec <- c(sec, .tidymfrm_fmt_df_md(rt_disp, digits = digits), "")
+
+      if (any(tested)) {
+        eligible <- pairs[tested, , drop = FALSE]
+        pw_top <- utils::head(eligible[order(-abs(eligible$t)), , drop = FALSE], 10L)
+        sec <- c(
+          sec,
+          sprintf("### Top Pairwise Bias Contrasts (%s)", if (identical(dg$bias$df_method, "facets"))
+            "RajuSA-Welch, FACETS df convention" else dg$bias$test_label),
+          "These contrasts compare an element across two contexts. Up to ten rows are shown in descending order of absolute t. See the interpretation notes for the adjustment method.",
+          "",
+          .tidymfrm_fmt_df_md(pw_top[, c("TargetFacet", "TargetLevel", "Context1", "Context2", "Contrast", "ContrastSE", "t", "df", "pValue", "pAdj")], digits = digits),
+          ""
+        )
+      }
+
+      if (!is.null(dg$decisions) && nrow(dg$decisions) > 0L) {
+        sec <- c(
+          sec,
+          "### Cut-Score Classification Sensitivity (`ModelSE` vs `RealSE`)",
+          "TotalPersons and PendingCount refer to the fitted cohort. ExpectedPersons describes the planned roster. ExpectedOnlyPersons have no retained ratings and UnexpectedPersons are rated outside that roster. DecisionEligible (aliased as PassAvailable) counts persons eligible for pass/fail classification, including verified extreme totals at interior cutoffs via monotone dominance (subject to min_obs_for_decision, default 2). FiniteMeasureCount counts finite logit measures. ExtremeResolved counts unanchored JML extreme totals resolved by monotone dominance; ExtremeExcluded counts extremes left pending. Check score support, the minimum rating count and whether the cutoff lies strictly inside the attainable range. Use the denominator for each cutoff. Borderline counts use conditional MML posterior probability on the passing side (EAP) or signed profile likelihood ratio / discrete one-sided boundary tail probability (WLE/CML/JML) as recorded in ProbabilityBasis, with misfit-inflated Real scale; EAP_WLE_Discordant counts disagreements among EAP_WLE_Compared persons. ExtremeShrinkageReversal compares EAP with the attainable endpoint. CutLogit is unavailable if no cutoff can be inverted or if individual thresholds differ. CutLogitMin and CutLogitMax give the range of available thresholds.",
+          "",
+          .tidymfrm_fmt_df_md(dg$decisions, digits = digits),
+          ""
+        )
+      }
+
+      if (NROW(unexpected)) {
+        sec <- c(
+          sec,
+          sprintf("### Top Unexpected Ratings (`|StdResidual| >= 2.0`, up to %d rows)", max_unexpected),
+          if ("InputRow" %in% names(unexpected)) "For a FACETS Table 4-style review, use `InputRow` to look up the record in the supplied data frame, counting from 1.",
+          "",
+          .tidymfrm_fmt_df_md(unexpected, digits = digits),
+          ""
+        )
+      }
+
+      sec <- c(
+        sec,
+        if (reviewing) "> Resolve the calibration issue before using these screens to recommend training or a second rating."
+        else "> Use these screens to select rating records for review. Check the rubric, scoring rationales and performance samples before recommending training or a second rating.",
+        ""
+      )
+
+      if (isTRUE(include_rater_cards) && nrow(rt) > 0L) {
+        sec <- c(sec, "## 5. Individual Rater Calibration Feedback Cards", "")
+        sec <- add_cards(sec)
+      }
+    }
+
+    if (any(lengths(details) > 0L)) {
+      sec <- c(sec, "## Additional Diagnostic Tables", "")
+      for (heading in names(details)) {
+        table <- details[[heading]]
+        if (NROW(table)) sec <- c(sec, paste0("### ", heading), "", .tidymfrm_fmt_df_md(table, digits = digits), "")
+      }
+    }
+    if (length(report_figs)) sec <- add_figures(c(sec, "## Figures", ""))
+    if (length(interpretation)) sec <- c(sec, "## Interpretation notes", "", paste0("- ", interpretation), "")
+    md_out <- paste(sec, collapse = "\n")
+  } else {
     apa_sec <- c(
       paste0("# ", title), "",
       "## Executive Summary", "",
@@ -2324,7 +2476,7 @@ render_mfrm_report <- function(x,
         supp_n <<- supp_n + 1L
         lbl <- sprintf("Table S%d", supp_n)
       }
-      disp_df <- if (isTRUE(rename_cols)) .mfrm_apa_rename_cols(df, rename_estimate = rename_estimate) else df
+      disp_df <- if (isTRUE(rename_cols)) .mfrm_apa_rename_cols(digits, df, rename_estimate = rename_estimate) else df
       apa_sec <<- c(
         apa_sec,
         sprintf("**%s**", lbl), "",
@@ -2379,30 +2531,7 @@ render_mfrm_report <- function(x,
     for (heading in core_headings) {
       add_apa_md_tbl(heading, details[[heading]], rename_estimate = .mfrm_apa_is_logit_detail(heading))
     }
-    if (length(report_figs)) {
-      fig_dir <- if (identical(format, "markdown") && !is.null(file)) {
-        paste0(tools::file_path_sans_ext(file), "_files")
-      } else NULL
-      if (!is.null(fig_dir)) dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
-      for (fi in seq_along(report_figs)) {
-        fg <- report_figs[[fi]]
-        src <- if (!is.null(fig_dir)) {
-          dest <- file.path(fig_dir, sprintf("figure-%d.png", fi))
-          file.copy(fg$path, dest, overwrite = TRUE)
-          file.path(basename(fig_dir), sprintf("figure-%d.png", fi))
-        } else {
-          raw_b <- readBin(fg$path, what = "raw", n = file.info(fg$path)$size)
-          paste0("data:image/png;base64,", .mfrm_base64_encode(raw_b))
-        }
-        apa_sec <- c(
-          apa_sec,
-          sprintf("**Figure %d**", fi), "",
-          sprintf("*%s*", fg$title), "",
-          sprintf("![%s](%s)", fg$alt, src), ""
-        )
-        if (nzchar(fg$note)) apa_sec <- c(apa_sec, sprintf("*Note.* %s", fg$note), "")
-      }
-    }
+    if (length(report_figs)) apa_sec <- add_figures(apa_sec)
     supp_nonempty <- Filter(function(h) NROW(details[[h]]) > 0L, supp_headings)
     if (length(supp_nonempty) || (NROW(unexpected) && max_unexpected > 0L)) {
       apa_sec <- c(apa_sec, "## Appendix: Supplementary Audit Tables", "")
@@ -2417,45 +2546,12 @@ render_mfrm_report <- function(x,
     }
     if (isTRUE(include_rater_cards) && !is.null(x$diagnostics) && nrow(rt) > 0L) {
       apa_sec <- c(apa_sec, "## Appendix: Individual Rater Calibration Feedback Cards", "")
-      for (i in seq_len(nrow(rt))) {
-        r_id <- rt$Level[i]
-        rows_scored <- sprintf("- **Ratings scored**: %d%s", rt$RatingRows[i],
-          if ("WeightSum" %in% names(rt)) paste0(" (weight sum = ", format(rt$WeightSum[i], trim = TRUE), ")") else "")
-        if (reviewing) {
-          obs_avg <- rt$ObsAvg[i]
-          apa_sec <- c(apa_sec, sprintf("### Rater %s -- Review required", .tidymfrm_md_code(r_id)),
-                       sprintf("%s (observed average = %.2f).", rows_scored, obs_avg),
-                       paste("-", rt$RecommendedAction[i]), "")
-          next
-        }
-        r_pos_i <- ("Sign" %in% names(rt)) && is.finite(rt$Sign[i]) && (rt$Sign[i] > 0)
-        rows <- rt_obs_ids == rt_raw_levels[i]
-        residual_note <- .mfrm_residual_note(.tidymfrm_obs_col(dg$observations, "UnexpectedFlag")[rows])
-        cons_line <- sprintf(
-          "- **Consistency (%s)**: `Infit MnSq = %.3f` (`ZSTD = %.2f`), `Outfit MnSq = %.3f` (`ZSTD = %.2f`).",
-          fm_lbl, rt$InfitMnSq[i], rt$InfitZSTD[i], rt$OutfitMnSq[i], rt$OutfitZSTD[i])
-        apa_sec <- c(
-          apa_sec,
-          sprintf("### Rater %s -- %s", .tidymfrm_md_code(r_id), rt$DiagnosticFlag[i]),
-          sprintf("%s (Observed average = %.2f, model-adjusted `Fair(M)` = %.2f).",
-                  rows_scored, rt$ObsAvg[i], rt$FairM[i]),
-          sprintf(if (r_pos_i) {
-            "- **Leniency (`Sign = +1`)**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate more lenient ratings."
-          } else {
-            "- **Severity**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate stricter ratings."
-          }, rt$Estimate[i], rt$ModelSE[i], rt$RealSE[i]),
-          cons_line,
-          sprintf("- **Suggested focus**: %s %s", rt$RecommendedAction[i], residual_note),
-          ""
-        )
-      }
+      apa_sec <- add_cards(apa_sec)
     }
     if (length(interpretation)) {
       apa_sec <- c(apa_sec, "## Methodological Notes and Caveats", "", paste0("- ", interpretation), "")
     }
     md_out <- paste(apa_sec, collapse = "\n")
-  } else {
-    md_out <- paste(sec, collapse = "\n")
   }
   final_out <- if (format == "html") .tidymfrm_md_to_html(md_out, title = title, style = style) else
     .tidymfrm_escape_markdown_html(md_out)

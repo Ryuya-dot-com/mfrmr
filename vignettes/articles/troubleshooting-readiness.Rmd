@@ -44,7 +44,7 @@ assess <- function(x) {
   fit <- fit_mfrm(x, "Person", fs, "Score", method = "CML",
                   rating_min = 1, rating_max = 4, facet_interactions = fs)
   step_mfrm_diagnose(mfrm_workflow(x, "Person", fs, "Score", fit = fit),
-                     cut_scores = 2.5)
+                     cut_scores = list(fair = 2.5))
 }
 omitted <- with(source_marks, Rater == "R01" & Criterion == "Content")
 received <- source_marks[!omitted, ]
@@ -265,7 +265,7 @@ cmp <- mfrm_contrasts(fit_sp, list(Within = c(A2 = 1, A1 = -1),
 summary(cmp)[c("Contrast", "Status", "NextCheck")]
 panel <- step_mfrm_diagnose(
   mfrm_workflow(sp, "Person", c("Rater", "Criterion"), "Score", fit = fit_sp),
-  cut_scores = 3)
+  cut_scores = list(fair = 3))
 counts <- summary(panel)$decisions
 counts[c("PassAvailable", "PassCount", "Available_ModelSE", "Borderline90_ModelSE")]
 ```

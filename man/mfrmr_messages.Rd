@@ -10,7 +10,22 @@ An error stops the requested operation. A warning can accompany an estimate.
 Check the affected rows and assumptions before interpreting it. A model may
 converge while an interval or a particular contrast remains unavailable.
 }
+\section{Why a ready calibration can still give misleading intervals}{
+A numerical readiness check does not establish interval coverage.
+When each person has few ratings, inspect \code{summary(fit)$panel_size}
+and the shared persons behind the comparison. More people add more
+ability parameters in joint calibration. Ordinary JML can exaggerate
+differences. Jeffreys JML intervals can still be too narrow. Compare
+supported methods on the same retained ratings and check the anchor
+and population assumptions before deciding which result to use.
+See the paired example in \code{\link{fit_mfrm}}.
+}
 \section{Why a calibration can withhold a comparison}{
+Read \code{summary(fit)$inference_guide} for a plain-language explanation,
+a suggested check and the corresponding viewer section for each reason.
+Calibration and individual intervals have separate entries. A table with
+no entries does not establish that a particular contrast has an interval.
+
 Use \code{r <- summary(fit)$readiness} and read all of
 \code{r$reason_codes}. A numerical stop (\code{optimizer_not_converged})
 and a verified likelihood boundary can occur together. A flat direction
@@ -377,7 +392,7 @@ assess <- function(x) {
   fit <- fit_mfrm(x, "Person", fs, "Score", method = "CML",
                   rating_min = 1, rating_max = 4, facet_interactions = fs)
   step_mfrm_diagnose(mfrm_workflow(x, "Person", fs, "Score", fit = fit),
-                     cut_scores = 2.5)
+                     cut_scores = list(fair = 2.5))
 }
 omitted <- d$Rater == "R01" & d$Criterion == "Content"
 wf <- assess(d[!omitted, ])

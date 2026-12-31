@@ -94,13 +94,33 @@
             class = "mfrm_testlet_design")
 }
 
-#' Check Within-Person Replication Before Testlet Calibration
+#' Check whether rating blocks have enough repeated observations
 #'
-#' Uses the grouping and retained rating rows of [fit_mfrm_testlet()] without
-#' estimating a model. Specify stages from outer to inner within a person.
-#' This checks replication only. It does not establish identification,
-#' connectivity, numerical stability or suitability of the grouping.
+#' Can you estimate a shared effect for several ratings of the same performance?
+#' Supply one row per rating and name the columns that define a block within
+#' each person. Check `replication_ok` first. If it is false, use `stages`
+#' and `problems` to locate the stage with too few repeated observations.
 #'
+#' The check uses the grouping and row selection of [fit_mfrm_testlet()].
+#' A pass establishes the minimum replication only. Check connectivity,
+#' identification and numerical stability separately.
+#'
+#' @param data A data frame with one row per rating.
+#' @param person Name of the examinee ID column.
+#' @param testlet One or two grouping columns, ordered from outer to inner
+#'   within each person. For example, `c("Task", "Rater")` groups ratings
+#'   by task and then by rater within each task.
+#' @param facets Fixed-effect columns for the intended fit. Include them
+#'   to reproduce its incomplete-row and repeated-cell checks.
+#' @param score Name of the numeric score column. Supply integer grades
+#'   unless you declare `rating_levels`.
+#' @param weight Optional column of nonnegative weights. Zero excludes a row.
+#' @param missing Omit incomplete rows (`"omit"`) or stop (`"error"`).
+#'   The alias `"fail"` is deprecated.
+#' @param repeated_ratings Use `"review"` to flag repeated cells or
+#'   `"independent"` for confirmed independent repeat occasions.
+#' @param rating_levels All permitted numeric grades in increasing order,
+#'   including unused grades. Use the same scale for the fit.
 #' @details A stage requires at least two parent units with multiple blocks and at
 #' least two blocks with multiple ratings. The first parents are persons.
 #' At the second stage each outer block is a parent. The two counts at
@@ -119,27 +139,40 @@
 #' Report the stage order, retained rows and both replication counts per
 #' stage. Duplicating a rating cannot supply independent evidence.
 #'
-#' @inheritParams fit_mfrm_testlet
-#' @return A `mfrm_testlet_design` list. `stages` counts parent units, parents
-#'   with multiple children, blocks, blocks containing repeated observations,
-#'   and unordered pairs sharing a block at each stage. `DeepestPairs` counts
-#'   only pairs whose deepest common stage is this one. `AtMinimum` marks a
-#'   passing stage where either replication count equals two. `replication_ok` and
-#'   `problems` summarize the replication checks. `rows` maps input row numbers
-#'   to person and block identifiers local to this call. `omitted_rows`,
-#'   `duplicate_rows` and `nonunit_weights` describe the input.
+#' @return A `mfrm_testlet_design` list. The `stages` table counts
+#'   `Parents`, parents with multiple blocks (`SplitParents`), `Blocks`
+#'   and blocks with multiple rows (`RepeatedBlocks`). `WithinPairs` counts
+#'   unordered pairs of distinct retained rows sharing a block at that stage.
+#'   `DeepestPairs` counts only pairs whose deepest shared block is at that
+#'   stage. Pairs are unweighted and can overlap.
+#'
+#'   `Replicated` is the stage check. `AtMinimum` marks a passing stage with
+#'   exactly two split parents or two repeated blocks. Inspect both counts
+#'   and the precision of the variance estimate. Larger counts alone cannot
+#'   guarantee a usable interval. `replication_ok` is true when every stage
+#'   passes. `problems` describes failed checks.
+#'
+#'   `rows` maps original 1-based `InputRow` positions to `Person`, `Block`
+#'   and, for two stages, `SubBlock`. Block numbers are local to this call
+#'   and can change with row order. `omitted_rows` and `duplicate_rows` index
+#'   the original input. `nonunit_weights` indicates weights other than one
+#'   among retained rows.
+#' @seealso [fit_mfrm_testlet()] for estimation and [check_mfrm_connectivity()]
+#'   for links between facets.
 #' @examples
+#' # Several judges score each task. Do they also give several marks per task?
 #' d <- load_mfrmr_data("example_agreement")
 #' a <- check_mfrm_testlet_design(d, testlet = c("Task", "Rater"),
 #'                                facets = c("Task", "Rater"))
-#' a$stages
-#' head(a$rows)
-#' # Each person-task-rater combination has just one rating.
-#' # Several raters per task do not replicate ratings within a rater block.
+#' a$replication_ok
+#' a$stages[c("Block", "SplitParents", "RepeatedBlocks", "Replicated")]
+#' # All 12 task blocks have several judges. Each judge gives just one mark
+#' # per task and person, leaving zero repeated blocks at the second stage.
 #' a$problems
+#' head(a$rows)
 #' stopifnot(!a$replication_ok, a$stages$RepeatedBlocks[2] == 0)
 #'
-#' # A shared task effect answers a different question. Check it separately.
+#' # If the proposed shared effect is the task alone, check that design.
 #' b <- check_mfrm_testlet_design(d, testlet = "Task", facets = c("Task", "Rater"))
 #' b$stages
 #' stopifnot(b$replication_ok, identical(a$rows$InputRow, b$rows$InputRow))
@@ -156,6 +189,7 @@ check_mfrm_testlet_design <- function(data, person = "Person", testlet = NULL,
 }
 
 #' @rdname check_mfrm_testlet_design
+#' @method print mfrm_testlet_design
 #' @param x Result of `check_mfrm_testlet_design()`.
 #' @param ... Reserved for print methods.
 #' @export

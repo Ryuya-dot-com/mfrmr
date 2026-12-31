@@ -1,8 +1,13 @@
 \name{interrater_agreement}
 \alias{interrater_agreement}
-\title{Measure Agreement Between Raters or with Independent Reference Grades}
+\title{Compare Ratings of the Same Work or Check Against Reference Grades}
 \description{
-Consolidates exact and adjacent agreement, pairwise weighted kappa, Gwet's ordinal \eqn{AC_2}, Krippendorff's \eqn{\alpha}, and two-way random intraclass correlation (\code{ICC(2,1)} and \code{ICC(2,k)}) from raw rating tables or fitted \code{mfrm_fit} objects.
+Use a rating table or fitted model to ask how often judges agree on
+the same unit of work. For peers, inspect \code{pairwise$N} before
+comparing agreement rates. With independent reference grades, read
+\code{table$Compared} and \code{table$Matches}. Agreement describes
+coincidence of grades. To estimate a severity difference while adjusting
+for the work assigned, use \code{\link{mfrm_contrasts}} on a calibration.
 }
 \usage{
 interrater_agreement(
@@ -16,14 +21,18 @@ interrater_agreement(
 \arguments{
   \item{data}{A \code{data.frame} or fitted \code{mfrm_fit} object of observed ratings.}
   \item{person}{Character string naming the person identifier column.}
-  \item{rater}{Rater identifier column. A fitted calibration uses its saved workflow
-    role, a unique rater-like name (including Judge) or the only facet.
+  \item{rater}{Rater identifier column. A fitted calibration first uses
+    \code{rating_records$rater} or the saved workflow role. An explicit
+    choice must agree with any saved role. Otherwise the fallback is a
+    unique rater-like name (including Judge) or the only facet.
     For an ambiguous fit specify \code{rater} explicitly. Check the displayed
     role, especially when reusing fits from earlier versions.
     When comparing with a reference,
     explicitly supplying this argument groups results by rater.}
   \item{score}{Name of the rating column. Peer agreement requires plain numeric scores.
-    Reference comparisons also accept ordered grade labels declared in \code{categories}.}
+    Reference comparisons also accept ordered grade labels declared in \code{categories}.
+    Use \code{NA} for missing grades. Numeric \code{Inf}, \code{-Inf} and
+    \code{NaN} trigger an error with the row number in either table.}
   \item{context_facets}{Optional character vector of additional facets identifying rating units.}
   \item{unit}{Optional character vector specifying the full unit identifier columns (e.g., \code{c("Person", "Task")}), overriding \code{person} and \code{context_facets}.}
   \item{categories}{Optional plain numeric vector of declared rubric score categories
@@ -58,6 +67,11 @@ An \code{mfrm_agreement} object with \code{summary}, \code{settings},
 results are \code{NULL}.
 }
 \details{
+For peer ratings the available measures include exact and adjacent
+agreement, weighted kappa, Gwet's ordinal \eqn{AC_2}, Krippendorff's
+\eqn{\alpha} and two-way random intraclass correlations
+(\code{ICC(2,1)} and \code{ICC(2,k)}).
+
 \strong{Independent reference grades.} Supply \code{reference} and leave the
 peer-specific metric, weighting and model expectation arguments at their defaults.
 Each supplied row counts once. Include planned rows with missing grades to count
@@ -69,12 +83,21 @@ ratings relative to the external grade. \code{Exact} and \code{WithinOne} give
 the proportions equal and at most one step apart among complete comparisons.
 \code{MeanAbsoluteError} averages absolute distances in category steps.
 \code{MeanHarshness} averages reference minus observed rank, so positive values
-indicate stricter ratings. With no comparisons the rates and means are missing.
+indicate lower ratings. When the fit declares \code{direction}, the three
+columns \code{Harsher}, \code{MoreLenient} and \code{MeanHarshness} are
+named \code{BelowReference}, \code{AboveReference} and
+\code{MeanReferenceMinusObserved} respectively. A lower score may
+describe less of the construct without implying a stricter rater.
+With no comparisons the rates and means are missing.
 These are descriptive grade differences. A change in the mix of performances
 can change the results even with stable rater severity.
 
 \strong{Peer agreement.} Report the unit, full category order, weighting
-scheme and overlap. \code{Units} counts units with at least two ratings.
+scheme and overlap. Rows with a missing score or missing unit or rater ID
+are omitted before matching. \code{Units} counts units with at least two
+retained ratings. The \code{metric} argument selects summary rows.
+The pairwise table still reports exact agreement, adjacent agreement
+and kappa for pairs sharing at least two units.
 \code{AdjacentAgreement} includes exact matches and uses positions in
 the category order. \code{MeanWeightedKappa} gives each available
 rater-pair kappa equal weight, even if their shared counts \code{N}
@@ -107,6 +130,10 @@ combinations are rejected to prevent row-order-dependent overwriting. For repeat
 occasions, include the occasion column in \code{unit} or \code{context_facets}
 so that the comparison refers to the intended rating occasion.
 }
+\seealso{
+\code{\link{check_mfrm_connectivity}}, \code{\link{fit_mfrm}},
+\code{\link{mfrm_contrasts}}
+}
 \examples{
 ratings <- load_mfrmr_data("example_core")
 # Compare raters on the same person and criterion, across all four categories.
@@ -115,6 +142,8 @@ peers <- interrater_agreement(ratings, person = "Person", rater = "Rater",
                                categories = 1:4)
 peers$summary
 peers$pairwise
+# Each pair shares 48 people x 4 criteria. N counts those 192 units.
+stopifnot(nrow(peers$pairwise) == 6L, all(peers$pairwise$N == 192L))
 
 grades <- data.frame(tape = 1:4, judge = c("x","x","y","y"),
                      grade = c("B","C","A",NA))
@@ -126,4 +155,16 @@ ref <- interrater_agreement(grades, unit = "tape", score = "grade", by = "judge"
 ref$table
 stopifnot(with(ref$table, all(Matches + Harsher + MoreLenient == Compared)),
           ref$table$Compared[ref$table$judge == "y"] == 1L)
+
+# A lower rating can mean less of a trait. These reference grades are illustrative.
+fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+                rating_min = 1, rating_max = 4,
+                direction = list(construct = "Accentedness",
+                                 low_label = "No accent", high_label = "Strong accent"))
+benchmark <- unique(ratings[c("Person", "Criterion")])
+benchmark$Score <- 3
+check <- interrater_agreement(fit, unit = c("Person", "Criterion"),
+                              rater = "Rater", reference = benchmark)
+check$table
+stopifnot(with(check$table, all(Matches + BelowReference + AboveReference == Compared)))
 }

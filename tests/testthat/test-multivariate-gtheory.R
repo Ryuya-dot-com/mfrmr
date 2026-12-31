@@ -839,8 +839,11 @@ test_that("rater-only and named one-facet models preserve the reference calculat
     d <- mfrm_d_study(g, weights = c(V = -1, W = 1))
     expect_identical(d$design_grid, data.frame(Raters = 6L))
     expect_output(print(d), "Means over common random raters;")
-    expect_equal(d$coefficients[-2L],
-      mfrm_d_study(reference, weights = c(V = -1, W = 1))$coefficients[-2L])
+    expected <- mfrm_d_study(reference, weights = c(V = -1, W = 1))$coefficients
+    # The random unit is the same, but its source column has been renamed.
+    expect_true(all(expected$FacetSampling == "Random Task"))
+    expected$FacetSampling <- "Random Assessor"
+    expect_equal(d$coefficients[-2L], expected[-2L])
     # Display labels need not be syntactic R identifiers.
     named <- mfrm_g_study(data, c("V", "W"),
       facets = c("Test occasion" = "Assessor"), method = method)
@@ -870,6 +873,8 @@ test_that("named facets preserve two-facet estimates and projections after reord
     expected <- mfrm_d_study(reference,
       data.frame(Raters = c(2, 4), Tasks = c(3, 6)), c(Content = .6, Organization = .4))
     expect_identical(names(d$design_grid), c("Occasion", "Rater"))
+    expect_true(all(expected$coefficients$FacetSampling == "Random Rater, Task"))
+    expected$coefficients$FacetSampling <- "Random Session, Assessor"
     expect_equal(d$coefficients[-c(2, 3)], expected$coefficients[-c(2, 3)], tolerance = 1e-10)
     expect_equal(d$covariances, expected$covariances, tolerance = 1e-10)
     if (method == "minque0") expect_error(mfrm_d_study(g), "explicit.*design_grid")

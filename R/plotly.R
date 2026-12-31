@@ -1,4 +1,4 @@
-.mfrm_interactive_types <- c("wright", "category_curves", "steps", "raters", "pathway", "fit_sensitivity")
+.mfrm_interactive_types <- c("wright", "category_curves", "steps", "raters", "pathway", "fit_sensitivity", "slopes")
 
 # ggplotly keeps evaluated R formulas in attrs. Retain them while editing the
 # widget, but serialize only the built traces and layout for the browser.
@@ -23,12 +23,16 @@
   if (!requireNamespace("plotly", quietly = TRUE))
     stop("Install the optional 'plotly' package for interactive plots.", call. = FALSE)
   notes <- attr(p, "mfrm_notes", exact = TRUE)
+  labelled <- !is.null(attr(p, "mfrm_direction", exact = TRUE))
   # Explicit groups keep row-specific hover labels from splitting connected lines.
   for (i in seq_along(p$layers)) {
     layer <- p$layers[[i]]
     d <- if (is.data.frame(layer$data)) layer$data else p$data
     if (!is.data.frame(d) || !nrow(d)) next
-    fields <- if (inherits(layer$geom, "GeomRect")) {
+    fields <- if (type == "slopes" && inherits(layer$geom, "GeomPoint")) {
+      c("Facet", "Level", "Estimate", "FamilyGM", "RelativeSlope",
+        if (all(is.finite(d$Low))) c("Low", "High"), "InferenceStatus")
+    } else if (inherits(layer$geom, "GeomRect")) {
       c("Group", "Lower", "Upper", "Count", "BinCount", "FairAverage")
     } else if (inherits(layer$geom, "GeomText") && "Mark" %in% names(d)) {
       c("Lower", "Upper", "Count")
@@ -56,10 +60,12 @@
     text <- lapply(fields, function(f) {
       v <- d[[f]]
       if (is.numeric(v)) v <- format(signif(v, 5), trim = TRUE)
-      label <- switch(f, PlotInfit = "Infit MnSq", FitMnSq = "MnSq", FitZSTD = "ZSTD",
+      label <- switch(f, FamilyGM = "Facet geometric mean", RelativeSlope = "Ratio to facet mean",
+        Low = "95% lower limit", High = "95% upper limit", PlotInfit = "Infit MnSq", FitMnSq = "MnSq", FitZSTD = "ZSTD",
         PosteriorSD = "EAP posterior SD (logits)", ModelSE = "Model SE (logits)",
         ScaleAverage = "Fair average on shared scale",
-        theta = "Person ability", FairAverage = "Fair average", Lower = "Lower logit", Upper = "Upper logit",
+        theta = if (labelled) "Person measure" else "Person ability",
+        FairAverage = "Fair average", Lower = "Lower logit", Upper = "Upper logit",
         gsub("([a-z])([A-Z])", "\\1 \\2", f))
       value <- paste0(label, ": ", .tidymfrm_escape_html(as.character(v)))
       if (f %in% c("PosteriorSD", "ModelSE")) value[!is.finite(d[[f]])] <- "Precision unavailable"
@@ -80,10 +86,11 @@
     layer$data <- d
   }
   w <- .mfrm_widget(p)
+  # ggplotly drops captions. Wright maps attach theirs to the axis below.
+  # Rubric labels and calibration holds remain visible without show_notes.
+  if (type != "wright" && length(p$labels$caption))
+    w <- htmlwidgets::prependContent(w, htmltools::tags$p(p$labels$caption))
   if (type %in% c("raters", "pathway")) {
-    # ggplotly drops the caption, including mandatory calibration holds.
-    if (length(p$labels$caption))
-      w <- htmlwidgets::prependContent(w, htmltools::tags$p(p$labels$caption))
     for (i in seq_along(w$x$data))
       if (identical(w$x$data[[i]]$mode, "text")) w$x$data[[i]]$textposition <- "middle right"
   }
@@ -132,7 +139,7 @@
         w$x$data[[i]]$textposition <- "middle right"
     }
   }
-  extra <- setdiff(notes, p$labels$caption)
+  extra <- setdiff(notes, c(p$labels$caption, attr(p, "mfrm_visible_notes", exact = TRUE)))
   if (isTRUE(show_notes) && length(extra))
     w <- htmlwidgets::appendContent(w, htmltools::tags$ul(lapply(extra, htmltools::tags$li)))
   if (type == "fit_sensitivity") attr(w, "sensitivity_table") <- attr(p, "sensitivity_table", exact = TRUE)

@@ -40,6 +40,8 @@ navbar:
           href: articles/index.html
         - text: "Your first rating study in five steps"
           href: articles/mfrmr-get-started.html
+        - text: "Fit a model in a local browser"
+          href: reference/mfrmr_viewer.html
         - text: "-------"
         - text: "Foundations & core workflows"
         - text: "R User's Companion: Pipelines & S3 Methods"
@@ -89,7 +91,7 @@ navbar:
       text: "Change log"
       menu:
         - text: "Changes since CRAN 0.3.2"
-          href: "news/news-0.4.html#mfrmr-0425"
+          href: "news/news-0.4.html#mfrmr-0426"
         - text: "Upgrading an earlier analysis"
           href: reference/mfrmr_migration.html
         - text: "All versions"
@@ -207,89 +209,98 @@ redirects:
   - [reference/convert_mfrm_metric.html, articles/gmfrm-practice.html]
 
 reference:
-  - title: "Start an assessment and report results"
-    desc: "Begin here for one-stop calibration, tidy extractors, plots, and publication reports."
+  - title: "Start with a rating sheet"
+    desc: "Compare your columns with the examples. Check for missing assignments and links between raters before fitting."
     contents:
-      - mfrm_analysis
-      - mfrm_workflow
-      - mfrmr_messages
-      - mfrmr_migration
-      - step_mfrm_measure
-      - mfrm_calibration_bundle
-      - mfrm_step_thresholds
-      - step_mfrm_gtheory
-      - step_mfrm_diagnose
-      - tidy
-      - glance
-      - augment
-      - plot.tidymfrm
-      - render_mfrm_report
-      - export_facets_tables
-      - format_mfrm_table
-      - tidymfrm-s3-methods
-
-  - title: "Calibration and model comparison"
-    desc: "Direct model fitting for RSM, PCM, GMFRM, Markov drift, and hierarchical random testlets, plus signed contrasts and model comparisons."
-    contents:
-      - fit_mfrm
-      - fit_mfrm_drift
-      - fit_mfrm_testlet
-      - mfrm_contrasts
-      - mfrm_group_contrasts
-      - mfrm_change_design
-      - compare_mfrm
-      - mfrmr-s3-methods
-
-  - title: "Rating design and linking"
-    desc: "Load bundled datasets, audit missing rosters, verify connectivity and testlet replication, and link sessions with anchors."
-    contents:
+      - mfrmr-package
+      - mfrmr_viewer
       - load_mfrmr_data
       - describe_mfrm_data
       - check_mfrm_connectivity
-      - check_mfrm_testlet_design
-      - make_anchor_table
-      - mfrm_anchor_sensitivity
-      - anchor_to_baseline
-      - detect_anchor_drift
+      - mfrmr_messages
 
-  - title: "Diagnostics, scores, and decisions"
-    desc: "Inspect element and person fit, Fair Average scores, cut-score accuracy, FACETS local/pairwise bias, and group DFF."
+  - title: "Run an analysis and read the output"
+    desc: "Choose one call for the workflow or control the measurement, diagnostics and planning steps separately."
     contents:
+      - mfrm_analysis
+      - mfrm_workflow
+      - step_mfrm_measure
+      - step_mfrm_diagnose
+      - step_mfrm_gtheory
+      - glance
+      - tidy
+      - augment
+      - tidymfrm-s3-methods
+      - plot.tidymfrm
+
+  - title: "Fit and compare measurement models"
+    desc: "Fit a model directly. Check its assumptions, compare steps and assess dependence among ratings of the same work."
+    contents:
+      - fit_mfrm
+      - mfrmr-s3-methods
+      - compare_mfrm
+      - mfrm_step_thresholds
+      - check_mfrm_testlet_design
+      - fit_mfrm_testlet
+      - plot.mfrm_fit
+
+  - title: "Assess rater differences and score quality"
+    desc: "Separate raw agreement from adjusted differences. Inspect unexpected ratings and check which comparisons are supported."
+    contents:
+      - interrater_agreement
+      - mfrm_contrasts
       - diagnose_mfrm
       - compute_person_fit_indices
-      - plot.mfrm_fit
-      - fair_average_table
-      - classification_table
       - estimate_bias
       - analyze_dff
-      - interrater_agreement
+      - mfrm_group_contrasts
 
-  - title: "Generalizability, dependability, and information"
-    desc: "Decompose observed score variance (G-study), project G and Phi across rating plans (D-study), and evaluate conditional Fisher information."
+  - title: "Interpret scores and plan additional ratings"
+    desc: "Read expected grades in rubric units. Examine precision by ability and project classification error or reliability for another plan."
     contents:
+      - fair_average_table
+      - compute_information
+      - classification_table
+      - mfrm_plan_comparison
       - mfrm_g_study
       - mfrm_d_study
-      - compute_information
-      - mfrm_plan_comparison
 
-  - title: "Advanced / simulation batch engines"
-    desc: "Multi-threaded batch calibration and simulation helpers for large-scale replication studies (note: mfrm_testlet_batch_fit() is documented under fit_mfrm_testlet())."
+  - title: "Compare occasions and score new work"
+    desc: "Link scales, check anchor stability and distinguish a change in severity from a change in the people assessed."
     contents:
-      - mfrm_batch_fit
+      - make_anchor_table
+      - anchor_to_baseline
+      - detect_anchor_drift
+      - mfrm_anchor_sensitivity
+      - fit_mfrm_drift
+      - mfrm_change_design
+      - mfrm_calibration_bundle
+
+  - title: "Report and share results"
+    desc: "Select tables or prepare a report with the analysis settings and limits on interpretation."
+    contents:
+      - format_mfrm_table
+      - export_facets_tables
+      - render_mfrm_report
+
+  - title: "Simulate ratings and repeat calibrations"
+    desc: "Generate ratings from known parameters or fit many data sets. The testlet batch example is under fit_mfrm_testlet()."
+    contents:
       - simulate_mfrm_ratings
       - simulate.mfrm_fit
+      - mfrm_batch_fit
 
-  - title: "Deprecated (compatibility through 0.5.0)"
-    desc: "Legacy wrappers kept with deprecation warnings for CRAN 0.3.2 compatibility."
+  - title: "Use earlier analyses"
+    desc: "Check saved results before refitting. The older shrinkage call is retained for compatibility."
     contents:
+      - mfrmr_migration
       - apply_empirical_bayes_shrinkage
 
-  - title: "Example data and package information"
-    desc: "Bundled operational, bias, agreement, and generalizability rating datasets."
+  - title: "Explore the bundled data"
+    desc: "Choose a crossed or incomplete design, a planned roster, paired ratings or multiple outcomes."
     contents:
-      - ej2021_data
-      - mfrmr_agreement_data
       - mfrmr_example_data
       - mfrmr_example_operational_design
+      - mfrmr_agreement_data
       - mfrmr_gtheory_data
-      - mfrmr-package
+      - ej2021_data

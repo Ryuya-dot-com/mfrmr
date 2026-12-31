@@ -1,9 +1,13 @@
 \name{diagnose_mfrm}
 \alias{diagnose_mfrm}
 \alias{summary.mfrm_diagnostics}
-\title{Compute Element Fit Diagnostics, Reliability, Separation, and Unexpected Cells}
+\title{Review Unexpected Ratings, Fit and Measurement Precision}
 \description{
-Summarizes facet- and person-level measurement quality from a fitted Many-Facet model, including \code{Infit} and \code{Outfit} mean-square (\code{MnSq}) and standardized (\code{ZSTD}) fit statistics, \code{ModelSE}- vs \code{RealSE}-based separation, reliability, Strata, homogeneity chi-square tests, and standardized unexpected response cells (\code{|StdResidual| >= 2}).
+Where do the ratings depart from the fitted model? Pass the result of
+\code{\link{fit_mfrm}}. Start with \code{summary(x)$fit_screen} and the
+counts of evaluated and unavailable observations. Use \code{x$unexpected}
+to find the underlying rows. A flag warrants inspection of the work,
+rubric and scoring context before any action about a rater or a person.
 }
 \usage{
 diagnose_mfrm(
@@ -184,6 +188,9 @@ If no element is evaluable for a rule, its flag count is \code{NA}.
 when the calculation failed. Older results without a table or recorded
 status have \code{"unknown"} status in the summary. A computed table
 may still have unavailable indices for individual persons.
+Known halo dependence or a calibration hold for the observation process
+withholds both standardized person-fit indices and their flags. Read
+\code{person_fit$ReviewReason}. An unavailable flag count is not zero.
 }
 
 \subsection{Choosing and reporting a screen}{
@@ -269,7 +276,11 @@ pairs and variation in observed scores, residuals and expectations.
 Otherwise it is \code{NA} with a status. Raw counts and SD remain available
 where defined. Negative correlations can suggest compression and positive
 correlations can suggest more spread, but estimated abilities, assignment,
-rubric limits and model fit also affect them. There is no automatic cutoff.
+rubric limits and model fit also affect them. Even under the fitted
+model the correlation can have either sign. A small score SD can result
+from a narrow range of assigned performances. Compare shared performances
+within each criterion before investigating central tendency. There is
+no automatic cutoff.
 
 For each pair of criteria,
 \code{rating_patterns$residual_pairs} compares Pearson residuals at the
@@ -382,10 +393,27 @@ In the reliability table, \code{NTotal} counts all levels, including fixed level
 and persons with infinite estimates. \code{NModel} and \code{NReal} count
 free levels with a finite estimate and a finite positive model or real SE,
 respectively. A separation or reliability estimate requires at least two
-eligible levels. The model-based homogeneity test uses \code{NModel - 1}
-degrees of freedom when available. The historical \code{N} counts finite
+eligible levels. The historical \code{N} counts finite
 estimates for persons and all levels for other facets. The measures table
 identifies fixed locations in \code{Fixed} and leaves their estimated SEs blank.
+
+\code{HomogeneityChiSq} tests equality of the free locations of a facet,
+conditional on any fixed levels. The Wald test uses the full model covariance
+of the centered locations. Its degrees of freedom are the rank of the
+free contrasts, usually \code{NModel - 1}. For two free raters the statistic
+equals their squared difference divided by the variance of that difference,
+including the covariance. The chi-squared reference is asymptotic. Small
+panels and short JML rating series can give unreliable p-values. Use
+\code{\link{mfrm_contrasts}} for a particular comparison and its interval.
+
+In this table \code{InferenceStatus}, \code{InferenceReason} and
+\code{HomogeneityBasis} refer to the test. It requires an unpenalized
+calibration, verified joint covariance and estimable comparisons compatible
+with the constraints. An unavailable test has missing statistic, degrees
+of freedom and p-value. Person scores have no fixed-effect test here.
+EAP estimates are posterior means, and joint sampling covariance is
+unavailable for the other reported person scores. Descriptive reliability
+can still be available.
 
 For primary EAP person scores, model reliability is
 \eqn{v/(v+s)}, where \eqn{v} is the sample variance of finite EAP estimates
@@ -424,15 +452,22 @@ fit <- fit_mfrm(ratings, person = "Person", facets = c("Rater", "Criterion"),
                 score = "Score")
 diag <- diagnose_mfrm(fit)
 
-# Inspect reliability/separation per facet and top unexpected rating rows
-diag$reliability
-head(diag$unexpected, 5)
 s <- summary(diag, rater_facet = "Rater", criterion_facet = "Criterion")
 # Count all evaluated ratings even when only a few unexpected rows are shown.
 s[c("n_evaluated", "n_unavailable", "n_unexpected")]
 stopifnot(s$n_evaluated + s$n_unavailable == nobs(fit))
 table(diag$person_fit$ReportIndex, useNA = "ifany")
 subset(s$fit_screen, Facet == "Rater")
+# Positive standardized residuals mean higher scores than predicted.
+head(diag$unexpected, 5)
+# Reliability describes separation across elements, not exact agreement.
+# Check the rater test separately. The person row has no homogeneity test.
+diag$reliability
+stopifnot(is.na(diag$reliability$pValue[1L]))
+subset(diag$reliability, Facet == "Rater",
+       select = c(HomogeneityBasis, df, pValue, InferenceStatus, InferenceReason))
+
+# Look for patterns shared by criteria scored on the same performance.
 s$rating_patterns$units
 s$rating_patterns$by_rater
 head(s$rating_patterns$by_criterion)
@@ -440,8 +475,9 @@ s$rating_patterns$residual_pairs
 s$rating_patterns$residual_gap
 pc <- diagnose_mfrm(fit, residual_pca = "facet")
 pc$residual_pca_by_facet$Criterion$pca$contribution
-\donttest{
+
 # Refitting a model for every draw can take time.
+# Expect a warning about unavailable PCAs. Inspect Reason below.
 # These 39 draws illustrate the counts. Upper95 is withheld.
 pc <- diagnose_mfrm(fit, pca_reps = 39L, pca_seed = 123L,
                     rater_facet = "Rater", criterion_facet = "Criterion")
@@ -450,7 +486,7 @@ reference <- summary(pc)$pca_reference
 reference[, c("Facet", "Requested", "Ready", "Usable", "UpperTail", "Reason")]
 summary(pc)$rating_patterns$residual_gap
 plot(pc, facet = "Criterion", type = "residual_pca")
-}
+
 # Preserve the stored double precision, including values next to an endpoint.
 tab <- s$fit_screen
 for (nm in c("Infit", "Outfit", "Lower", "Upper"))

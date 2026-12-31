@@ -3,6 +3,9 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     "review"), additional_plan = NULL, combined_score_cuts = NULL,
     calibration_reps = 0L, calibration_seed = NULL, shared_fraction = 0,
     severity_shift = 0) {
+    if (inherits(fit, c("mfrm_fit", "mfrm_testlet")) && !is.null(fit[["direction"]]) &&
+        !identical(fit$direction$decision, "higher"))
+        stop("classification_table() evaluates higher-is-passing logit and sum rules only. For lower Fair(M) cuts use mfrm_analysis(). Do not use a non-decision rubric for passing rates.", call. = FALSE)
     is_testlet <- inherits(fit, "mfrm_testlet")
     if (is_testlet) {
         .testlet_require_fit(fit)
@@ -303,21 +306,27 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     scores <- data.frame(Point = id, Theta = theta[id], SumScore = sequence(lengths(mass)) - 1L,
                          Probability = unlist(mass, use.names = FALSE), row.names = NULL)
     if (has_eap_pop) {
-        info_fn <- function(t) {
-            if (is_testlet) {
-                .mfrm_testlet_classification_point(t, tpars, score_cuts, operational_cuts)$information
-            } else {
-                mfrm_classification_response(t, offsets, step_cum_all, step_group0 = sg0,
-                    step_cat_min = step_min_vec, step_cat_max = step_max_vec, rating_min = 0,
-                    alpha = alpha, slope_formula = slope_formula)$information
+        # Keep the historical output slot. Only a sufficient total supports
+        # the same EAP decision for every pattern with that total.
+        eap_status <- if (is_testlet && (tpars$v1 > 0 || tpars$v2 > 0)) {
+            "eap_requires_testlet_patterns"
+        } else if (length(unique(alpha)) > 1L) {
+            "eap_requires_slope_patterns"
+        } else "available"
+        eap <- matrix(NA_real_, n, length(categories))
+        decisions <- NULL
+        if (eap_status == "available") {
+            decisions <- .mfrm_eap_decisions(mu_pop, sqrt(v_th), operational_cuts,
+                offsets, step_cum_all, sg0, step_min_vec, step_max_vec, alpha, slope_formula)
+            if (is.null(decisions)) eap_status <- "eap_integration_unresolved"
+            else if (anyNA(decisions$Category)) eap_status <- "eap_cut_unresolved"
+            else for (h in categories) {
+                idx <- decisions$SumScore[decisions$Category == h] + 1L
+                eap[, h] <- vapply(mass, function(p) sum(p[idx]), numeric(1))
             }
         }
-        eap_moments <- .mfrm_eap_normal_moments(theta, info_vec, mu_pop, v_th, info_fn)
-        eap <- matrix(NA_real_, n, length(categories))
-        usable <- is.finite(eap_moments$mu) & is.finite(eap_moments$sd) & eap_moments$sd > 0
-        for (i in which(usable))
-            eap[i, ] <- .mfrm_rudner_normal(eap_moments$mu[i], eap_moments$sd[i], operational_cuts)
         shrunk <- results(eap, "eap_normal")
+        shrunk$table$Status[] <- shrunk$probabilities$Status[] <- eap_status
     }
     cut_moments <- function(x) t(vapply(x, function(t) {
         if (is_testlet) {
@@ -403,7 +412,7 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             eap_marg <- data.frame(Method = "eap_normal")
             for (col in c("Accuracy", "Consistency", "Overclassification", "Underclassification"))
                 eap_marg[[col]] <- if (ok_m) sum(d_m[[col]] * w[d_m$Point]) else NA_real_
-            eap_marg$Status <- if (ok_m) "available" else "positive_weight_point_unavailable"
+            eap_marg$Status <- eap_status
             d_p <- eap_prb[theta_weights[eap_prb$Point] > 0, , drop = FALSE]
             out_j <- expand.grid(TrueCategory = categories, ObservedCategory = categories)
             ok_p <- all(d_p$Status == "available")
@@ -412,30 +421,32 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
                 take <- true[d_p$Point] == out_j$TrueCategory[j] & d_p$Category == out_j$ObservedCategory[j]
                 sum(d_p$Probability[take] * w[d_p$Point[take]])
             }, 0)
-            eap_joint <- data.frame(Method = "eap_normal", out_j,
-                Status = if (ok_p) "available" else "positive_weight_point_unavailable")
+            eap_joint <- data.frame(Method = "eap_normal", out_j, Status = eap_status)
         }
         eap_tab$SourceStatus <- rep(source$status, nrow(eap_tab))
         eap_prb$SourceStatus <- rep(source$status, nrow(eap_prb))
         eap_marg$SourceStatus <- rep(source$status, nrow(eap_marg))
         eap_joint$SourceStatus <- rep(source$status, nrow(eap_joint))
         eap_normal_out <- list(table = eap_tab, probabilities = eap_prb,
-            marginal = eap_marg, classification_matrix = eap_joint)
+            marginal = eap_marg, classification_matrix = eap_joint,
+            decisions = decisions, status = eap_status,
+            basis = if (eap_status == "available") "eap_by_category_sum" else "withheld")
     }
     notes <- c(
-        if (!is.null(source$person_record_hold)) paste0(
-            "Fitted person inference withheld (", source$person_record_hold,
-            "). These projections assume the specified hypothetical plan and local independence."),
         if (is.null(levels)) "Lee uses the sum after subtracting the rating minimum from each score. Rudner uses operational ability cuts in logits."
         else "Lee cutoffs and expected sums use zero-based category indices. See calibration$score_map for original grades. Rudner uses operational ability cuts in logits.",
         if (default_sum) "The number of cuts determines their spacing on the sum scale. Changing the logit values alone leaves these sum cuts unchanged.",
         if (identical(cfg_model, "GPCM")) "Under GPCM, Rudner SEM uses discrimination-weighted Fisher information.",
         if (is_testlet) "Under mfrm_testlet, Lee integrates the summed-score PMF over testlet random effects. Effective information E[I_b / (1 + sigma^2_b * I_b)] is a Laplace approximation whose SEM can be slightly conservative (by a few percent) when testlet variance is large.",
         if (has_eap_pop) paste0(
-            "Rudner normal assumes an approximately unbiased ability estimator and does not account for EAP posterior shrinkage; ",
-            "for cuts away from the cohort mean, EAP shrinkage lowers false passes above the mean and raises false fails (and vice versa below the mean). ",
-            if (is_testlet) "Inspect $eap_normal for the shrunk EAP approximation matching predict(..., type = 'decision') and score_mfrm_bundle()."
-            else "Inspect $eap_normal for the shrunk EAP approximation matching EAP person scores."),
+            "Rudner assumes an approximately unbiased estimator and ignores EAP posterior shrinkage. ",
+            if (eap_status == "available")
+                "The historical $eap_normal slot now uses attainable totals and integrated posterior means. Check $eap_normal$decisions against the operational cuts."
+            else paste0("EAP forecast withheld (", eap_status, "). ",
+                if (is.null(decisions) && grepl("patterns", eap_status))
+                    "Validate EAP decisions on complete response patterns. "
+                else "Check posterior integration and cut proximity. ",
+                "Lee remains a forecast for a separate sum rule.")),
         if (is_testlet) "SEM is inverse-information precision on the ability scale, conditional on fixed calibration and testlet random-effect integration."
         else "SEM is inverse-information precision on the ability scale, conditional on fixed calibration and local independence.",
         if (!is_testlet && .mfrm_is_penalized(fit)) "Calibration includes regularization or prior shrinkage; classification indices condition on those shrunken parameter estimates.",
@@ -495,6 +506,37 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
             paste(score_cuts, collapse = ", "))
         message(paste(c(plan_note, cut_note), collapse = " "))
     }
+    scope <- .mfrm_projection_scope(fit)
+    mark <- function(x, keys, basis = scope) {
+        for (key in intersect(keys, names(x)))
+            if (is.data.frame(x[[key]])) {
+                tab <- .mfrm_mark_projection(x[[key]], basis)
+                if (key %in% c("table", "by_theta", "marginal", "classification_matrix", "by_score")) {
+                    target <- switch(key, table = , by_theta = "at_theta",
+                        by_score = "given_initial_score", "weighted_population")
+                    tab$ForecastFor <- rep(target, nrow(tab))
+                    tab$RatingsPerPerson <- rep(nrow(plan), nrow(tab))
+                    if ("combined_decisions" %in% keys) {
+                        tab$CombinedRatingsPerPerson <- rep(nrow(plan) + nrow(additional_plan), nrow(tab))
+                        tab$Method <- rep(x$method, nrow(tab))
+                    }
+                }
+                x[[key]] <- tab
+            }
+        x
+    }
+    main <- c("table", "probabilities", "scores", "cuts", "marginal", "classification_matrix")
+    out <- mark(out, main)
+    if (!is.null(out$eap_normal)) out$eap_normal <- mark(out$eap_normal, c(main, "decisions"))
+    if (!is.null(out$additional)) {
+        paired <- scope
+        if (shared_fraction > 0) paired$basis <- "paired_quantile_scenario"
+        out$additional <- mark(out$additional, c("by_theta", "by_score", "marginal",
+            "initial_decisions", "combined_decisions"), paired)
+    }
+    out$notes <- c(.mfrm_projection_note(scope),
+        "Consistency compares decisions on two replications of the plan at the same ability. It does not measure agreement between criteria.",
+        out$notes)
     out
 }
 
@@ -722,42 +764,52 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
     pmf/sum(pmf)
 }
 
-.mfrm_eap_normal_moments <- function(theta, info_vec, mu_pop, v_th, info_fn) {
-    reuse <- length(theta) >= 25L &&
-        all(is.finite(theta)) &&
-        all(diff(theta) > 0) &&
-        all(is.finite(info_vec)) &&
-        min(theta) <= mu_pop &&
-        max(theta) >= mu_pop
-    if (reuse) {
-        g <- theta
-        I_g <- pmax(info_vec, 0)
-    } else {
-        lo <- min(c(theta, mu_pop))
-        hi <- max(c(theta, mu_pop))
-        g <- if (hi > lo) sort(unique(c(theta, seq(lo, hi, length.out = 25L)))) else lo
-        if (length(g) == 1L) {
-            I_tilde <- if (is.finite(info_vec[1L]) && info_vec[1L] > 0) info_vec[1L] else 0
-            eap_mu <- rep(mu_pop, length(theta))
-            eap_sd <- ifelse(is.finite(info_vec) & info_vec > 0,
-                (v_th * sqrt(info_vec)) / (1 + v_th * I_tilde), NA_real_)
-            return(list(mu = eap_mu, sd = eap_sd))
+# For independent common-slope ratings P(Y | sum, theta) is free of theta.
+# Consequently P(sum | theta) is a likelihood for the EAP of any such pattern.
+# Integrate under the fitted prior, independently of the evaluation points.
+.mfrm_eap_decisions <- function(mu, sigma, cuts, offsets, cumulative, group, lower, upper,
+                                alpha, slope_formula) {
+    lo <- lower[group + 1L]
+    hi <- upper[group + 1L]
+    totals <- seq.int(sum(lo), sum(hi))
+    # On the standard normal scale the negative log posterior curvature is
+    # bounded by 1 + sigma^2 * sum(a^2 * span^2 / 4). Resolve even narrow peaks.
+    a <- alpha %||% 1
+    precision <- sqrt(1 + sum((sigma * a * (hi - lo) / 2)^2))
+    m <- ceiling(24 * precision)
+    if (!is.finite(m) || m > .Machine$integer.max / 4) return(NULL)
+    z <- seq.int(-2 * m, 2 * m) * (6 / m)
+    pmf <- .mfrm_plan_grid_pmf(mu + sigma * z, offsets, cumulative, group, lower, upper,
+                               alpha, slope_formula, totals)
+    # Validate both quadrature resolution and truncation. Outside +/-12 SD
+    # each total probability is at most one, so the normal tails bound both
+    # the omitted prior mass and its first absolute moment.
+    w <- stats::dnorm(z)
+    w[c(1L, length(w))] <- w[1L] / 2
+    coarse <- w
+    coarse[seq.int(2L, length(w), 2L)] <- 0
+    mass <- drop(pmf %*% w)
+    if (any(mass <= 0)) return(NULL)
+    fine <- mu + sigma * drop(pmf %*% (w * z)) / mass
+    check <- mu + sigma * drop(pmf %*% (coarse * z)) / drop(pmf %*% coarse)
+    tail_bound <- 2 * (sigma * stats::dnorm(12) + abs(fine - mu) * stats::pnorm(-12)) /
+        (mass * (6 / m))
+    if (any(!is.finite(c(fine, check))) || any(diff(fine) <= 0) ||
+        any(abs(fine - check) + tail_bound > 1e-9)) return(NULL)
+    # For a common symmetric scale with opposing offsets, reflection about
+    # the prior mean fixes the middle total. Preserve this exact tie.
+    if (length(totals) %% 2L && length(unique(group)) == 1L) {
+        steps <- cumulative[group[1L] + 1L, seq.int(lo[1L], hi[1L]) + 1L]
+        eta <- sort(if (slope_formula == 1L) a * mu + offsets else a * (mu + offsets))
+        if (all(steps == rev(steps)) && all(eta == -rev(eta))) {
+            mid <- (length(totals) + 1L) / 2
+            fine[mid] <- check[mid] <- mu
         }
-        # Retain every integration node, evaluating only the added locations.
-        at <- match(g, theta)
-        I_g <- info_vec[at]
-        added <- is.na(at)
-        I_g[added] <- vapply(g[added], info_fn, numeric(1))
-        I_g[!is.finite(I_g) | I_g < 0] <- 0
     }
-    F_g <- c(0, cumsum(0.5 * (I_g[-length(I_g)] + I_g[-1L]) * diff(g)))
-    G_g <- F_g + (g - mu_pop) / v_th
-    F_i <- stats::approx(g, F_g, xout = theta, rule = 2)$y
-    eap_mu <- stats::approx(G_g, g, xout = F_i, rule = 2)$y
-    I_tilde <- stats::approx(g, I_g, xout = eap_mu, rule = 2)$y
-    eap_sd <- ifelse(is.finite(info_vec) & info_vec > 0,
-        (v_th * sqrt(info_vec)) / (1 + v_th * I_tilde), NA_real_)
-    list(mu = eap_mu, sd = eap_sd)
+    category <- .mfrm_point_category(fine, cuts)
+    other <- .mfrm_point_category(check, cuts)
+    category[!(fine %in% cuts) & (is.na(other) | category != other)] <- NA_integer_
+    data.frame(SumScore = totals, Estimate = fine, Category = category)
 }
 
 .mfrm_rudner_normal <- function(theta, sem, operational_cuts) {
@@ -1009,7 +1061,8 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     out
 }
 
-.mfrm_additional_ratings <- function(fit, initial, extra, truth, cuts, sum_cuts, combined_cuts, weighted) {
+.mfrm_additional_ratings <- function(fit, initial, extra, truth, cuts, sum_cuts, combined_cuts, weighted,
+                                     reduction_only = FALSE) {
     is_testlet <- inherits(fit, "mfrm_testlet")
     plan <- initial$rating_plan
     # A bootstrap refit changes response probabilities but not the scoring rules in use.
@@ -1031,8 +1084,10 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     next_cat <- matrix(after$Category[outer(before$SumScore, sums, "+") - min(after$SumScore) + 1L],
                        nrow = nrow(before))
     old_cat <- before$Category
-    up <- next_cat > old_cat
-    down <- next_cat < old_cat
+    if (!reduction_only) {
+        up <- next_cat > old_cat
+        down <- next_cat < old_cat
+    }
     pop <- initial$population
     # The pilot rule stays fixed. A severity increase lowers the response logit.
     redraw_initial <- !is.null(initial$additional) || shift[["initial"]] != 0
@@ -1048,7 +1103,10 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
 
     metrics <- c("ErrorBefore", "ErrorAfter", "Corrected", "Worsened", "Up", "Down",
                  "OverBefore", "UnderBefore", "OverAfter", "UnderAfter")
-    by_theta <- matrix(0, nrow(pop), length(metrics), dimnames = list(NULL, metrics))
+    # The bootstrap retains only the net reduction overall and by starting
+    # score. Keep the corrected and worsened masses separate until the end.
+    if (reduction_only) metrics <- c("Corrected", "Worsened")
+    else by_theta <- matrix(0, nrow(pop), length(metrics), dimnames = list(NULL, metrics))
     joint <- matrix(0, nrow(before), length(metrics), dimnames = list(NULL, metrics))
     # Reuse one response calculation per block of ability points. Columns
     # remain in population order, even for repeated or unsorted values.
@@ -1069,23 +1127,27 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
         p <- extra_mass[, i]
         wrong <- old_cat != truth[i]
         wrong_after <- next_cat != truth[i]
-        conditional <- cbind(wrong, wrong_after %*% p, (wrong & !wrong_after) %*% p,
-                             (!wrong & wrong_after) %*% p, up %*% p, down %*% p,
-                             old_cat > truth[i], old_cat < truth[i],
-                             (next_cat > truth[i]) %*% p, (next_cat < truth[i]) %*% p)
+        corrected <- wrong & !wrong_after
+        worsened <- !wrong & wrong_after
+        conditional <- cbind(corrected %*% p, worsened %*% p)
+        if (!reduction_only)
+            conditional <- cbind(wrong, wrong_after %*% p, conditional, up %*% p, down %*% p,
+                                 old_cat > truth[i], old_cat < truth[i],
+                                 (next_cat > truth[i]) %*% p, (next_cat < truth[i]) %*% p)
         conditional[!available, ] <- NA_real_
         mass <- conditional * p0[, i]
         if (shared > 0) {
             paired <- .mfrm_shared_totals(p0[, i], p)
-            coupled <- cbind(wrong * p0[, i], rowSums(paired * wrong_after),
-                rowSums(paired * (wrong & !wrong_after)), rowSums(paired * (!wrong & wrong_after)),
-                rowSums(paired * up), rowSums(paired * down),
-                (old_cat > truth[i]) * p0[, i], (old_cat < truth[i]) * p0[, i],
-                rowSums(paired * (next_cat > truth[i])), rowSums(paired * (next_cat < truth[i])))
+            coupled <- cbind(rowSums(paired * corrected), rowSums(paired * worsened))
+            if (!reduction_only)
+                coupled <- cbind(wrong * p0[, i], rowSums(paired * wrong_after), coupled,
+                    rowSums(paired * up), rowSums(paired * down),
+                    (old_cat > truth[i]) * p0[, i], (old_cat < truth[i]) * p0[, i],
+                    rowSums(paired * (next_cat > truth[i])), rowSums(paired * (next_cat < truth[i])))
             mass <- (1 - shared) * mass + shared * coupled
         }
         mass[p0[, i] == 0, ] <- 0
-        by_theta[i, ] <- colSums(mass)
+        if (!reduction_only) by_theta[i, ] <- colSums(mass)
         if (weighted && pop$NormalizedWeight[i] > 0)
             joint <- joint + pop$NormalizedWeight[i] * mass
     }
@@ -1104,6 +1166,13 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
         pr <- as.vector(p0 %*% pop$NormalizedWeight)
         conditional <- joint / pr
         conditional[pr == 0, ] <- NA_real_
+        if (reduction_only) {
+            totals <- colSums(joint)
+            net <- totals[[1L]] - totals[[2L]]
+            return(list(marginal = list(ErrorReduction = net,
+                            Status = if (is.finite(net)) "available" else "wle_unavailable"),
+                        by_score = list(ErrorReduction = conditional[, 1L] - conditional[, 2L])))
+        }
         by_score <- data.frame(before[intersect(c("SumScore", "RawSum", "WLE", "Category"), names(before))],
                                Probability = pr, finish(conditional))
         by_score$Status[pr == 0] <- "zero_probability"
@@ -1137,6 +1206,8 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
         list(summary = tab, replicates = draws, by_score = by_score, seed = seed,
              rng_kind = RNGkind(), method = "fixed_decisions_percentile", quantile_type = 6L)
     }
+    reason <- .mfrm_record_reason(fit)
+    if (nzchar(reason)) return(output(reason))
     if (fit$method != "MML" || !is.null(fit$facets$MLEEstimate) || !initial$source$ready)
         return(output("Requires a ready MML calibration without empirical Bayes adjustment."))
     if (!is.finite(tab$ErrorReduction))
@@ -1154,7 +1225,8 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
             x$Ready <- isTRUE(f$readiness$ready)
             if (x$Ready) {
                 z <- .mfrm_additional_ratings(f, initial, a$rating_plan, truth, NULL,
-                    if (a$method == "lee_sum") initial$cuts$ScoreCut, a$combined_score_cuts, TRUE)
+                    if (a$method == "lee_sum") initial$cuts$ScoreCut, a$combined_score_cuts, TRUE,
+                    reduction_only = TRUE)
                 x$ErrorReduction <- z$marginal$ErrorReduction
                 x$Conditional[1L, ] <- z$by_score$ErrorReduction
                 if (!is.finite(x$ErrorReduction)) x$Reason <- z$marginal$Status

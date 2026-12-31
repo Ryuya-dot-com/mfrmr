@@ -1,8 +1,10 @@
-#' Generate ratings from known predictors and step thresholds
+#' Simulate rubric scores from known abilities, severities and steps
 #'
-#' Draw one score per planned rating under a rating scale model (RSM) or
-#' partial credit model (PCM). Use this when you know the generating values.
-#' For an existing calibration, use \code{simulate(fit)}.
+#' How would a stricter rater change the scores on a given rubric?
+#' Supply one predictor (`eta`) in logits per planned rating, with shared
+#' step thresholds for a rating scale model (RSM) or one row of steps per
+#' rating for a partial credit model (PCM). The result is a vector of grades
+#' in the same order as the predictors. For a fitted model, use `simulate(fit)`.
 #'
 #' @param eta Finite numeric vector of linear predictors in logits, one per
 #'   rating. For example, subtract rater severity and criterion difficulty
@@ -39,18 +41,31 @@
 #'   the same generated scores, with the declared category range even
 #'   if some scores never occur. Changing the population assumptions can
 #'   change person estimates and classifications.
+#'
+#'   A matched draw holds the random part constant to illustrate a change
+#'   in the predictor. To study independent ratings, draw separate uniforms
+#'   for each rating or omit `uniforms`. Use `set.seed()` before drawing
+#'   samples when the simulation must be reproducible.
 #' @examples
-#' # One performance, two raters. Hold the random draw fixed to isolate severity.
-#' eta <- 0.5 - c(0, 1)
-#' simulate_mfrm_ratings(eta, c(-1, 0, 1), rating_min = 1, uniforms = c(.5, .5))
-#' # The stricter rater gives a 2 instead of a 3 in this draw.
-#' # The same draw on a four-category half-point scale gives 2 and 1.5.
-#' simulate_mfrm_ratings(eta, c(-1, 0, 1), uniforms = c(.5, .5),
-#'                       rating_levels = seq(1, 2.5, by = 0.5))
+#' # One performance, two raters. A larger severity lowers the predictor.
+#' severity <- c(0, 1)
+#' eta <- 0.5 - severity
+#' marks <- simulate_mfrm_ratings(eta, c(-1, 0, 1), rating_min = 1,
+#'                                uniforms = c(.5, .5))
+#' data.frame(severity, eta, marks)
+#'
+#' # Keep the same draws. Only the labels change, from 3 and 2 to 2 and 1.5.
+#' grades <- seq(1, 2.5, by = .5)
+#' half <- simulate_mfrm_ratings(eta, c(-1, 0, 1), uniforms = c(.5, .5),
+#'                               rating_levels = grades)
+#' half
+#' stopifnot(all(half == grades[marks]))
+#'
 #' # Each row may instead use its own steps.
 #' steps <- rbind(c(-1, 0, 1), c(-1, .2, .8))
 #' simulate_mfrm_ratings(eta, steps, rating_min = 1, uniforms = c(.5, .5))
-#' # Two criteria, each scored by both raters. Keep the first rater on both.
+#'
+#' # Two criteria, each scored by both raters. Retain rater 1 on both.
 #' index <- c(1, 3)
 #' eta <- rep(eta, 2)
 #' thresholds <- steps[c(1, 1, 2, 2), ]

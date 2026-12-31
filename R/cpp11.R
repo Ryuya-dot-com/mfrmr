@@ -107,3 +107,7 @@ mfrm_cpp_row_predictions <- function(eta, steps, group, lower, upper, rating_min
 mfrm_cpp_expected_agreement <- function(groups, scores, probs) {
   .Call(`_mfrmr_mfrm_cpp_expected_agreement`, groups, scores, probs)
 }
+
+mfrm_cpp_centered_trace <- function(V, means, grand, groups) {
+  .Call(`_mfrmr_mfrm_cpp_centered_trace`, V, means, grand, groups)
+}

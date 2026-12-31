@@ -31,7 +31,7 @@
         if (is.character(x)) .mfrm_sort_radix(unique(x)) else sort(unique(x))
     })
     expected_cells <- prod(lengths(levels_by_id))
-    n_dup <- sum(duplicated(data[ids]))
+    n_dup <- sum(.mfrm_cell_duplicates(data[ids]))
     if (n_dup > 0L || expected_cells != nrow(data)) {
         n_miss <- max(0L, as.integer(expected_cells - (nrow(data) - n_dup)))
         stop(sprintf("Fixed facets require a complete crossed design with exactly one row per cell. Check gaps, duplicates and nesting (observed %d rows vs %.0f expected cells; %d duplicate row(s), %d missing cell(s)). ",

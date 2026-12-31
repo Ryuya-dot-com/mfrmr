@@ -42,9 +42,8 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
         person_totals = data.frame(Person = prep$levels$Person[as.integer(names(persons))], Total = totals,
             Maximum = maximum, Extreme = extreme, row.names = NULL))
 }
-.mfrm_cml_design_cache <- function(enc, lay) {
-    q <- lay$n_xi
-    if (!q) return(NULL)
+
+.mfrm_cml_cells <- function(enc, lay) {
     keys <- do.call(paste, c(as.list(as.data.frame(enc$facet_mat0)), list(enc$step_group0)))
     cell <- match(keys, unique(keys))
     first <- match(seq_len(max(cell)), cell)
@@ -65,6 +64,16 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
         for (j in seq_len(lay$step_len)) step_part[-1L, j] <- -cumsum(increments[, j])
         cbind(out, step_part)
     })
+    list(cell = cell, min_score = min_score, features = features)
+}
+
+.mfrm_cml_design_cache <- function(enc, lay) {
+    q <- lay$n_xi
+    if (!q) return(NULL)
+    design <- .mfrm_cml_cells(enc, lay)
+    cell <- design$cell
+    min_score <- design$min_score
+    features <- design$features
     people_all <- split(seq_along(cell), factor(enc$person0, levels = seq.int(0L, enc$n_person - 1L)))
     rosters_all <- lapply(people_all, function(i) if (length(i)) sort(cell[i]) else integer(0))
     r_keys <- vapply(rosters_all, paste, "", collapse = ",")
@@ -247,10 +256,11 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
         return(list(detected = FALSE, status = "information_unavailable"))
 
     cache <- enc$cml_cache
+    design <- cache %||% .mfrm_cml_cells(enc, lay)
+    cell <- design$cell
+    min_score <- design$min_score
+    features <- design$features
     if (!is.null(cache)) {
-        cell <- cache$cell
-        min_score <- cache$min_score
-        features <- cache$features
         keep_p <- which(fit$person$ObsCount > 0 & fit$person$ExtremeFlag == 0L)
         if (!length(keep_p)) return(list(detected = FALSE, status = "information_unavailable"))
         people <- cache$people_all[keep_p]
@@ -269,26 +279,6 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
         by_roster <- split(seq_len(n_people), r_keys_sub)
         totals <- as.integer(rowsum(k_sub, p_grp_sub, reorder = TRUE))
     } else {
-        keys <- do.call(paste, c(as.list(as.data.frame(enc$facet_mat0)), list(enc$step_group0)))
-        cell <- match(keys, unique(keys))
-        first <- match(seq_len(max(cell)), cell)
-        location <- do.call(cbind, lapply(seq_along(enc$facets), function(f) {
-            .mfrm_facet_basis(enc, f)[enc$facet_mat0[first, f] + 1L, , drop = FALSE] *
-                enc$facet_signs[f]
-        }))
-        K <- enc$n_cat - 1L
-        step <- .mfrm_step_basis(enc, lay)
-        group <- enc$step_group0[first] + 1L
-        min_score <- enc$step_cat_min[group]
-        max_score <- enc$step_cat_max[group]
-        features <- lapply(seq_along(first), function(i) {
-            k <- seq.int(0L, max_score[i] - min_score[i])
-            out <- outer(k, location[i, ])
-            increments <- step[(group[i] - 1L) * K + min_score[i] + k[-1L], , drop = FALSE]
-            step_part <- matrix(0, length(k), lay$step_len)
-            for (j in seq_len(lay$step_len)) step_part[-1L, j] <- -cumsum(increments[, j])
-            cbind(out, step_part)
-        })
         people <- split(seq_along(cell), factor(enc$person0))
         people <- people[vapply(people, function(rows)
             fit$person$ExtremeFlag[enc$person0[rows[1L]] + 1L] == 0L, logical(1))]

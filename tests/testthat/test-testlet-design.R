@@ -146,6 +146,24 @@ test_that("the saved example uses the same ratings and calibration as the live t
   expect_equal(saved[fields], live[fields], tolerance = 1e-6)
 })
 
+test_that("a successful exit can still fail the projected gradient check", {
+  m <- make_rater_testlet("example_core")
+  m$checks$ConvergenceCode <- 0L
+  m$checks$MaxProjectedGradient <- 0.0005
+  m$checks$OptimizerReady <- FALSE
+  m$readiness <- list(ready = FALSE, status = "review_required",
+                      reason_codes = c("optimizer_not_converged", "information_unavailable"))
+  saved <- unserialize(serialize(m, NULL))
+  s <- summary(saved)
+  expect_true(s$overview$Converged)
+  expect_false(s$overview$InferenceReady)
+  expect_false(any(s$variance_intervals$Interval))
+  expect_output(print(saved), "maximum projected gradient.*below 0.0005")
+  expect_output(print(s), "Intervals withheld")
+  saved$checks$ConvergenceCode <- 1L
+  expect_false(any(grepl("optimizer reported success", capture.output(print(saved)))))
+})
+
 test_that("variance intervals distinguish design constraints, zero, and the search limit", {
   m <- make_rater_testlet("example_core")
   sm <- summary(m, level = .90, se_type = "sandwich")

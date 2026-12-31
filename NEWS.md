@@ -1,6 +1,178 @@
-# mfrmr 0.4.25
+# mfrmr 0.4.26
 
 Unreleased.
+
+- Marginal estimation and testlet integration reuse calculations within
+  a fit. Prediction and repeated-rating checks avoid duplicate work on
+  matching rows without dropping observations.
+- Refining the quadrature grid reuses the category support check for the
+  same RSM or PCM fit. Generalizability analyses avoid duplicate matrix
+  calculations, and the viewer waits to draw plots until you open their tabs.
+- Markdown and HTML reports now build only the requested style. APA
+  reports compute REML variance intervals once and write each figure once.
+- The worked examples for classification, diagnostics, testlets and
+  scoring bundles now include their extended steps in ordinary runs.
+- Start a calibration in a local browser with `mfrmr_viewer()` and the
+  optional `shiny` package (1.7.0 or later). Try simulated examples
+  including separate rater teams, repeated ratings and incomplete
+  assignments. Save the example ratings as a CSV template.
+- Use **Data audit** to trace retained and excluded rows. Supply an
+  optional assignment plan to distinguish absent rows from missing scores
+  and check for extra records. Download the full audit as CSV.
+- In R, inspect `summary(fit)$inference_guide` for a plain-language
+  explanation and a suggested action for each calibration or unit
+  interval check. The original status and reason codes are retained.
+- Open **First Read** to review the overall fit, individual intervals,
+  selected RSM or PCM contrasts and local bias separately. Keep multiple
+  comparisons across selections. The intervals are pointwise. Check
+  **Analysis history** for choices and runs on the current input.
+- **Anonymize all columns before import.** The HTML report, R script
+  and Quarto source include the full ratings and any assignment plan,
+  including unused columns. Saving the report preserves the current
+  results. Running the script or rendering the Quarto document repeats
+  the analysis with the final settings. Rendering in the viewer requires
+  the Quarto CLI, `knitr` and `rmarkdown`.
+- After choosing a unit and score in the viewer, review the remaining
+  facet columns and their level counts. Enter a complete list of allowed
+  scores for decimal or uneven grades. Review raw score summaries and
+  frequencies before fitting and in the report. Question marks open
+  interpretation help. The R script recreates the summaries.
+- See the assignment network and check which location effects can be
+  separated before fitting. Inspect a Wright map, category curves, fit
+  diagnostics and FACETS-style measures. Run a local bias analysis for
+  two facets to include the cells and pairwise comparisons in the report.
+  With `openxlsx`, save FACETS-style tables in an Excel workbook.
+- Explain the one-performance assumption when the assignment check
+  uses the person ID as the response ID. When both overlap counts agree,
+  remind readers to check whether different versions have distinct IDs.
+- For testlet models, explain when a successful optimizer exit still
+  fails the projected gradient check for inference. The numerical checks
+  and interval availability are unchanged.
+- When a performance ID is supplied, print the number of rater groups
+  linked by shared performances alongside the person links. Explain how
+  to specify the scorer and check recording overlap when moving from
+  assignment checks to fitting. The calibration model is unchanged.
+- Count people by retained panel length in `summary(fit)$panel_size`,
+  workflow summaries and `mfrm_contrasts()`. Distinguish fixed abilities
+  and ordinary JML calibration counts. Explain short-series risks for
+  JML and Jeffreys JML in estimates, reports and individual cards.
+  Limit the EAP tail warning to EAP scoring. Interval calculations and
+  tolerance decisions are unchanged.
+- Withhold ability-only GMFRM facet drift until the analyst has
+  verified a common ability zero. Report conflicts between fixed
+  anchors and reject incompatible score labels across waves. Keep
+  original rubric bounds when linking cohorts, including unused endpoints.
+- Explain how assignment and estimated abilities affect centrality
+  screens and why additional people alone may leave JML bias in a
+  short panel. Distinguish CML conditioning from the scope of the
+  Jeffreys implementation.
+- Add optional sensitivity intervals for MML discriminations in
+  `confint()`. Use `component = "slopes"`, `se_type = "sandwich"` and
+  `adjustment = "CR1S"` for a square-root interval with person-based
+  degrees of freedom. Use `adjustment = "CR1p"` for log limits with a
+  normal reference and a variance multiplier based on the number
+  of independent people and free parameters. Both are approximate.
+  Existing interval defaults are unchanged.
+
+- Keep the rubric and decision rule when linking cohorts. A conflicting
+  direction stops the analysis. Recreate earlier links if their labels
+  or rules were lost. Reports preserve factor IDs and identify which
+  group is subtracted in mean-score comparisons.
+- Check cutoff probabilities for concentrated posteriors and recheck
+  numerical integration along testlet variance profiles. Respect JML
+  iteration limits. Keep common anchor shifts out of the CML objective.
+- Apply the person-fit correction only to estimated abilities. Withhold
+  covariate tests when inference is unavailable. Identify pairwise
+  Wald tests separately from omnibus likelihood-ratio tests.
+- Preserve the requested drift SE, D-study target and interval method.
+  Protect sparse cell counts from ID collisions and check covariance
+  projections and mean-square bounds after changes of unit.
+- Suppress category curves that depend on unavailable discriminations.
+  For a labeled rubric, reference comparisons describe scores above
+  and below the reference. Recheck code that used the former
+  severity labels.
+
+- Compare GMFRM discrimination within each facet. Summaries, plots and
+  reports show its geometric mean in the fitted unit. The slope table
+  from `tidy()` adds `family_gm`, `relative_slope` and `scale_constraint`.
+  Intervals apply to the fitted slope only. The plots drop absolute
+  quality bands and mark unavailable intervals.
+- Withhold GMFRM slope comparisons and fair scores at a structural
+  likelihood boundary or with unidentified steps. Check the declared
+  categories and the facet that carries the steps before interpreting a fit.
+
+- Describe the low and high endpoints of a rubric with `direction`.
+  Named scales default to no pass/fail decision. Workflows can use inclusive
+  upper or lower Fair(M) rules. Without labels, existing higher-passes cuts
+  are preserved. Reports and plots explain the direction of ratings.
+- Rater plots, agreement and contrasts respect the recorded rater role
+  and rubric. Interactive plots retain the endpoints and flag meanings.
+  Companion testlet decisions and fixed scoring inherit the rubric.
+  Bundles with labels use format 4. Recreate older bundles to carry
+  a lower-passes or no-decision rule into scoring.
+- Withhold sandwich inference and dependent DFF splits when the target
+  depends on a single person. Apply the same check to population coefficients
+  and preserve supported contrasts. Keep estimable group comparisons when
+  subsetting a population design.
+- Recheck G studies against the recorded original ratings, including
+  zero-weight rows. When recovering missing scores, check the known grades
+  before releasing a recommendation.
+- Use `summary(wf)$category_use`, `tidy(wf, "category_use")` and
+  `plot(wf, "category_use")` to compare the full rubric with grades used
+  by each rater. Rater cards respect the assigned threshold ladders.
+- Withhold MML likelihood-ratio DFF tests when the specified mean design
+  cannot preserve a common location under a change of reference group.
+  Refit affected analyses from the original ratings. Respect single-person
+  support in sandwich inference and the units of testlet contrasts.
+  Preserve both fixed and withheld reasons in population intervals.
+- Apply consistent ID checks in planning and G studies. Check recovered
+  ratings against the original roster before aggregating fixed facets.
+  Isolate invalid batch columns before inferring the common grade range.
+- Count adjacent agreement in rubric steps and handle roundoff in weighted
+  agreement and missingness summaries. Reject non-finite scores other than
+  missing values. Reduce allocation for sparse rater overlap and long scales.
+
+- Index the fields of each incoming model specification during native
+  conversion. Within one DFF purification, reuse repeated split fits
+  while recomputing the tests and multiplicity adjustments for each round.
+
+- Recheck informative links for each MML score column in batch fits.
+  A shared assignment can lose its only link when a total is extreme.
+  Rerun affected batches to replace stored summaries.
+- Retain the direction of facet locations in tidy output, the decision
+  method in additional-rating forecasts and the distinction between
+  calibration, person intervals and applicable rater checks in summaries.
+
+- Separate point decisions, calibration and record checks in person tables,
+  reports and plots. Unverified scoring records now trigger review for person
+  inference. Keep the common logit cut and each person's model screen
+  separate from horizontal Real SE bars.
+- Label conditional classification, information and panel projections with
+  their assumptions and record restrictions. Show each testlet certainty
+  threshold and distinguish it from the logit decision rule.
+- Identify common shifts lost to alignment and label artificial occasions.
+  Remove the null screening spread as an interval for observed change.
+- Show required ratings, fixed criteria and point selection rules in design
+  studies. Apply the same record restrictions to direct D-studies of a fit.
+
+- Distinguish changes at fitted waves from future increments in drift
+  output. Report the interval basis and show how to estimate a planned
+  two-wave change by joint CML with stable references. Change tables for
+  CML now include the non-extreme overlap count.
+- Evaluate EAP decisions at attainable totals under common slopes and
+  conditional independence. The plotting grid no longer defines the prior.
+- Account for constraints and covariance in facet homogeneity tests.
+  Withhold tests without an estimable joint comparison.
+- Check whether task and rater changes can be separated at each occasion.
+  Report unsupported contrasts without declaring stability.
+- Carry declared halo effects into precision estimates, local tests and
+  reports. Withhold G and D studies based on compromised rating records.
+- Show unused grades in the original rubric units, including fractional grades.
+
+- Start with `?mfrmr` to choose a function by the question you need to
+  answer. Examples use the bundled ratings and show which output to
+  inspect before drawing a conclusion. The migration notes distinguish
+  earlier calls from the recommended syntax for new analyses.
 
 - Withhold affected calibration intervals, contrasts and anchors after
   score-dependent loss or missing initial marks used for selection.

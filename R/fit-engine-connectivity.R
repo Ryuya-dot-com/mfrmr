@@ -46,12 +46,24 @@
   bridge_persons
 }
 
+# Each person-rater pair has a distinct integer key while the whole
+# product fits in a double. Preserve the first row for every observed pair.
+.mfrm_distinct_links <- function(enc, j) {
+  n <- as.double(length(enc$person_levels))
+  r <- enc$facet_mat0[, j]
+  key <- if (n * length(enc$facet_levels[[j]]) <= 2^53)
+    enc$person0 + n * r else paste(enc$person0, r)
+  !duplicated(key)
+}
+
 .mfrm_rater_linkage <- function(enc, facet, network = FALSE, rater_panels = NULL,
-                                peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL) {
+                                peer_ids = NULL, peer_groups = NULL, peer_benchmarks = NULL,
+                                distinct = .mfrm_distinct_links(enc, j)) {
   j <- match(facet, enc$base_facets)
   if (!length(j) || is.na(j)) return(NULL)
-  edges <- unique(data.frame(Person = enc$person_levels[enc$person0 + 1L],
-                             Rater = enc$facet_levels[[j]][enc$facet_mat0[, j] + 1L]))
+  edges <- data.frame(Person = enc$person_levels[enc$person0 + 1L],
+                      Rater = enc$facet_levels[[j]][enc$facet_mat0[, j] + 1L])
+  if (!all(distinct)) edges <- edges[distinct, , drop = FALSE]
   audit <- mfrm_bipartite_components(edges, "Rater", "observed",
                                      include_membership = !is.null(rater_panels))
   n_components <- audit$summary$Components
@@ -78,15 +90,16 @@
   out
 }
 
-.mfrm_warn_rater_linkage <- function(enc) {
-  facet <- infer_default_rater_facet(enc$base_facets)
+.mfrm_warn_rater_linkage <- function(enc, facet = NULL) {
+  facet <- facet %||% enc[["rating_records"]]$rater %||% infer_default_rater_facet(enc$base_facets)
+  if (!is.character(facet) || length(facet) != 1L) return(invisible(NULL))
   j <- match(facet, enc$base_facets)
   if (!length(j) || is.na(j)) return(invisible(NULL))
   # Two people rated by every rater keep the graph connected after any one removal.
-  distinct <- !duplicated(paste(enc$person0, enc$facet_mat0[, j]))
+  distinct <- .mfrm_distinct_links(enc, j)
   counts <- tabulate(enc$person0[distinct] + 1L)
   if (sum(counts == length(enc$facet_levels[[j]])) >= 2L) return(invisible(NULL))
-  linkage <- .mfrm_rater_linkage(enc, facet)
+  linkage <- .mfrm_rater_linkage(enc, facet, distinct = distinct)
   if (linkage$n_components > 1L) {
     warning("The Person-by-", linkage$facet, " graph has ", linkage$n_components,
             " components with no shared persons between them. Cross-component comparisons rely on calibration assumptions or anchors.",
@@ -307,7 +320,9 @@ check_mfrm_connectivity <- function(data,
     }
   }
 
-  for (pass in seq_len(10L)) {
+  # Every changing pass removes at least one row. A long chain can
+  # require more than ten passes to reach the informative subdesign.
+  for (pass in seq_len(n_obs)) {
     if (!any(keep)) break
     changed <- FALSE
     if (pass == 1L && !is.null(person_extreme_flag) && length(person_extreme_flag) == n_tot) {
@@ -680,7 +695,7 @@ check_mfrm_connectivity <- function(data,
   if (n_groups == ncol(design) && qr(profile_design)$rank == n_groups) {
     for (f in seq_along(enc$base_facets)) {
       fnm <- enc$base_facets[f]
-      if (enc$facet_n_levels[f] >= 2L && enc$facet_noncenter[f] == 0L &&
+      if (enc$facet_dummy[f] == 0L && enc$facet_n_levels[f] >= 2L && enc$facet_noncenter[f] == 0L &&
           all(enc$anchor_fixed[[f]] == 0L) && is.null(enc$group_anchor_meta[[fnm]]) &&
           is.null(enc$explanatory_meta[[fnm]]) &&
           strict_edge(enc$facet_mat0[, f] + 1L)) {

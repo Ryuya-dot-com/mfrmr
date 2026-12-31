@@ -12,7 +12,7 @@
     f <- through[k]
     name <- if (f == 0L) enc$person_col else enc$base_facets[f]
     id <- if (f == 0L) enc$person0 else enc$facet_mat0[, f]
-    distinct <- !duplicated(data.frame(level = id, rater = rater))
+    distinct <- !.mfrm_cell_duplicates(data.frame(level = id, rater = rater))
     counts <- tabulate(id[distinct] + 1L)
     first <- rater[match(id, id)]
     other <- which(distinct & first != rater)

@@ -158,10 +158,7 @@
     }
     out$Validation[!is.finite(out$Lower) | !is.finite(out$Upper)] <- "No interval supplied"
     rownames(out) <- NULL
-    attr(out, "weights") <- weights
-    attr(out, "assumption") <- "normal"
-    attr(out, "source_design") <- g$design[c("facets", "counts", "method", "balanced", "complete", "score_convention")]
-    attr(out, "source_rows") <- g$data_usage$counts
+    out <- .mfrm_mvgt_interval_source(out, g, weights)
     attr(out, "source_data") <- g$data
     attr(out, "pivot") <- pivot
     attr(out, "notes") <- c("One-facet G intervals condition on the observed assignment and remove the entire facet incidence. Independent normal Person effects, independent homoskedastic normal residuals and positive residual variance are required. Missingness or assignment must preserve these assumptions. Future plans remain complete balanced ratings.",

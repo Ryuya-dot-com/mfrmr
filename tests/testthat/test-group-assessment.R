@@ -276,3 +276,28 @@ test_that("unequal groups and incomplete crossing factor over groups", {
   expect_equal(both$logLik, ga_pair(a)$logLik + ga_pair(b)$logLik)
   expect_equal(both$persons$phi_var, c(ga_pair(a)$persons$phi_var, ga_pair(b)$persons$phi_var))
 })
+
+test_that("repeated member patterns retain every group contribution and derivative", {
+  steps <- list(S = c(-.9, .3), T = c(-.9, .3), G = c(-.9, .3), H = c(-.9, .3))
+  d <- expand.grid(Criterion = names(steps), Person = letters[1:6], stringsAsFactors = FALSE)
+  d$Group <- ifelse(d$Person %in% letters[1:3], "first", "second")
+  d$Rater <- "x"
+  d$Score <- 1
+  d$Score[d$Person %in% c("c", "f") & d$Criterion == "H"] <- 2
+  d$Rater[d$Person == "f" & d$Criterion == "T"] <- "y"
+  # Alternate the two loadings and separate members with identical records.
+  mixed <- d[order(match(d$Person, c("a", "c", "b", "d", "f", "e")),
+                   match(d$Criterion, c("T", "G", "S", "H"))), ]
+  for (sd in c(0, .65)) {
+    fit <- function(x) .mfrm_ga_fixed(x, steps, c(x = -.25, y = .4), c("G", "H"), sd,
+                                      quad_points = 9L, verify_quadrature = FALSE,
+                                      variance_score = TRUE)
+    a <- fit(d)
+    b <- fit(mixed)
+    expect_equal(a$groups, b$groups, tolerance = 1e-12)
+    expect_equal(a$variance_score, b$variance_score, tolerance = 1e-12)
+    b_people <- b$persons[match(a$persons$Person, b$persons$Person), ]
+    row.names(b_people) <- NULL
+    expect_equal(a$persons, b_people, tolerance = 1e-12)
+  }
+})

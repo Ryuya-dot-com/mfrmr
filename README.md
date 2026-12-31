@@ -5,7 +5,12 @@ A rater's average can be low because they score strictly, because they saw
 weaker performances, or both. `mfrmr` uses a many-facet Rasch model in R
 to estimate rater severity, examinee ability and criterion difficulty together.
 
-[Get started](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html) · [Visual gallery](https://ryuya-dot-com.github.io/mfrmr/articles/visual-gallery.html) · [Guides by task](https://ryuya-dot-com.github.io/mfrmr/articles/index.html)
+[Get started on the published site](https://ryuya-dot-com.github.io/mfrmr/articles/get-started.html) · [Visual gallery](https://ryuya-dot-com.github.io/mfrmr/articles/visual-gallery.html) · [Guides by task](https://ryuya-dot-com.github.io/mfrmr/articles/index.html)
+
+Check `packageVersion("mfrmr")` and open `vignette("mfrmr-get-started", package = "mfrmr")`
+for the guide bundled with your installation. The published site can describe
+an earlier version. Match the estimator as well as the data when comparing
+examples. The current introductory guide uses MML. The 0.4.5 web guide used JML.
 
 Before interpreting a rater difference, check how work was assigned,
 whether the first score triggered a second reading, and whether ratings
@@ -13,14 +18,48 @@ on different criteria share a common judgment. These affect the
 population model, the conditional likelihood and the uncertainty of the
 comparison, respectively.
 
+Check `summary(fit)$panel_size` before interpreting a narrow interval.
+It shows how many people received each number of ratings. If most have
+only two ratings, adding people alone can leave substantial JML bias.
+Compare estimates on the same ratings under supported methods and
+review the assumptions. See the paired example in `?fit_mfrm`.
+
+For a GMFRM analysis, use `tidy(fit, "slopes")` to see how the scale
+was set. Compare `relative_slope` within a single facet. The ratio describes
+how steeply ratings change with ability. It does not grade rater quality.
+Check `inference_status` before using intervals for the fitted slopes.
+For a sparse panel of independent people, compare ordinary MML limits
+with `confint(fit, component = "slopes", se_type = "sandwich", adjustment = "CR1S")`.
+Use `adjustment = "CR1p"` for a log-scale sensitivity check in place
+of the square-root calculation. Prespecify the comparison and check
+coverage and width for your design. See `?confint.mfrm_fit` for assumptions.
+
+Before comparing waves with `detect_anchor_drift()`, verify the same
+rubric and score direction. With `ability_only` slopes, a common ability
+zero needs external evidence. Read `Status` before interpreting a change.
+A narrow score range alone cannot diagnose a rater's central tendency.
+
 ## Install in R
 
 ```r
 install.packages("mfrmr")
 ```
 
-Run this once. The example below works with the CRAN release 0.3.2
-and with the development version described here.
+Run this once. The R example under **Compare two raters** works with
+the CRAN release 0.3.2 and with the development version described here.
+
+**Prefer a browser?** The 0.4.26 development version includes a local
+viewer. Install Shiny 1.7.0 or later with `install.packages("shiny")`
+if needed. In an interactive R console, run `mfrmr::mfrmr_viewer()`.
+Choose **Compare raters**, click **Fit model** and open **First Read**.
+Compare R04 with R01. Then try **Separate rater teams** to see when
+the model can converge but a comparison has no interval.
+
+**Anonymize every column before import.** The HTML report, R script and
+Quarto source can reproduce the full ratings and any assignment plan,
+including unused columns. Use **Import CSV** for one rating per row and
+**Data audit** to check missing scores and absent assignments against
+your plan. See `?mfrmr::mfrmr_viewer` for details. Interrupt R to stop.
 
 ## Compare two raters
 
@@ -29,7 +68,7 @@ records one score on one of three criteria. The rubric allows scores
 from 1 to 4. Use the limits of your rubric even if nobody received
 the lowest or highest score.
 
-For a half-point rubric from 1 to 4, keep the original marks and pass
+In the development version, for a half-point rubric from 1 to 4, keep the original marks and pass
 `rating_levels = seq(1, 4, by = 0.5)` in place of the two integer limits.
 Include unused grades. Give missing codes in the original units once.
 Fair averages and workflow cuts use the same units. For a mean of several ratings,
@@ -69,6 +108,29 @@ scores inconsistently.
 
 <img src="man/figures/readme-wright.png" alt="Wright map of 48 people, six raters, three criteria and category steps. R06 is on the stricter side of R01. The colours in the person histogram show expected rubric scores under common scoring conditions." width="100%" />
 
+## Read the scale before comparing people
+
+A high grade can mean a strong perceived accent. In this case, a high person
+measure points toward stronger perceived accent. With the default rater sign,
+a higher rater estimate predicts a *lower* grade for the same performance.
+Neither result establishes speaking quality.
+
+In 0.4.26, run `example(mfrm_analysis)` for a nine-grade speech rubric.
+Pass `direction = list(construct = "Perceived accentedness",
+low_label = "No perceived accent", high_label = "Strong perceived accent",
+decision = "none")` and declare `rating_min = 1, rating_max = 9`.
+Compare `summary(wf)$category_use` with `plot(wf, "category_use")`.
+A zero marks an allowed grade that was not used. Keep all nine grades
+even if a rater only used 2 through 8. If the rater column has a name
+like `Teacher`, set `rating_records = list(rater = "Teacher")`.
+
+Linked cohorts, companion testlet fits and saved calibrations keep this rubric.
+After `anchor_to_baseline()`, check `linked$fit$direction` against the
+baseline and inspect `summary(linked$fit)$category_use` for the new ratings. With
+`decision = "none"`, score new ratings without cuts. With a justified
+lower-passes rule, a score exactly on the cut passes. Supply a separate
+logit cut for EAP or WLE scores. Fair(M) cuts use the original rating units.
+
 ## Choose a starting point
 
 Use `fit_mfrm()` to estimate a model. Use `mfrm_analysis()` for a study
@@ -90,7 +152,13 @@ The guides cover several versions. Run `packageVersion("mfrmr")` to see
 which one you have. The two estimates above can vary slightly across versions
 because the assumptions about the group of examinees changed.
 
-## In development for 0.4.25
+## In development for 0.4.26
+
+For help in R, open `?mfrmr`. Run `example(describe_mfrm_data)` to find
+planned ratings missing from a submitted sheet. Use `example(fit_mfrm)`
+for the calibration alone or `example(mfrm_analysis)` for the workflow
+with diagnostics. Read `?mfrmr_messages` when a result is withheld and
+`?mfrmr_migration` before reusing a saved analysis.
 
 For a saved fit or workflow, read `summary(x)$migration` before comparing
 tables. Keep the original script and rating records. If a repeat policy

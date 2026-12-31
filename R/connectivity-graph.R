@@ -12,7 +12,7 @@
   cols <- unique(c(enc$person_col, enc$base_facets, response_id))
   ids <- as.data.frame(d[cols], stringsAsFactors = FALSE, optional = TRUE)
   ids[] <- lapply(ids, function(x) {
-    value <- trimws(as.character(x))
+    value <- trimws(.mfrm_id_labels(x, "assignment graph (person, facet or response_id)"))
     value[is.na(x) | !nzchar(value)] <- NA_character_
     value
   })
@@ -154,8 +154,22 @@ print.mfrm_connectivity <- function(x, ...) {
     cat(sprintf("Informative graph: %d subset(s), rank %d of %d (%s excluded; extreme-only bridge)\n",
                 ic$n_subsets, ic$rank, ic$columns, paste(parts, collapse = "; ")))
   }
-  if (!is.null(x$graph$response_id))
-    cat("Response ID within person:", x$graph$response_id, "\n")
+  id <- x$graph$response_id
+  if (!is.null(id)) {
+    cat("Response ID within person:", id, "\n")
+    if (identical(id, x$graph$person))
+      cat("Using the person ID assumes one performance per person. Use a separate ID for different versions.\n")
+    if (is.null(x$graph$rater)) {
+      cat("Specify rater_facet to check which raters share responses.\n")
+    } else if (anyNA(x$graph$data[[id]])) {
+      cat("Response-rater components unavailable. Complete missing response IDs.\n")
+    } else {
+      groups <- nrow(.mfrm_graph_view(x, "response", bridges = FALSE)$components)
+      cat(sprintf("Response-rater components: %d\n", groups))
+      if (groups > 1L)
+        cat('No shared responses link these groups. Inspect summary(x, unit = "response").\n')
+    }
+  }
   invisible(x)
 }
 

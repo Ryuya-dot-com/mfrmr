@@ -194,11 +194,19 @@ extern "C" SEXP _mfrmr_mfrm_cpp_expected_agreement(SEXP groups, SEXP scores, SEX
     return cpp11::as_sexp(mfrm_cpp_expected_agreement(cpp11::as_cpp<cpp11::decay_t<list>>(groups), cpp11::as_cpp<cpp11::decay_t<doubles>>(scores), cpp11::as_cpp<cpp11::decay_t<doubles_matrix<>>>(probs)));
   END_CPP11
 }
+// reporting.cpp
+writable::doubles_matrix<> mfrm_cpp_centered_trace(doubles_matrix<> V, doubles means, double grand, list groups);
+extern "C" SEXP _mfrmr_mfrm_cpp_centered_trace(SEXP V, SEXP means, SEXP grand, SEXP groups) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(mfrm_cpp_centered_trace(cpp11::as_cpp<cpp11::decay_t<doubles_matrix<>>>(V), cpp11::as_cpp<cpp11::decay_t<doubles>>(means), cpp11::as_cpp<cpp11::decay_t<double>>(grand), cpp11::as_cpp<cpp11::decay_t<list>>(groups)));
+  END_CPP11
+}
 
 extern "C" {
 static const R_CallMethodDef CallEntries[] = {
     {"_mfrmr_mfrm_cpp_adaptive_mml_eval",              (DL_FUNC) &_mfrmr_mfrm_cpp_adaptive_mml_eval,              35},
     {"_mfrmr_mfrm_cpp_adaptive_quad_basis",            (DL_FUNC) &_mfrmr_mfrm_cpp_adaptive_quad_basis,            20},
+    {"_mfrmr_mfrm_cpp_centered_trace",                 (DL_FUNC) &_mfrmr_mfrm_cpp_centered_trace,                  4},
     {"_mfrmr_mfrm_cpp_cml_esf",                        (DL_FUNC) &_mfrmr_mfrm_cpp_cml_esf,                         3},
     {"_mfrmr_mfrm_cpp_compute_p_geq",                  (DL_FUNC) &_mfrmr_mfrm_cpp_compute_p_geq,                   1},
     {"_mfrmr_mfrm_cpp_cut_probabilities",              (DL_FUNC) &_mfrmr_mfrm_cpp_cut_probabilities,              18},

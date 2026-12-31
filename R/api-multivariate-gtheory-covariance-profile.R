@@ -1,15 +1,7 @@
 .mfrm_mvgt_joint_groups <- function(g) {
     ids <- c(g$design$person, unname(g$design$facets))
     groups <- lapply(g$data[ids], factor)
-    subsets <- if (length(ids) == 2L)
-        list(1L, 2L, 1:2)
-    else list(1L, 2L, 3L, c(1L, 2L), c(1L, 3L), c(2L, 3L), 1:3)
-    if (!is.null(g$design$nesting)) {
-        labels <- c("Person", names(g$design$facets))
-        child <- match(names(g$design$nesting), labels)
-        parent <- match(unname(g$design$nesting), labels)
-        subsets <- list(1L, parent, c(child, parent), c(1L, parent), 1:3)
-    }
+    subsets <- .mfrm_mvgt_subsets(c("Person", names(g$design$facets)), g$design$nesting)
     setNames(lapply(subsets, function(s) .mfrm_mvgt_group(groups[s])), names(g$components))
 }
 

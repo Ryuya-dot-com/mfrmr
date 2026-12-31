@@ -23,6 +23,12 @@ local({
     xml2::xml_attr(images, "alt") <- ""
     as.character(html)
   }
+  file <- page("mfrm_analysis", 2L)
+  run_hook()
+  alt <- get_alt(file)
+  stopifnot(grepl("Wright map", alt[1]), grepl("A used 2 to 8", alt[2]),
+            grepl("Zeros mark allowed grades", alt[2]))
+  unlink(file)
   file <- page("plot.mfrm_fit", 9L)
   run_hook()
   alt <- get_alt(file)

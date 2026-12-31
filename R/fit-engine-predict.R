@@ -8,12 +8,12 @@
     for (f in seq_along(enc$facets)) {
         fnm <- enc$facets[f]
         if (f <= length(enc$base_facets)) {
-            f_sub <- object$facets[object$facets$Facet == fnm, ]
-            b_vec <- f_sub$Estimate[match(enc$facet_levels[[f]], f_sub$Level)]
+            rows <- object$facets$Facet == fnm
+            pos <- match(enc$facet_levels[[f]], object$facets$Level[rows])
+            b_vec <- object$facets$Estimate[rows][pos]
         }
         else {
-            i_sub <- object$interactions[object$interactions$Interaction == fnm, ]
-            b_vec <- i_sub$Estimate
+            b_vec <- object$interactions$Estimate[object$interactions$Interaction == fnm]
         }
         base_eta <- base_eta + enc$facet_signs[f] * b_vec[enc$facet_mat0[, f] + 1L]
     }
@@ -124,9 +124,9 @@
   for (f in seq_along(enc$base_facets)) {
       fnm <- enc$base_facets[f]
       vals_chr <- as.character(newdata[[fnm]])
-      f_sub <- object$facets[object$facets$Facet == fnm, ]
-      m_old <- match(vals_chr, f_sub$Level)
-      b_row <- f_sub$Estimate[m_old]
+      rows <- object$facets$Facet == fnm
+      m_old <- match(vals_chr, object$facets$Level[rows])
+      b_row <- object$facets$Estimate[rows][m_old]
       if (anyNA(m_old)) {
           em <- enc$explanatory_meta[[fnm]]
           if (!is.null(em) && !is.null(facet_data)) {
@@ -160,8 +160,8 @@
           Lb <- enc$facet_n_levels[fb]
           cidx <- f_lidx_list[[fa]] * Lb + f_lidx_list[[fb]] + 1L
           f_lidx_list[[im$facet_idx]] <- cidx - 1L
-          i_sub <- object$interactions[object$interactions$Interaction == im$name, ]
-          base_eta <- base_eta + enc$facet_signs[im$facet_idx] * i_sub$Estimate[cidx]
+          rows <- object$interactions$Interaction == im$name
+          base_eta <- base_eta + enc$facet_signs[im$facet_idx] * object$interactions$Estimate[rows][cidx]
       }
   }
   sg0 <- if (!is.null(enc$step_design)) {
@@ -183,16 +183,16 @@
   if (!is.null(object$slopes) && nrow(object$slopes) > 0L) {
       alpha_new <- rep(1, N_new)
       for (fnm_s in enc$slope_facets) {
-          sl_sub <- object$slopes[object$slopes$Facet == fnm_s, ]
+          rows <- object$slopes$Facet == fnm_s
           vals_s <- as.character(newdata[[fnm_s]])
-          m_sl <- match(vals_s, sl_sub$Level)
+          m_sl <- match(vals_s, object$slopes$Level[rows])
           if (anyNA(m_sl)) {
               stop("Unseen level(s) (", fnm_s, ": ",
                    paste(unique(vals_s[is.na(m_sl)]), collapse = ", "),
                    ") have uncalibrated discrimination parameters in slope facet '",
                    fnm_s, "'; covariates only predict main effects.", call. = FALSE)
           }
-          alpha_new <- alpha_new * sl_sub$Estimate[m_sl]
+          alpha_new <- alpha_new * object$slopes$Estimate[rows][m_sl]
       }
   }
   list(offset = base_eta, group = sg0, alpha = alpha_new, index0 = f_lidx_list)
@@ -539,10 +539,8 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
     }
     if (!is.null(enc$rating_levels)) {
         colnames(ev$probs) <- as.character(enc$rating_levels)
-        if (type == "response") {
-            origin <- enc$rating_levels[1L]
-            ev$expected <- origin + as.vector(ev$probs %*% (enc$rating_levels - origin))
-        }
+        if (type == "response")
+            ev$expected <- .mfrm_response_mean(ev, enc$rating_levels)
     }
     if (identical(type, "probs"))
         return(ev$probs)
@@ -558,6 +556,9 @@ predict.mfrm_fit <- function(object, newdata = NULL, type = c("response", "probs
     scored <- if (is.null(newdata)) enc$person0 + 1L else m_p
     hold <- .mfrm_person_record_hold(object)
     held <- nzchar(hold) & !is.na(scored) & !(scored %in% which(is.finite(enc$person_anchor)))
+    # Even a supplied ability uses the fitted structural covariance.
+    record <- .mfrm_record_reason(object)
+    if (nzchar(record)) return(list(fit = val, se.fit = se_out, inference_reason = rep(record, length(val))))
     if (is.null(object$facets$MLEEstimate) && .mfrm_readiness(object)$ready && all(is.finite(V))) {
         G <- .mfrm_prediction_gradient(object, newdata, ev, th_row, base_eta, sg0, alpha_row, type, facet_data, pop_X_new = pop_pred_X)
         ok <- is.finite(val)
@@ -582,26 +583,27 @@ fitted.mfrm_fit <- function(object, type = c("response", "probs", "prob"), ...) 
 residuals.mfrm_fit <- function(object, type = c("response", "pearson", "standardized"), ...) {
     .mfrm_validate_fit(object)
     type <- match.arg(type)
+    .mfrm_row_residuals(.mfrm_fitted_rows(object), object$encoding, type)
+}
+
+.mfrm_response_mean <- function(ev, levels) {
+    if (is.null(levels)) return(ev$expected)
+    origin <- levels[1L]
+    origin + as.vector(ev$probs %*% (levels - origin))
+}
+
+.mfrm_fitted_rows <- function(object) {
     .mfrm_require_step_prediction(object)
     enc <- object$encoding
     th_row <- object$person$Estimate[enc$person0 + 1L]
-    base_eta <- numeric(enc$n_obs)
-    for (f in seq_along(enc$facets)) {
-        fnm <- enc$facets[f]
-        if (f <= length(enc$base_facets)) {
-            f_sub <- object$facets[object$facets$Facet == fnm, ]
-            b_vec <- f_sub$Estimate[match(enc$facet_levels[[f]], f_sub$Level)]
-        }
-        else {
-            i_sub <- object$interactions[object$interactions$Interaction == fnm, ]
-            b_vec <- i_sub$Estimate
-        }
-        base_eta <- base_eta + enc$facet_signs[f] * b_vec[enc$facet_mat0[, f] + 1L]
-    }
-    ev <- .mfrm_eval_row_predictions(eta_vec = th_row + base_eta, step_cum = object$step_cumulative, step_group0 = enc$step_group0,
+    base_eta <- .mfrm_fitted_offset(object)
+    .mfrm_eval_row_predictions(eta_vec = th_row + base_eta, step_cum = object$step_cumulative, step_group0 = enc$step_group0,
         step_cat_min = enc$step_cat_min, step_cat_max = enc$step_cat_max, rating_min = enc$rating_min, alpha_vec = if (!is.null(object$slopes))
             object$alpha_obs
         else NULL, theta_vec = th_row, base_eta_vec = base_eta, slope_formula = enc$slope_formula %||% 0L)
+}
+
+.mfrm_row_residuals <- function(ev, enc, type) {
     if (type == "response" && !is.null(enc$rating_levels)) {
         grades <- enc$rating_levels - enc$rating_levels[1L]
         return(grades[enc$score0 + 1L] - as.vector(ev$probs %*% grades))
@@ -687,9 +689,12 @@ formula.mfrm_fit <- function(x, ...) {
     is_dum <- enc$facet_dummy[seq_along(base_f)]
     main_terms <- base_f[is.na(is_dum) | is_dum == 0L]
     if (!length(main_terms)) main_terms <- base_f
-    int_terms <- names(enc$interaction_meta)
-    terms <- c(main_terms, int_terms)
-    stats::as.formula(paste("~", paste(terms, collapse = " + ")), env = baseenv())
+    # A facet name is a single symbol even when it contains spaces or operators.
+    interactions <- lapply(enc$interaction_meta, function(im)
+        call(":", as.name(im$facet_a), as.name(im$facet_b)))
+    terms <- c(lapply(main_terms, as.name), interactions)
+    rhs <- Reduce(function(a, b) call("+", a, b), terms)
+    stats::as.formula(call("~", rhs), env = baseenv())
 }
 
 #' @export

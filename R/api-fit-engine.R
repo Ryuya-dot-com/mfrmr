@@ -119,7 +119,7 @@
          PostOutfitZSTD = d$post_outfit_zstd %||% rep(NA_real_, length(n)))
 }
 
-.mfrm_format_result <- function(enc, raw, method_label, person_score, xtreme, ctrl_list, elapsed_sec = NA_real_, cached_audits = NULL) {
+.mfrm_format_result <- function(enc, raw, method_label, person_score, xtreme, ctrl_list, elapsed_sec = NA_real_, cached_audits = NULL, refinement = FALSE) {
     use_wle_primary <- (identical(method_label, "MML") && identical(toupper(person_score), "WLE"))
     p_est <- if (use_wle_primary)
         raw$person_wle
@@ -220,7 +220,7 @@
         interactions_df <- do.call(rbind, int_rows)
         rownames(interactions_df) <- NULL
     }
-    layout <- .mfrm_compute_xi_layout(enc)
+    layout <- cached_audits$xi_layout %||% .mfrm_compute_xi_layout(enc)
     xi_est <- as.numeric(raw$xi_est)
     xi_info <- raw$xi_info
     xi_cov_mod <- raw$xi_cov_model
@@ -382,7 +382,8 @@
     }
     out$package_version <- as.character(getNamespaceVersion("mfrmr"))
     out$population$fixed_assumption <- .mfrm_fixed_population(out)
-    out <- .mfrm_refresh_steps(out)
+    # Each score column needs its own audit. Only the quadrature order may change.
+    out <- .mfrm_refresh_steps(out, if (refinement) cached_audits$step_support)
     # The reported and free scales differ (e.g. Pop:SD and Pop:log_sd).
     .mfrm_all_coefficients(out)
     out$boundary_audit <- if (!is.null(cached_audits) && !is.null(cached_audits$boundary_audit)) {
@@ -416,6 +417,7 @@
     if (!is.null(out$local_readiness$persons) && nrow(out$local_readiness$persons) == nrow(out$person)) {
         out$person$ComponentId <- out$local_readiness$persons$ComponentId
     }
+    if (NROW(out$explanatory)) out$explanatory <- .mfrm_checked_terms(out$explanatory, out, out$readiness)
     if (NROW(out$interactions)) out$interactions <- .mfrm_checked_interactions(out, out$readiness)
     if (!is.null(enc$step_design)) {
         out$step_formula <- enc$step_formula
@@ -443,11 +445,14 @@
         out$person$FairZ[support$location] <- NA_real_
     }
     out$person$FairM <- .mfrm_restore_midpoint(out$person$FairM, .mfrm_fair_midpoint(out))
+    out <- .mfrm_mask_gmfrm_fair(out)
+    if (refinement) return(out)
     if (isTRUE(out$boundary_audit$detected))
         warning("No finite structural ", method_label, " estimate. ",
             .mfrm_conditional_count_note(out$readiness),
             .mfrm_review_action("structural_likelihood_boundary", out$interactions, out$local_readiness),
             " More iterations cannot resolve separation. See ?mfrmr_messages.",
+            if (length(.mfrm_unused_step_note(out))) paste0(" ", paste(.mfrm_unused_step_note(out), collapse = " ")),
             call. = FALSE)
     else if (isTRUE(out$step_support_audit$step_rank_deficient))
         warning("One or more rating categories within a step ladder have zero observed counts. Affected step thresholds are withheld. ",
@@ -477,6 +482,37 @@
     stop("CML has no ability prior for EAP. Set `person_score` to 'auto' or 'WLE'.", call. = FALSE)
   if (method %in% c("JML", "JML_jeffreys") && score != "auto")
     stop(method, " reports joint estimates. Use `person_score = 'auto'`.", call. = FALSE)
+}
+
+# Use the same penalties and scoring flags for single and batch estimation.
+.mfrm_solver_control <- function(method_code, maxit, reltol, quad_points, mml_integration,
+                                 xtreme, whexact, facets_compat, person_score, bf_pair,
+                                 facet_shrinkage, facet_prior_sd, slope_prior_sd,
+                                 interaction_policy, interaction_prior_sd, has_interactions) {
+  precision <- function(sd) {
+    x <- if (is.null(sd)) 2 else as.numeric(sd)[1L]
+    if (is.finite(x) && x > 0) 1 / (x * x) else 0
+  }
+  regularize <- identical(interaction_policy, "regularized") && has_interactions
+  list(
+    method_code = as.integer(method_code),
+    maxit = as.integer(maxit),
+    reltol = as.double(reltol),
+    quad_points = as.integer(quad_points),
+    adaptive_quad = identical(mml_integration, "adaptive"),
+    xtreme = as.double(xtreme),
+    whexact = .mfrm_validate_whexact(whexact),
+    facets_compat = isTRUE(facets_compat),
+    compute_diagnostics = TRUE,
+    compute_wle = TRUE,
+    wle_primary = identical(person_score, "WLE"),
+    bias_facet_a = as.integer(bf_pair[1L]),
+    bias_facet_b = as.integer(bf_pair[2L]),
+    facet_l2_pen = if (identical(facet_shrinkage, "laplace")) precision(facet_prior_sd) else 0,
+    interaction_l2_pen = if (regularize) precision(interaction_prior_sd) else 0,
+    interaction_policy = interaction_policy,
+    slope_l2_pen = if (is.null(slope_prior_sd)) 0 else precision(slope_prior_sd)
+  )
 }
 
 .mfrm_estimate <- function(data,
@@ -527,7 +563,7 @@
                           maxit = 400L,
                           reltol = 1e-9, on_unmatched_anchor = "error", repeated_ratings = "review", missing_codes = NULL,
                           max_categories = 50L,
-                          step_formula = NULL, .encoded = NULL, rating_levels = NULL) {
+                          step_formula = NULL, .encoded = NULL, rating_levels = NULL, .rater = NULL) {
   t0 <- proc.time()[[3L]]
   model <- .mfrm_model_code(model)
   method_in <- method[1L]
@@ -621,12 +657,13 @@
   }
 
   # L3 Safety Gate 2: Connectivity, multi-facet collinearity rank, & unused endpoint warning
-  conn_pre <- mfrm_cpp_fast_connectivity_spec(enc)
+  # The solver always checks connectivity. Only a pre-fit warning needs it twice.
   if (isTRUE(warn_connectivity)) {
+    conn_pre <- mfrm_cpp_fast_connectivity_spec(enc)
     .mfrm_emit_connectivity_warning(conn_pre, warn_connectivity = TRUE)
     if (isTRUE(conn_pre$connected)) {
       .mfrm_check_design_rank(enc, warn_connectivity = TRUE)
-      .mfrm_warn_rater_linkage(enc)
+      .mfrm_warn_rater_linkage(enc, .rater)
     }
     if (identical(model, "GPCM") && is.null(category_support)) {
       obs_cats <- unique(enc$score0)
@@ -640,43 +677,10 @@
   }
 
   bf_pair <- .mfrm_validate_bias_facets(bias_facets, enc$base_facets)
-  bf_a <- bf_pair[1L]
-  bf_b <- bf_pair[2L]
-
-  f_l2 <- 0.0
-  if (identical(facet_shrinkage, "laplace")) {
-    psd_f <- if (is.null(facet_prior_sd)) 2.0 else as.numeric(facet_prior_sd)[1L]
-    if (is.finite(psd_f) && psd_f > 0) f_l2 <- 1.0 / (psd_f * psd_f)
-  }
-  int_l2 <- 0.0
-  if (identical(interaction_policy, "regularized") && length(enc$interaction_meta) > 0L) {
-    psd_i <- if (is.null(interaction_prior_sd)) 2.0 else as.numeric(interaction_prior_sd)[1L]
-    if (is.finite(psd_i) && psd_i > 0) int_l2 <- 1.0 / (psd_i * psd_i)
-  }
-  s_l2 <- 0.0
-  if (!is.null(slope_prior_sd)) {
-    psd_s <- as.numeric(slope_prior_sd)[1L]
-    if (is.finite(psd_s) && psd_s > 0) s_l2 <- 1.0 / (psd_s * psd_s)
-  }
-
-  ctrl_list <- list(
-    method_code = as.integer(method_code),
-    maxit = as.integer(maxit),
-    reltol = as.double(reltol),
-    quad_points = as.integer(quad_points),
-    adaptive_quad = identical(mml_integration, "adaptive"),
-    xtreme = as.double(xtreme),
-    whexact = .mfrm_validate_whexact(whexact),
-    facets_compat = isTRUE(facets_compat),
-    compute_diagnostics = TRUE,
-    compute_wle = TRUE,
-    wle_primary = identical(person_score, "WLE"),
-    bias_facet_a = as.integer(bf_a),
-    bias_facet_b = as.integer(bf_b),
-    facet_l2_pen = as.double(f_l2),
-    interaction_l2_pen = as.double(int_l2),
-    interaction_policy = interaction_policy,
-    slope_l2_pen = as.double(s_l2)
+  ctrl_list <- .mfrm_solver_control(
+    method_code, maxit, reltol, quad_points, mml_integration, xtreme, whexact,
+    facets_compat, person_score, bf_pair, facet_shrinkage, facet_prior_sd, slope_prior_sd,
+    interaction_policy, interaction_prior_sd, length(enc$interaction_meta) > 0L
   )
 
   raw <- mfrm_cpp_fast_fit_spec(enc, ctrl_list)
@@ -690,7 +694,7 @@
   .mfrm_warn_near_boundary(out)
   state <- .mfrm_joint_wald(out, out$readiness)
   if (!is.null(state) && state != "regular") .mfrm_warn_joint(state)
-  out
+  .mfrm_check_facet_sandwich(out)
 }
 
 # Reuse the original constraints and restart automatic integration at its original order.
@@ -717,13 +721,17 @@
 
 # Internal helper retained for WLE scoring on any fit object
 
-#' Multi-Threaded Native C++ Batch MFRM Runner for Massive Replications
+#' Fit the same rating model to multiple samples
 #'
-#' Executes hundreds or thousands of MFRM estimations, scorings, and diagnostics
-#' in parallel across C++ `std::thread` workers without R interpreter or GC
-#' contention inside the worker loop. Supports both a list of heterogeneous
-#' `data.frame`s and a shared rating design with a matrix of simulated/bootstrapped
-#' score columns (`nrow(data) x R`).
+#' How often can you draw inferences across repeated samples? Give one
+#' score column per sample for a shared assignment or a list of data frames
+#' for different assignments. With `return_fits = FALSE`, check
+#' `InferenceReady` and `Reason` alongside `Converged` for every attempt.
+#' In MML, an endpoint total can remove the only informative link between
+#' panels. Check each column even when the assignment is identical.
+#'
+#' The numerical fits can run on multiple native C++ workers. R callbacks
+#' receive results in input order.
 #'
 #' @param data Either a `list` of `data.frame`s (heterogeneous designs) OR a
 #'   single template `data.frame` when `score_matrix` is supplied.
@@ -878,41 +886,10 @@ mfrm_batch_fit <- function(data,
   owner <- .mfrm_step_owner(model, step_facet, facets, slope_facet)
   method_code <- switch(method, JML = 0L, JML_jeffreys = 1L, MML = 2L, CML = 3L)
   bf_pair <- .mfrm_validate_bias_facets(bias_facets, facets)
-  bf_a <- bf_pair[1L]
-  bf_b <- bf_pair[2L]
-  f_l2 <- 0.0
-  if (identical(facet_shrinkage, "laplace")) {
-    psd <- if (is.null(facet_prior_sd)) 2.0 else as.numeric(facet_prior_sd)[1L]
-    if (is.finite(psd) && psd > 0) f_l2 <- 1.0 / (psd * psd)
-  }
-  s_l2 <- 0.0
-  if (!is.null(slope_prior_sd)) {
-    psd_s <- as.numeric(slope_prior_sd)[1L]
-    if (is.finite(psd_s) && psd_s > 0) s_l2 <- 1.0 / (psd_s * psd_s)
-  }
-  int_l2 <- 0.0
-  if (identical(interaction_policy, "regularized") && !is.null(facet_interactions) && length(facet_interactions) > 0L) {
-    psd_i <- if (is.null(interaction_prior_sd)) 2.0 else as.numeric(interaction_prior_sd)[1L]
-    if (is.finite(psd_i) && psd_i > 0) int_l2 <- 1.0 / (psd_i * psd_i)
-  }
-  ctrl_list <- list(
-    method_code = as.integer(method_code),
-    maxit = as.integer(maxit),
-    reltol = as.double(reltol),
-    quad_points = as.integer(quad_points),
-    adaptive_quad = identical(mml_integration, "adaptive"),
-    xtreme = as.double(xtreme),
-    whexact = .mfrm_validate_whexact(whexact),
-    facets_compat = isTRUE(facets_compat),
-    compute_diagnostics = TRUE,
-    compute_wle = TRUE,
-    wle_primary = identical(person_score, "WLE"),
-    bias_facet_a = as.integer(bf_a),
-    bias_facet_b = as.integer(bf_b),
-    facet_l2_pen = as.double(f_l2),
-    interaction_l2_pen = as.double(int_l2),
-    interaction_policy = interaction_policy,
-    slope_l2_pen = as.double(s_l2)
+  ctrl_list <- .mfrm_solver_control(
+    method_code, maxit, reltol, quad_points, mml_integration, xtreme, whexact,
+    facets_compat, person_score, bf_pair, facet_shrinkage, facet_prior_sd, slope_prior_sd,
+    interaction_policy, interaction_prior_sd, length(facet_interactions) > 0L
   )
 
   record <- match.arg(on_error) == "record"
@@ -986,8 +963,20 @@ mfrm_batch_fit <- function(data,
     }
     if (any(valid) && (is.null(rating_min) || is.null(rating_max))) {
       limits <- bounds(valid)
-      rating_min <- limits[1L]
-      rating_max <- limits[2L]
+      # A single stray grade can make every column fail on the pooled scale.
+      # The smallest gap tested by .mfrm_check_category_span() is five.
+      if (infer_shared && diff(limits) >= 5) {
+        span_errors <- .mfrm_batch_span_errors(eligible_scores, design, design_rows, valid,
+                                                owner, category_support, rating_min, rating_max)
+        if (is.null(support_errors)) support_errors <- span_errors
+        else support_errors[valid] <- span_errors[valid]
+        valid <- valid & is.na(span_errors)
+        if (any(valid)) limits <- bounds(valid)
+      }
+      if (any(valid)) {
+        rating_min <- limits[1L]
+        rating_max <- limits[2L]
+      }
     }
   }
   if (!is.null(score_matrix) && (!is.null(rating_levels) || anyNA(ratings) || keys$individual || record)) {
@@ -1044,18 +1033,19 @@ mfrm_batch_fit <- function(data,
         if (is.character(chk) && nzchar(chk)) pre_errors[i] <- chk
       }
     }
+    shared_audits <- list(xi_layout = .mfrm_compute_xi_layout(enc))
     cml_cache <- if (identical(method, "CML"))
-      .mfrm_cml_design_cache(enc, .mfrm_compute_xi_layout(enc))
+      .mfrm_cml_design_cache(enc, shared_audits$xi_layout)
     else NULL
-    shared_audits <- NULL
     if (enc$model %in% c("RSM", "PCM")) {
-      shared_audits <- list()
       if (identical(method, "MML")) {
-        shared_audits["population_location_rank"] <- list(.mfrm_population_location_rank(enc))
-      }
-      if (!identical(method, "CML")) {
+        # Population design is common, but informative links can change
+        # with each score column. Check them after the individual fit.
+        shared_audits["population_location_rank"] <- list(.mfrm_population_location_rank(
+          enc, exclude_interactions = isTRUE(ctrl_list$interaction_l2_pen > 0)))
+      } else if (!identical(method, "CML")) {
         shared_audits$conditional_location_rank <- .mfrm_conditional_location_rank(
-          list(encoding = enc, alpha_obs = rep(1, enc$n_obs), method = method)
+          list(encoding = enc, alpha_obs = rep(1, enc$n_obs), method = method, control = ctrl_list)
         )
       }
     }
@@ -1126,6 +1116,9 @@ mfrm_batch_fit <- function(data,
       notices[[length(notices) + 1L]] <<- w
       invokeRestart("muffleWarning")
     })
+    if (valid[i] && inherits(out, "mfrm_category_span"))
+      out$message <- paste("Check the shared score range across replicates.",
+                           "Declare both `rating_min` and `rating_max` for a common rubric.", out$message)
     if (length(notices)) attr(out, "input_warnings") <- notices
     out
   }

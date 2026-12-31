@@ -38,6 +38,10 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
         !all(c("InferenceStatus", "InferenceReason") %in% names(x$table))) return(FALSE)
     q <- x[["quadrature_orders"]]
     if (identical(x$method, "cml_lrt")) return(is.null(q))
+    # A design hold precedes both quadrature orders; there was no split fit.
+    if (identical(x$method, "mml_lrt") && is.null(q) &&
+        identical(x$base_readiness$reason_codes, "population_location_constrained") &&
+        all(x$table$InferenceStatus == "review_required") && all(is.na(x$table$pValue))) return(TRUE)
     identical(x$method, "mml_lrt") && is.numeric(q) && length(q) == 2L &&
         all(is.finite(q)) && all(q > 0 & q == floor(q)) && q[2L] > q[1L]
 }
@@ -46,7 +50,16 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
     if (!NROW(tbl)) return(tbl)
     method <- settings[["method"]]
     label <- tbl[["Method"]]
-    if (identical(method, "logistic") || any(label %in% "Cumulative Logit LRT") ||
+    # Older pairwise tables carried their omnibus label even for Wald z tests.
+    if (length(label) && all(c("ReferenceGroup", "FocalGroup", "df") %in% names(tbl))) {
+        label <- as.character(label)
+        wald <- is.infinite(tbl$df)
+        label[wald & label %in% "MML_LRT"] <- "MML Wald z"
+        label[wald & label %in% "CML_LRT"] <- "CML Wald z"
+        label[wald & label %in% "Cumulative Logit LRT"] <- "Cumulative Logit Wald z"
+        tbl$Method <- label
+    }
+    if (identical(method, "logistic") || any(label %in% c("Cumulative Logit LRT", "Cumulative Logit Wald z")) ||
         any(label %in% "Cumulative Logit Omnibus LRT")) {
         if (identical(settings[["logistic_audit"]], 1L)) return(tbl)
         reason <- "saved_logistic_needs_refit"
@@ -57,8 +70,22 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
         reason <- "saved_mh_needs_refit"
         if ("Contrast" %in% names(tbl)) tbl$Contrast[] <- NA
     } else if (any(method %in% c("mml_lrt", "cml_lrt")) ||
-               any(label %in% c("MML_LRT", "CML_LRT"))) {
-        if (isTRUE(split_audited)) return(tbl)
+               any(label %in% c("MML_LRT", "CML_LRT", "MML Wald z", "CML Wald z"))) {
+        if (isTRUE(split_audited)) {
+            # Previous split checks did not test whether the difference
+            # depends on a single person. Only a sandwich-selected baseline
+            # can propagate this uncertainty into the model-based tests.
+            if (identical(method, "mml_lrt") && !"SandwichReason" %in% names(tbl) &&
+                "SandwichP" %in% names(tbl)) {
+                pur <- settings[["purification"]]
+                if (isTRUE(pur$enabled) && identical(pur$criterion, "sandwich") &&
+                    length(pur$split_elements))
+                    return(.mfrm_withhold_dff(tbl, "saved_split_refits_need_review"))
+                for (nm in grep("^Sandwich", names(tbl), value = TRUE)) tbl[[nm]][] <- NA
+                tbl$SandwichReason <- "saved_sandwich_needs_refit"
+            }
+            return(tbl)
+        }
         reason <- "saved_split_refits_need_review"
     } else return(tbl)
     .mfrm_withhold_dff(tbl, reason)
@@ -123,6 +150,8 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
                          stringsAsFactors = FALSE)
     # Older objects do not record repeats across group labels.
     screen$RepeatedWithinPerson <- eligibility[["RepeatedWithinPerson"]] %||% rep(NA, length(levels))
+    if (any(nzchar(tbl[["SandwichReason"]]), na.rm = TRUE))
+        screen$SandwichReason <- tbl[["SandwichReason"]][index]
     strata <- settings$strata_counts
     if (!is.null(strata) && identical(settings[["mh_matching"]], "plan_total")) {
         k <- match(levels, strata$Level)
@@ -211,14 +240,14 @@ print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support", "pair
                      reference = ov$Reference, focal = ov$Focal, p_adjust = ov$Adjustment,
                      repeated = ov$RepeatedPolicy, logistic_audit = x[["logistic_audit"]],
                      mh_matching = x[["mh_matching"]], design = x[["design"]] %||% ov$Design,
-                     groups = x[["groups"]], support = x[["support"]])
+                     groups = x[["groups"]], support = x[["support"]], purification = x[["purification"]])
     checked <- .mfrm_review_saved_dff(x$table, settings, x[["split_dff_audited"]])
     if (!is.null(x[["purification"]])) x$purification <- .mfrm_dff_purification(x$purification, checked)
     if (!is.null(x[["group_estimates"]])) x$group_estimates <- .mfrm_dff_group_estimates(x$group_estimates, checked)
     if (!identical(checked, x$table)) {
         x$table <- x$dif_table <- checked
         if (identical(settings$design, "multigroup")) x$omnibus <- checked
-        x$flagged <- checked[FALSE, , drop = FALSE]
+        x$flagged <- checked[which(checked[["Flagged"]] %in% TRUE), , drop = FALSE]
         current <- .mfrm_dff_summary(checked, x$eligibility, settings)
         ov <- x$overview <- x$summary <- current$overview
         x$screening <- current$screening
@@ -300,6 +329,11 @@ compute_information <- function(fit, theta_range = c(-6, 6), theta_points = 201L
 .mfrm_unverified_drift_person <- function(reference, current, levels) {
     pending <- function(fit) fit$person$Person[.mfrm_person_quadrature_blocked(fit)]
     levels %in% c(pending(reference), pending(current))
+}
+
+.mfrm_wave_record_reason <- function(reference, current) {
+    reasons <- unique(c(.mfrm_record_reason(reference), .mfrm_record_reason(current)))
+    paste(reasons[nzchar(reasons)], collapse = "; ")
 }
 
 .mfrm_drift_record_hold <- function(reference, current) {
@@ -419,6 +453,20 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
         if (!"rating_min" %in% supplied) args$rating_min <- baseline_fit$rating_min
         if (!"rating_max" %in% supplied) args$rating_max <- baseline_fit$rating_max
     }
+    # Linking reuses the rubric, never the earlier cohort's assignment records.
+    rubric <- baseline_fit[["direction"]]
+    if (is.null(base_enc$rating_levels)) {
+        lo <- args[["rating_min"]] %||% args$spec[["rating_min"]]
+        hi <- args[["rating_max"]] %||% args$spec[["rating_max"]]
+        if (!isTRUE(lo == baseline_fit$rating_min) || !isTRUE(hi == baseline_fit$rating_max))
+            stop("Use the original rating bounds for the baseline rubric, including unused categories.", call. = FALSE)
+    }
+    if (!is.null(rubric)) {
+        chosen <- .mfrm_direction(args[["direction"]] %||% rubric, .mfrm_rating_values(base_enc), NULL, NULL)
+        if (!identical(chosen, rubric))
+            stop("Use the original direction and decision rule of baseline_fit when linking cohorts.", call. = FALSE)
+        args$direction <- rubric
+    }
     if (!"missing_codes" %in% supplied) args$spec$missing_codes <- base_enc$missing_codes
     if (!is.null(centering_scope))
         args$spec$centering_scope <- centering_scope
@@ -463,6 +511,9 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
     if (!nrow(anchors_used))
         stop("No baseline anchors are available in the retained ratings.", call. = FALSE)
     new_fit <- do.call(fit_mfrm, c(args, list(anchors = anchors_used)))
+    saved_rater <- base_enc[["rating_records"]]$rater %||% baseline_fit[["workflow_rater"]]
+    if (length(saved_rater) && saved_rater %in% facets)
+        new_fit$workflow_rater <- .mfrm_rater_name(new_fit, saved_rater)
     drift_df <- data.frame(Facet = anchors_used$Facet, Level = anchors_used$Level, Baseline = anchors_used$Anchor,
         NewFree = NA_real_, SE_New = NA_real_, Drift = NA_real_, SE_Diff = NA_real_, Drift_SE_Ratio = NA_real_,
         Flag = NA, Status = "independent_reference_required", stringsAsFactors = FALSE)
@@ -505,7 +556,9 @@ anchor_to_baseline <- function(new_data, baseline_fit, person, facets, score, an
             pending <- include_person & compare & drift_df$Facet == target_key &
                 .mfrm_unverified_drift_person(baseline_fit, reference_fit, drift_df$Level)
             hold <- .mfrm_drift_record_hold(baseline_fit, reference_fit)
-            held <- include_person & compare & drift_df$Facet == target_key & nzchar(hold)
+            structural <- .mfrm_wave_record_reason(baseline_fit, reference_fit)
+            if (nzchar(structural)) hold <- structural
+            held <- compare & (nzchar(structural) | (include_person & drift_df$Facet == target_key & nzchar(hold)))
             drift_df$SE_New[pending | held] <- NA_real_
             drift_df$Drift[compare] <- drift_df$NewFree[compare] - drift_df$Baseline[compare]
             drift_df$SE_Diff[compare] <- drift_df$SE_New[compare]
@@ -560,7 +613,8 @@ summary.mfrm_anchored_fit <- function(object, ...) {
             N_Flagged = vapply(grp$rows, function(i) {
                 f <- drift$Flag[i]
                 if (all(is.na(f))) NA_integer_ else as.integer(sum(f, na.rm = TRUE))
-            }, integer(1))
+            }, integer(1)),
+            N_Screened = vapply(grp$rows, function(i) sum(!is.na(drift$Flag[i])), integer(1))
         )
     } else {
         tibble::tibble()
@@ -654,15 +708,72 @@ summary.mfrm_anchored_fit <- function(object, ...) {
     stop("GMFRM drift requires a common scale unit. Supply known unit_factors or link through common distinct fixed anchors.", call. = FALSE)
 }
 
+# With ability-only slopes, shifting theta by d can move one intercept
+# by a_r * d. Centering the intercept differences cannot undo this.
+# Check the joint compatibility of explicit anchors. Substitute fixed
+# levels first, so individual anchors alone need no dense constraint matrix.
+.mfrm_drift_anchor_conflict <- function(a, b) {
+    fixed <- function(enc, facet) {
+        f <- match(facet, enc$base_facets)
+        idx <- which(enc$anchor_fixed[[f]] == 1L)
+        stats::setNames(enc$anchor_val[[f]][idx], enc$facet_levels[[f]][idx])
+    }
+    means <- function(enc, facet) {
+        groups <- enc[["group_anchors"]]
+        if (!NROW(groups)) return(list())
+        g <- groups[groups$Facet == facet, , drop = FALSE]
+        split(g, g$Group, drop = TRUE)
+    }
+    # A shift on a non-slope facet can also move the ability origin.
+    for (facet in intersect(a$base_facets, b$base_facets)) {
+        if (a$facet_signs[match(facet, a$base_facets)] != b$facet_signs[match(facet, b$base_facets)])
+            stop("Facet signs must agree across waves: ", facet, call. = FALSE)
+        x <- fixed(a, facet)
+        y <- fixed(b, facet)
+        common <- intersect(names(x), names(y))
+        if (any(abs(x[common] - y[common]) > 1e-8 * pmax(1, abs(x[common]), abs(y[common]))))
+            return(TRUE)
+        groups <- c(means(a, facet), means(b, facet))
+        if (!length(groups)) next
+        values <- c(x, y[!names(y) %in% common])
+        levels <- lapply(groups, function(g) unique(g$Level))
+        free <- setdiff(unique(unlist(levels, use.names = FALSE)), names(values))
+        lhs <- matrix(0, nrow = length(groups), ncol = length(free))
+        rhs <- numeric(length(groups))
+        for (i in seq_along(groups)) {
+            members <- levels[[i]]
+            idx <- match(members, free, nomatch = 0L)
+            lhs[i, idx] <- 1 / length(members)
+            rhs[i] <- groups[[i]]$GroupValue[1L] -
+                sum(values[members[idx == 0L]]) / length(members)
+        }
+        # Different group partitions can fix the same linear combination.
+        residual <- if (length(free)) qr.resid(qr(lhs), rhs) else rhs
+        if (any(!is.finite(residual)) || any(abs(residual) > 1e-8 * pmax(1, abs(rhs))))
+            return(TRUE)
+    }
+    FALSE
+}
+
 detect_anchor_drift <- function(fits, facets = NULL, drift_threshold = 0.5, flag_se_ratio = 2, reference = 1L,
     include_person = FALSE, alignment = c("mean", "median", "none"), independent_waves = NULL,
-    unit_factors = NULL) {
+    unit_factors = NULL, ..., common_ability_origin = FALSE) {
+    if (...length()) stop("Unused arguments in detect_anchor_drift(). Supply common_ability_origin by its full name.", call. = FALSE)
+    if (!identical(common_ability_origin, TRUE) && !identical(common_ability_origin, FALSE))
+        stop("common_ability_origin must be TRUE or FALSE.", call. = FALSE)
     alignment <- match.arg(alignment)
     if (!is.null(independent_waves) && (!is.logical(independent_waves) || length(independent_waves) != 1L || is.na(independent_waves)))
         stop("independent_waves must be NULL, TRUE or FALSE.", call. = FALSE)
     if (!is.list(fits) || length(fits) < 2L)
         stop("Supply at least two current fit_mfrm() results.", call. = FALSE)
     invisible(lapply(fits, .mfrm_validate_fit))
+    for (fit in fits) {
+        if (!identical(fit$model, "GPCM")) next
+        enc <- fit$encoding
+        code <- match(enc[["slope_type"]], c("full_predictor", "ability_only")) - 1L
+        if (length(code) != 1L || is.na(code) || !identical(code, enc[["slope_formula"]]))
+            stop("GMFRM slope placement is missing or inconsistent. Refit before comparing waves.", call. = FALSE)
+    }
     for (threshold in list(drift_threshold, flag_se_ratio)) {
         if (!is.numeric(threshold) || length(threshold) != 1L || !is.finite(threshold) || threshold < 0)
             stop("Drift thresholds must be finite nonnegative numbers.", call. = FALSE)
@@ -707,6 +818,9 @@ detect_anchor_drift <- function(fits, facets = NULL, drift_threshold = 0.5, flag
         out
     }
     ref_f <- fits[[ref_idx]]
+    ability_only <- identical(ref_f$model, "GPCM") && identical(ref_f$encoding$slope_type, "ability_only")
+    if (common_ability_origin && !ability_only)
+        stop("common_ability_origin applies only to ability_only GMFRM comparisons.", call. = FALSE)
     ref_tbl <- element_table(ref_f)
     if (!is.null(facets))
         ref_tbl <- ref_tbl[ref_tbl$Facet %in% facets, , drop = FALSE]
@@ -721,6 +835,21 @@ detect_anchor_drift <- function(fits, facets = NULL, drift_threshold = 0.5, flag
         if (!identical(ref_f$model, current$model) || ref_f$rating_min != current$rating_min ||
             ref_f$rating_max != current$rating_max || !identical(ref_f$rating_levels, current$rating_levels))
             stop("Drift screening requires comparable response models and score scales.", call. = FALSE)
+        # Different decisions do not change the order or meaning of a score.
+        labels <- c("construct", "low_label", "high_label")
+        .mfrm_check_direction(ref_f)
+        .mfrm_check_direction(current)
+        if (!identical(ref_f[["direction"]][labels], current[["direction"]][labels]))
+            stop("Drift screening requires matching direction labels for the construct and both endpoints across waves. Check the rubric and refit.", call. = FALSE)
+        origin_hold <- NULL
+        if (ability_only) {
+            if (!setequal(ref_f$encoding$slope_facets, current$encoding$slope_facets))
+                stop("Use the same ability_only slope facets across waves.", call. = FALSE)
+            if (.mfrm_drift_anchor_conflict(ref_f$encoding, current$encoding))
+                origin_hold <- "ability_origin_anchor_conflict"
+            else if (!common_ability_origin)
+                origin_hold <- "common_ability_origin_required"
+        }
         independent <- independent_waves %||% !length(intersect(ref_f$person$Person, current$person$Person))
         unit <- if (identical(current$model, "GPCM"))
             .mfrm_drift_unit(ref_f, current, unit_factors[[w]], include_person && person_key %in% ref_tbl$Facet[ok]) else 1
@@ -741,7 +870,12 @@ detect_anchor_drift <- function(fits, facets = NULL, drift_threshold = 0.5, flag
                 if (ref_f$encoding$facet_signs[f1] != current$encoding$facet_signs[f2])
                     stop("Facet signs must agree across waves: ", facet, call. = FALSE)
             }
-            if (alignment != "none" && !all(is.finite(raw))) {
+            # A common shift cancels from centered person scores, but not
+            # from ability-only intercepts or unaligned person differences.
+            hold_origin <- !is.null(origin_hold) && (!is_person || alignment == "none")
+            if (hold_origin) {
+                raw[] <- NA_real_
+            } else if (alignment != "none" && !all(is.finite(raw))) {
                 status <- "nonfinite_common_estimates"
             } else if (alignment != "none" && k < 2L) {
                 status <- "insufficient_common_elements"
@@ -767,6 +901,7 @@ detect_anchor_drift <- function(fits, facets = NULL, drift_threshold = 0.5, flag
                 }
             }
             aligned <- .mfrm_aligned_drift(raw, covariance, alignment)
+            if (hold_origin) aligned$offset <- NA_real_
             if (status == "insufficient_common_elements") aligned$drift[] <- NA_real_
             available <- is.finite(aligned$se) & aligned$se > 0 & is.finite(aligned$p)
             if (is_person && (!isTRUE(ref_f$converged) || !isTRUE(current$converged))) {
@@ -782,6 +917,12 @@ detect_anchor_drift <- function(fits, facets = NULL, drift_threshold = 0.5, flag
                 available[pending] <- FALSE
                 status <- ifelse(pending, "person_quadrature_not_verified", status)
             }
+            reason <- .mfrm_wave_record_reason(ref_f, current)
+            if (!is_person && nzchar(reason)) {
+                available[] <- FALSE
+                status <- reason
+            }
+            if (hold_origin) status <- origin_hold
             z <- ifelse(available, aligned$drift / aligned$se, NA_real_)
             # The median null has a point mass at zero. Use its simulated tails.
             p <- ifelse(available, aligned$p, NA_real_)
@@ -804,15 +945,37 @@ detect_anchor_drift <- function(fits, facets = NULL, drift_threshold = 0.5, flag
     if (any(tbl$Status == "person_quadrature_not_verified"))
         warning("Person drift inference withheld for unverified EAP quadrature. Refit with automatic integration.",
                 call. = FALSE)
-    return(structure(list(table = tbl, reference = names(fits)[ref_idx]), class = c("mfrm_anchor_drift", "mfrm_comparison")))
+    tbl$CommonShift <- rep(if (alignment == "none") "external_origin_required" else "not_identified", nrow(tbl))
+    return(structure(list(table = tbl, reference = names(fits)[ref_idx],
+        ability_origin = if (!ability_only) "not_applicable" else if (common_ability_origin) "declared" else "unverified"),
+        class = c("mfrm_anchor_drift", "mfrm_comparison")))
 }
 
 summary.mfrm_anchor_drift <- function(object, ...) {
     dt <- object$table
+    # Derive the interpretation from the recorded alignment, including for saved screens.
+    note <- if (!nrow(dt)) {
+        "No common levels to compare."
+    } else if (isTRUE(all(dt$Alignment == "none")) && length(dt$Alignment)) {
+        "Unaligned differences require an externally established common origin. The screen cannot verify it."
+    } else if (length(dt$Alignment) && all(dt$Alignment %in% c("mean", "median"))) {
+        "Relative differences only. Alignment removes any common shift, so it cannot establish panel stability."
+    } else "Check the original alignment before interpreting changes."
+    if (nrow(dt)) {
+        origin <- object[["ability_origin"]]
+        if (is.null(origin))
+            note <- paste(note, "Legacy screen. Recheck score direction and rerun ability_only comparisons with a verified common ability origin.")
+        if ("ability_origin_anchor_conflict" %in% dt$Status)
+            note <- paste(note, "Ability-only comparisons withheld for conflicting fixed anchors. Refit on a common origin.")
+        if ("common_ability_origin_required" %in% dt$Status)
+            note <- paste(note, "Ability-only comparisons withheld. Verify a common ability origin externally before setting common_ability_origin = TRUE.")
+        if (identical(origin, "declared"))
+            note <- paste(note, "A common ability origin was declared by the analyst.")
+    }
     out <- list(reference = object$reference, n_comparisons = nrow(dt),
         n_flagged = if (anyNA(dt$Flagged)) NA_integer_ else sum(dt$Flagged),
         n_flagged_available = sum(dt$Flagged, na.rm = TRUE), n_unavailable = sum(is.na(dt$Flagged)),
-        table = dt, flagged = dt[which(dt$Flagged), , drop = FALSE])
+        table = dt, flagged = dt[which(dt$Flagged), , drop = FALSE], comparison_note = note)
     class(out) <- "summary.mfrm_anchor_drift"
     out
 }

@@ -198,6 +198,7 @@ simulate.mfrm_fit <- function(object,
     if (!is.data.frame(newdata) || !nrow(newdata)) {
       stop("`newdata` must be a nonempty data.frame.", call. = FALSE)
     }
+    .mfrm_check_columns(newdata, c(id_cols, enc$weight_col, "theta", "Theta"), "`newdata`")
     miss_cols <- setdiff(id_cols, names(newdata))
     if (length(miss_cols)) {
       stop("`newdata` is missing required column(s): ", paste(miss_cols, collapse = ", "), ".", call. = FALSE)

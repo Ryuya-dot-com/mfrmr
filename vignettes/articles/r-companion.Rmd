@@ -95,7 +95,7 @@ wf_fixed_rubric <- base_wf |>
       Criterion = c(Content = 0.4, Organization = 0.3, Language = 0.2, Accuracy = 0.1)
     )
   ) |>
-  step_mfrm_diagnose(mnsq_range = c(0.75, 1.25), cut_scores = c(2.5, 3.0))
+  step_mfrm_diagnose(mnsq_range = c(0.75, 1.25), cut_scores = list(fair = c(2.5, 3.0)))
 
 # Branch 2: wider screening range reusing the exact same MML calibration
 wf_wide_band <- base_wf |>
@@ -350,7 +350,7 @@ new_batch <- data.frame(
   Criterion = rep(c("Accuracy", "Content", "Language", "Organization"), times = 2),
   Score     = c(3L, 4L, 3L, 3L, 2L, 3L, 2L, 2L)
 )
-scored <- score_mfrm_bundle(bundle, new_batch, cut_scores = 0)
+scored <- score_mfrm_bundle(bundle, new_batch, cut_scores = list(logit = 0))
 scored$scores[, c("Person", "Estimate", "SE", "Status", "Category")]
 ```
 

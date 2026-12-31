@@ -2,13 +2,19 @@
 % Please edit documentation in R/anchor-sensitivity.R
 \name{mfrm_anchor_sensitivity}
 \alias{mfrm_anchor_sensitivity}
-\title{Sensitivity of facet contrasts to individual ability benchmarks}
+\title{Check how each fixed ability affects a facet comparison}
 \usage{
-mfrm_anchor_sensitivity(fit, contrasts, facet = "Rater", level = 0.95, tolerance = NULL)
+mfrm_anchor_sensitivity(
+  fit,
+  contrasts,
+  facet = "Rater",
+  level = 0.95,
+  tolerance = NULL
+)
 }
 \arguments{
-\item{fit}{An ordinary unpenalized RSM or PCM JML or MML calibration with fixed
-person or script abilities.}
+\item{fit}{An ordinary unpenalized RSM or PCM JML or MML calibration with
+fixed person or script abilities.}
 
 \item{contrasts}{A named list of zero-sum contrast weights for one facet,
 as in \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}.}
@@ -23,7 +29,8 @@ nonnegative half-width or lower and upper limits containing zero.}
 \value{
 A data frame with one row per contrast in the original calibration
 (\code{ReleasedID = NA}), followed by one per contrast after each individual
-release. \code{AnchorTheta} is the released benchmark's original logit value.
+release. \code{Scenario} distinguishes \code{baseline} from \code{one_released}.
+\code{AnchorTheta} is the released benchmark's original logit value.
 \code{Change} is the estimate minus the original contrast, in logits. An
 unavailable estimate makes the corresponding change missing. \code{Status}
 gives the contrast-specific inference decision, and \code{Detail} records
@@ -34,12 +41,16 @@ on one person in the current fit. Its model interval needs particular
 care. A missing flag means the check was not applied.
 }
 \description{
-Check whether a rater or criterion comparison depends on a particular
-fixed ability. Each refit frees one benchmark and keeps its ratings.
+Does a comparison depend on one benchmark script? Supply a fit with
+fixed abilities and named contrast weights. Each refit frees one ability
+while keeping its ratings. Find the original row (\code{ReleasedID = NA}),
+then check \code{Status} and compare \code{Change} in logits across the refits.
 }
 \details{
-Compare \code{Change} across releases of the same contrast. The
-interval and any tolerance \code{Decision} concern the signed contrast
+If a refit fails, inspect \code{Detail} and the remaining links between
+raters. A missing change cannot establish stability. If the practical
+decision changes, review the benchmark value and how its script was rated.
+The interval and any tolerance \code{Decision} concern the signed contrast
 (\code{Estimate}) in that calibration. No interval is computed for \code{Change}.
 Report the original fixed values, contrast weights, and any failed
 refits alongside the observed changes.
@@ -51,23 +62,27 @@ Releasing the last benchmark may leave absolute locations unidentified
 while a relative contrast remains estimable. For MML calibrations with a
 free noncentered facet origin, releasing the last benchmark drops the
 redundant population intercept so relative contrasts remain identified.
-Each interval conditions on the remaining fixed values. The range over refits
-measures sensitivity.
+Each interval conditions on the remaining fixed values. The range over
+refits measures sensitivity.
 }
 \examples{
 d <- load_mfrmr_data("example_core")
+# For illustration, fix two scripts at -1 and +1 logits.
 a <- data.frame(Facet = "Person", Level = c("P001", "P002"), Anchor = c(-1, 1))
 f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
               method = "MML", anchors = a)
 w <- list(accuracy_content = c(Accuracy = 1, Content = -1))
 # Compare Accuracy minus Content against an illustrative +/-0.30 logit band.
 s <- mfrm_anchor_sensitivity(f, w, facet = "Criterion", tolerance = 0.30)
-s[, c("ReleasedID", "Estimate", "Change", "Lower", "Upper", "Status", "Decision")]
+s[, c("Scenario", "ReleasedID", "Estimate", "Change", "Lower", "Upper", "Decision")]
+# Here Accuracy stays harder. All three lower limits exceed 0.30 logits.
+# Neither release changes the estimate by as much as 0.01 logits.
 # The baseline has both benchmarks fixed. Every refit keeps both scripts.
-base <- is.na(s$ReleasedID)
-stopifnot(sum(base) == 1L, all(s$RetainedRows == nrow(d)),
+base <- s$Scenario == "baseline"
+stopifnot(sum(base) == 1L, sum(!base) == 2L, all(s$RetainedRows == nrow(d)),
           max(abs(s$Change - (s$Estimate - s$Estimate[base]))) < 1e-10)
 }
 \seealso{
-\code{\link[=fit_mfrm]{fit_mfrm()}}, \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}, \code{\link[=anchor_to_baseline]{anchor_to_baseline()}}
+\code{\link[=mfrm_contrasts]{mfrm_contrasts()}} for the original signed comparison,
+\code{\link[=anchor_to_baseline]{anchor_to_baseline()}} for linking a new cohort to selected facet levels.
 }

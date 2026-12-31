@@ -3,7 +3,8 @@
 # Supports Okabe-Ito, Viridis, and Strict Monochrome + Redundant Shape/Linetype
 # ==============================================================================
 
-.tidymfrm_flag_styles <- function(palette = c("okabe_ito", "viridis", "monochrome")) {
+.tidymfrm_flag_styles <- function(palette = c("okabe_ito", "viridis", "monochrome"),
+                                  label_effect = FALSE) {
   palette <- match.arg(palette)
   lvls <- c(
     "No flag",
@@ -15,6 +16,7 @@
     "Above Upper Fit Bound",
     "Review required"
   )
+  if (label_effect) lvls <- .mfrm_rating_flag(lvls)
   cols <- if (identical(palette, "monochrome")) {
     c("#333333", "#333333", "#111111", "#666666", "#444444", "#777777", "#000000", "#555555")
   } else if (identical(palette, "viridis")) {
@@ -35,7 +37,7 @@
                                   palette = "okabe_ito", base_size = 11, method_label = NULL,
                                   fit_statistic = c("infit", "outfit", "both"),
                                   readiness = NULL, readiness_scope = "strict",
-                                  locations = raters_df$Estimate) {
+                                  locations = raters_df$Estimate, label_effect = FALSE) {
   fit_statistic <- match.arg(fit_statistic)
   mnsq_range <- .mfrm_validate_mnsq_range(mnsq_range)
   zstd_limit <- .mfrm_validate_zstd_limit(zstd_limit, joint = TRUE)
@@ -101,7 +103,10 @@
   if ("Fixed" %in% names(df)) unavailable <- unavailable | df$Fixed %in% TRUE
   df$RealLow[unavailable] <- df$RealHigh[unavailable] <- NA_real_
 
-  st <- .tidymfrm_flag_styles(palette = palette)
+  # Both ggplot and Plotly use the mapped data for legend keys. A change
+  # to legend labels alone leaves the old strings in the interactive view.
+  if (label_effect) df$DiagnosticFlag <- .mfrm_rating_flag(df$DiagnosticFlag)
+  st <- .tidymfrm_flag_styles(palette = palette, label_effect = label_effect)
 
   p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$PlotInfit, y = .data$Estimate)) +
     ggplot2::geom_vline(xintercept = 1.0, linetype = "solid", colour = "#999999", linewidth = 0.35) +
@@ -195,10 +200,11 @@
     ggplot2::scale_colour_manual(values = .mfrm_cvd_palette(ncol(probs), palette)),
     ggplot2::scale_linetype_manual(values = .mfrm_cvd_linetypes(ncol(probs))),
     ggplot2::scale_y_continuous(limits = c(0, 1)),
-    ggplot2::labs(x = "Person ability (logits)", y = "Category probability"),
+    ggplot2::labs(x = if (is.null(fit[["direction"]])) "Person ability (logits)" else "Person measure (logits)",
+                  y = "Category probability"),
     .mfrm_gg_theme(base_size)
   )
-  check <- summary(fit)$readiness
+  check <- .mfrm_workflow_overview(fit)$readiness
   attr(p, "mfrm_notes") <- c(
     note, "Curves use fitted steps, facet locations and all discrimination families for the stated rating contexts.",
     "These are conditional point predictions. Contexts can differ in severity, thresholds and discrimination.",
@@ -222,6 +228,10 @@
 #'
 #' @param x A `tidymfrm` object.
 #' @param type Plot type:
+#'   - `"category_use"` shows counts by rater and ordered grade, including
+#'     permitted but unused grades (0) and grades outside the rubric (x).
+#'     Compare the same tasks and people before interpreting differences.
+#'     See [mfrm_analysis()] for the nine-grade speech example.
 #'   - `"pathway"`: Facet measures against `Infit` or `Outfit`. Pass
 #'     `fit_statistic = "both"` for separate panels and `facet = "Rater"` to select raters.
 #'     On MML fits, `fit_method = "both"` connects plug-in and posterior-integrated
@@ -292,7 +302,7 @@
 #'     standing, `"Phi"` for absolute decisions, or `"overlay"` for both curves
 #'     on one panel. The same options apply to `"dstudy_frontier"` and to the
 #'     dashboard when it includes D-study curves. Numeric `target_g` and
-#'     `target_phi` in [0, 1] override the corresponding saved targets for
+#'     `target_phi` in `[0, 1]` override the corresponding saved targets for
 #'     this display only. Both default to 0.80 at analysis time. The lines
 #'     represent planning goals. Check the unrounded comparisons in the D-study
 #'     table before choosing a plan. For multivariate ANOVA and MINQUE(0),
@@ -308,10 +318,15 @@
 #'     lines. Use `cut_scores = NULL` to hide them. Otherwise, rings mark
 #'     pending decisions. A point above a cutoff can still be pending. Use
 #'     `attr(p, "person_decisions")` for individual decisions at each cutoff.
+#'     At one cutoff the vertical dotted line shows the common finite
+#'     `CutLogit` if available. Read `ModelScreenValue` with `ProbabilityBasis`.
+#'     A value strictly between 0.05 and 0.95 marks `Borderline90_ModelSE`.
+#'     Changing the interval level changes the bars only. A missing flag
+#'     means the model screen is unavailable.
 #'     Both plots inherit `min_obs_for_decision` unless explicitly overridden.
 #'   - `"person_fit"`: Person Outfit against the reported person-fit index (lz* or lz).
 #'   - `"residual_qq"`: Normal Q-Q plot of standardized Pearson observation residuals.
-#'   - `"slopes"`: Forest plot of GPCM discrimination slopes (`model = "GPCM"`).
+#'   - `"slopes"`: GMFRM discrimination estimates. Compare within each facet using its dashed geometric mean.
 #'   - `"drift"`: Dynamic Markov rater severity trajectories across rating waves (`occasion`).
 #'   - `"qc"`: Four screens for facet Infit, person Outfit, step order and
 #'     residuals. Inspect `p$data$Target` for flagged rows before taking action.
@@ -320,7 +335,7 @@
 #'     the printed overview shortens labels and uses compact Wright counts
 #'     unless `compact` was supplied. Print an individual panel to read full notes.
 #' @param palette Use `"okabe_ito"`, `"viridis"` or `"monochrome"`.
-#' The default is `"viridis"` for group comparisons, persons, QC,
+#' The default is `"viridis"` for group comparisons, persons, slopes, QC,
 #' the dashboard, D-study curves and frontier, DFF, paginated facet precision and
 #' Wright maps with a density overlay, person grouping, rater display
 #' option or highlighted raters. Other panels default to `"okabe_ito"`.
@@ -328,7 +343,10 @@
 #' @param draw Logical; if `TRUE` (default), renders on the active graphics device;
 #'   if `FALSE`, returns the `ggplot` (or dashboard) without drawing.
 #' @param ... Additional arguments passed to underlying \ifelse{latex}{\code{graphics::plot()}}{\code{\link[graphics:plot]{graphics::plot()}}} methods.
-#' @param interactive Return an optional Plotly widget for Wright maps, category curves, rater/pathway and fit-sensitivity plots.
+#' @param interactive Return an optional Plotly widget for Wright maps, category curves, slopes, rater/pathway and fit-sensitivity plots.
+#'   With a labelled rubric, both endpoints remain visible when
+#'   `show_notes = FALSE`. Rater location flags describe lower or higher
+#'   expected ratings, even if high ratings are undesirable.
 #' @param show_notes Logical; if `TRUE`, displays `attr(p, "mfrm_notes")` as a caption or below a Plotly widget.
 #' @param newdata For a Wright map supply one calibrated context for adjacent-category crossings. For `type = "category_curves"` or `"steps"`, a data frame with
 #'   all model facet columns and one row per rating context. Conditional
@@ -356,7 +374,7 @@
 #' saved <- readRDS(system.file("examples", "operational-mml.rds", package = "mfrmr"))
 #' assigned <- mfrm_workflow(load_mfrmr_data(saved$dataset), "Person",
 #'   c("Rater", "Criterion"), "Score", fit = saved$fit) |>
-#'   step_mfrm_diagnose(cut_scores = c(2.5, 3), min_obs_for_decision = 6L)
+#'   step_mfrm_diagnose(cut_scores = list(fair = c(2.5, 3)), min_obs_for_decision = 6L)
 #' p <- plot(assigned, type = "cut_sensitivity", cut_grid = c(2.5, 3),
 #'           palette = "viridis", draw = FALSE)
 #' decisions <- attr(p, "cut_table", exact = TRUE)
@@ -367,6 +385,8 @@
 #' people
 #' individual <- attr(people, "person_decisions", exact = TRUE)
 #' with(individual, table(CutFairM, Decision))
+#' head(individual[c("Person", "CutLogit", "Decision", "ProbabilityBasis",
+#'                   "ModelScreenValue", "Borderline90_ModelSE")])
 #' stopifnot(sum(people$data$Pending & people$data$FairM >= 2.5) == 3)
 #' qc <- plot(assigned, "qc", draw = FALSE)
 #' head(subset(qc$data, Status == "Flagged", select = c(Panel, Target, Y)))
@@ -376,13 +396,21 @@ plot.tidymfrm <- function(x,
                                    "person_fit", "residual_qq", "slopes", "drift", "qc", "dashboard",
                                    "dstudy_frontier", "gstudy", "pathway", "fit_sensitivity", "cut_sensitivity",
                                    "facet_precision", "dff_support", "dff_review",
-                                   "dff_contrast", "dff_pairwise", "anchors", "group_contrasts"),
+                                   "dff_contrast", "dff_pairwise", "anchors", "group_contrasts", "category_use"),
                           palette = c("okabe_ito", "viridis", "monochrome"),
                           base_size = 11,
                           draw = TRUE,
                           ..., newdata = NULL, interactive = FALSE, show_notes = FALSE) {
   x <- .tidymfrm_refresh(x)
   type <- match.arg(type)
+  .mfrm_workflow_plot(x, type, if (!missing(palette)) match.arg(palette),
+                      base_size, draw, ..., newdata = newdata,
+                      interactive = interactive, show_notes = show_notes)
+}
+
+# Only the panels of this dashboard or report share the refreshed workflow.
+.mfrm_workflow_plot <- function(x, type, palette, base_size = 11, draw = FALSE, ...,
+                                newdata = NULL, interactive = FALSE, show_notes = FALSE) {
   if (!is.null(newdata) && !type %in% c("dashboard", "wright", "steps", "category_curves"))
     stop("newdata is supported only for Wright maps, category curves and dashboards.", call. = FALSE)
   if (!is.null(x[["screen_reason"]]) &&
@@ -396,13 +424,13 @@ plot.tidymfrm <- function(x,
         (type == "cut_sensitivity" || length(dots$cut_scores)))
       stop(.mfrm_missing_decision_rule, call. = FALSE)
   }
-  palette_missing <- missing(palette)
+  palette_missing <- is.null(palette)
   if (palette_missing && (type %in% c("dff_support", "dff_review", "dff_contrast", "dff_pairwise",
-                                     "group_contrasts", "persons", "qc", "dashboard", "dstudy", "dstudy_frontier") ||
+                                     "group_contrasts", "persons", "slopes", "qc", "dashboard", "dstudy", "dstudy_frontier") ||
       (type == "facet_precision" && !is.null(dots$per_page)) ||
       (type == "wright" && (isTRUE(dots$density_overlay) || !is.null(dots$person_group) ||
        !is.null(dots$rater_display) || !is.null(dots$highlight_raters))))) palette <- "viridis"
-  palette <- match.arg(palette)
+  if (is.null(palette)) palette <- "okabe_ito"
   if (isTRUE(interactive) && !type %in% .mfrm_interactive_types)
     stop("Interactive plots support: ", paste(.mfrm_interactive_types, collapse = ", "), ".", call. = FALSE)
 
@@ -425,6 +453,7 @@ plot.tidymfrm <- function(x,
     } else {
       palette
     }
+    draw_panel <- if (.mfrm_standard_summary(x$fit)) .mfrm_workflow_plot else plot.tidymfrm
     panel_plot <- function(panel, map_args = wright_args) {
       if (panel == "steps" && .mfrm_failed_calibration(x$fit, .mfrm_readiness(x$fit))) {
         return(.mfrm_withheld_panel("Category curves withheld.\nCalibration failed. Check convergence."))
@@ -436,7 +465,7 @@ plot.tidymfrm <- function(x,
       if (panel %in% c("wright", "steps")) args$newdata <- newdata
       if (panel == "persons") args <- c(args, dots[intersect(names(dots), person_keys)])
       if (panel == "wright") args <- c(args, map_args)
-      p <- do.call(plot.tidymfrm, args)
+      p <- do.call(draw_panel, args)
       if (panel == "dstudy") {
         # Reserve room for the reference labels in a half-width panel.
         axis <- p$scales$get_scales("x")
@@ -492,6 +521,10 @@ plot.tidymfrm <- function(x,
 
   p <- switch(
     type,
+    category_use = {
+      if (is.null(x$fit)) stop("Run step_mfrm_measure() before plotting category use.", call. = FALSE)
+      .mfrm_rubric_plot(x$fit, x$spec$rater_facet, base_size)
+    },
     pathway = {
       if (is.null(x$fit)) stop("Run step_mfrm_measure() before plotting a pathway.", call. = FALSE)
       pw_args <- c(list(x = x$fit, type = "pathway", palette = palette, base_size = base_size), dots)
@@ -523,6 +556,7 @@ plot.tidymfrm <- function(x,
           fit_method = dots$fit_method %||% x$diagnostics$fit_method,
           fit_statistic = dots$fit_statistic %||% "infit", method_label = x$fit$method,
           readiness = x$diagnostics$readiness, readiness_scope = x$diagnostics$readiness_scope,
+          label_effect = !is.null(x$fit[["direction"]]),
           reference_bands = dots$reference_bands,
           palette = palette,
           base_size = base_size
@@ -627,6 +661,8 @@ plot.tidymfrm <- function(x,
     attr(p, "cut_table") <- dec
     attr(p, "mfrm_notes") <- c(attr(p, "mfrm_notes", exact = TRUE), .tidymfrm_cut_roster_note(dec))
   }
+  if (!type %in% c("gstudy", "dstudy", "dstudy_frontier"))
+    p <- .mfrm_orient_plot(p, x$fit, type, x$spec$rater_facet)
   if (isTRUE(interactive)) return(.mfrm_plotly(p, type, show_notes = show_notes))
   p <- .mfrm_apply_plot_notes(p, show_notes = show_notes)
   if (isTRUE(draw)) print(p)

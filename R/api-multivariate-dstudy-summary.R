@@ -7,7 +7,7 @@ summary.mfrm_multivariate_d_study <- function(object, intervals = FALSE, parm = 
         if (!missing(parm))
             stop("`parm` applies only when `intervals = TRUE`.", call. = FALSE)
         return(.mfrm_apply_d_targets(.mfrm_moment_plan_counts(object$coefficients, object$gstudy),
-                                     .mfrm_gstudy_targets(object)))
+                                     .mfrm_gstudy_targets(object), object$gstudy))
     }
     if (isTRUE(intervals)) {
         if (!is.character(parm) || !length(parm) || !is.null(dim(parm)) || anyNA(parm) || anyDuplicated(parm) ||

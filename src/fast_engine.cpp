@@ -1,6 +1,7 @@
 #define R_NO_REMAP
 #include <cpp11.hpp>
 #include <Rmath.h>
+#include <unordered_map>
 #include "fast_solvers.h"
 
 using namespace cpp11;
@@ -16,17 +17,34 @@ inline double from_r_double(double v) {
   return (cpp11::is_na(v) || std::isnan(v)) ? mfrm_fast::kNaN : v;
 }
 
-inline bool list_has_nonnull(const list& lst, const char* key) {
-  SEXP nms = lst.names();
-  if (nms == R_NilValue) return false;
-  strings s_nms(nms);
-  for (R_xlen_t i = 0; i < s_nms.size(); ++i) {
-    if (std::string(s_nms[i]) == key) {
-      return lst[i] != R_NilValue;
-    }
+// Only the parser sees this index. Workers receive copied C++ values.
+class ListFields {
+  list data;
+  strings names;
+  mutable R_xlen_t next = 0;
+  mutable std::unordered_map<std::string, R_xlen_t> positions;
+
+ public:
+  ListFields(const list& input) : data(input), names(data.names()) {
+    positions.reserve(names.size());
   }
-  return false;
-}
+
+  SEXP operator[](const char* key) const {
+    auto pos = positions.find(key);
+    if (pos != positions.end()) return data.at(pos->second);
+    // Stop at the first match, even NULL. Unread names can have invalid encodings.
+    while (next < names.size()) {
+      const R_xlen_t i = next++;
+      const auto name = names[i];
+      if (name == NA_STRING) continue;
+      auto entry = positions.emplace(std::string(name), i);
+      if (entry.first->first == key) return data.at(i);
+    }
+    return R_NilValue;
+  }
+
+  bool has(const char* key) const { return (*this)[key] != R_NilValue; }
+};
 
 writable::doubles vec_to_r(const std::vector<double>& v) {
   writable::doubles out(static_cast<R_xlen_t>(v.size()));
@@ -112,7 +130,7 @@ writable::doubles_matrix<> rowmajor_to_rmat(const std::vector<double>& v, int nr
   return out;
 }
 
-mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
+mfrm_fast::FastDesignSpec parse_design_spec_list(const ListFields& ds) {
   mfrm_fast::FastDesignSpec spec;
   integers person0(ds["person0"]);
   integers score0(ds["score0"]);
@@ -130,7 +148,7 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
   spec.n_facets = facet_n_levels.size();
   spec.n_cat = as_cpp<int>(ds["n_cat"]);
   spec.rating_min = as_cpp<double>(ds["rating_min"]);
-  if (list_has_nonnull(ds, "rating_levels")) {
+  if (ds.has("rating_levels")) {
     doubles labels(ds["rating_levels"]);
     if (labels.size() != spec.n_cat || spec.rating_min != 0)
       cpp11::stop("Invalid grade scale for encoded ratings.");
@@ -138,16 +156,16 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
   }
   spec.model_code = as_cpp<int>(ds["model_code"]);
   spec.step_facet = as_cpp<int>(ds["step_facet_idx"]);
-  spec.centering_scope = list_has_nonnull(ds, "centering_scope")
+  spec.centering_scope = ds.has("centering_scope")
                              ? as_cpp<int>(ds["centering_scope"])
                              : 0;
 
-  if (list_has_nonnull(ds, "person_anchor")) {
+  if (ds.has("person_anchor")) {
     doubles fixed(ds["person_anchor"]);
     if (fixed.size() != spec.n_person) cpp11::stop("Invalid person anchor vector length.");
     spec.person_anchor.assign(fixed.begin(), fixed.end());
   }
-  if (list_has_nonnull(ds, "center_jml_persons"))
+  if (ds.has("center_jml_persons"))
     spec.center_jml_persons = as_cpp<bool>(ds["center_jml_persons"]);
 
   spec.facet_n_levels.resize(static_cast<size_t>(spec.n_facets));
@@ -170,7 +188,7 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
   }
 
   // Optional custom affine facet design maps (explanatory RSM/PCM & joint interactions)
-  if (list_has_nonnull(ds, "has_custom_facet_map")) {
+  if (ds.has("has_custom_facet_map")) {
     integers has_cf(ds["has_custom_facet_map"]);
     integers cf_q(ds["custom_facet_q"]);
     list cf_d0_list(ds["custom_facet_d0"]);
@@ -199,7 +217,7 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
         }
       }
     }
-    if (list_has_nonnull(ds, "custom_facet_anchored")) {
+    if (ds.has("custom_facet_anchored")) {
       list cf_anc_list(ds["custom_facet_anchored"]);
       spec.custom_facet_anchored.resize(static_cast<size_t>(spec.n_facets));
       for (int f = 0; f < spec.n_facets; ++f) {
@@ -212,9 +230,9 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
   }
 
   // Optional GPCM / GMFRM log-slope affine design maps
-  if (list_has_nonnull(ds, "n_slope_facets") && as_cpp<int>(ds["n_slope_facets"]) > 0) {
+  if (ds.has("n_slope_facets") && as_cpp<int>(ds["n_slope_facets"]) > 0) {
     spec.n_slope_facets = as_cpp<int>(ds["n_slope_facets"]);
-    spec.slope_formula = list_has_nonnull(ds, "slope_formula") ? as_cpp<int>(ds["slope_formula"]) : 0;
+    spec.slope_formula = ds.has("slope_formula") ? as_cpp<int>(ds["slope_formula"]) : 0;
     integers sf_idx(ds["slope_facets0"]);
     integers sq_vec(ds["slope_q"]);
     list sd0_list(ds["slope_d0"]);
@@ -255,7 +273,7 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
     }
   }
 
-  if (list_has_nonnull(ds, "step_group0") && list_has_nonnull(ds, "n_step_groups")) {
+  if (ds.has("step_group0") && ds.has("n_step_groups")) {
     integers sg0(ds["step_group0"]);
     spec.step_group.assign(sg0.begin(), sg0.end());
     spec.n_step_groups = as_cpp<int>(ds["n_step_groups"]);
@@ -274,17 +292,17 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
   }
 
   // Optional per-step-group structural category bounds [step_cat_min, step_cat_max]
-  if (list_has_nonnull(ds, "step_cat_min")) {
+  if (ds.has("step_cat_min")) {
     integers smin(ds["step_cat_min"]);
     spec.step_cat_min.assign(smin.begin(), smin.end());
   }
-  if (list_has_nonnull(ds, "step_cat_max")) {
+  if (ds.has("step_cat_max")) {
     integers smax(ds["step_cat_max"]);
     spec.step_cat_max.assign(smax.begin(), smax.end());
   }
 
   // Optional custom affine step map (step_constraints: fixed / shared / linear step basis)
-  if (list_has_nonnull(ds, "has_custom_step_map") && as_cpp<bool>(ds["has_custom_step_map"])) {
+  if (ds.has("has_custom_step_map") && as_cpp<bool>(ds["has_custom_step_map"])) {
     spec.has_custom_step_map = true;
     spec.custom_step_q = as_cpp<int>(ds["custom_step_q"]);
     doubles sd0(ds["custom_step_d0"]);
@@ -297,7 +315,7 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
     int n_rows = static_cast<int>(sd0.size());
     int qs = spec.custom_step_q;
     spec.custom_step_B.assign(static_cast<size_t>(n_rows) * std::max(1, qs), 0.0);
-    if (qs > 0 && list_has_nonnull(ds, "custom_step_B")) {
+    if (qs > 0 && ds.has("custom_step_B")) {
       doubles_matrix<> sB(ds["custom_step_B"]);
       for (int r = 0; r < n_rows; ++r) {
         for (int c = 0; c < qs; ++c) {
@@ -310,24 +328,24 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
   // Facets whose origin is set by anchors centre the Laplace prior on the
   // facet mean; designs serialized before this field keep the zero centre.
   spec.facet_prior_centered.assign(static_cast<size_t>(spec.n_facets), 0);
-  if (list_has_nonnull(ds, "facet_prior_centered")) {
+  if (ds.has("facet_prior_centered")) {
     integers centred(ds["facet_prior_centered"]);
     for (int f = 0; f < spec.n_facets && f < centred.size(); ++f)
       spec.facet_prior_centered[static_cast<size_t>(f)] = centred[f];
   }
 
   spec.facet_is_interaction.assign(static_cast<size_t>(spec.n_facets), 0);
-  if (list_has_nonnull(ds, "facet_is_interaction")) {
+  if (ds.has("facet_is_interaction")) {
     integers is_int(ds["facet_is_interaction"]);
     for (int f = 0; f < spec.n_facets && f < is_int.size(); ++f)
       spec.facet_is_interaction[static_cast<size_t>(f)] = is_int[f];
   }
 
-  spec.pop_mode = list_has_nonnull(ds, "pop_mode") ? as_cpp<int>(ds["pop_mode"]) : 0;
-  spec.fix_pop_sd = list_has_nonnull(ds, "fix_pop_sd") && as_cpp<bool>(ds["fix_pop_sd"]);
-  spec.fixed_sigma = list_has_nonnull(ds, "fixed_sigma") ? as_cpp<double>(ds["fixed_sigma"]) : 1.0;
+  spec.pop_mode = ds.has("pop_mode") ? as_cpp<int>(ds["pop_mode"]) : 0;
+  spec.fix_pop_sd = ds.has("fix_pop_sd") && as_cpp<bool>(ds["fix_pop_sd"]);
+  spec.fixed_sigma = ds.has("fixed_sigma") ? as_cpp<double>(ds["fixed_sigma"]) : 1.0;
   spec.pop_dim = 0;
-  if (spec.pop_mode == 1 && list_has_nonnull(ds, "pop_X_mat")) {
+  if (spec.pop_mode == 1 && ds.has("pop_X_mat")) {
     doubles_matrix<> pop_X_mat(ds["pop_X_mat"]);
     spec.pop_dim = pop_X_mat.ncol();
     if (spec.pop_dim > 0) {
@@ -344,28 +362,41 @@ mfrm_fast::FastDesignSpec parse_design_spec_list(const list& ds) {
   return spec;
 }
 
-mfrm_fast::FastControl parse_control_list(const list& ctrl_r) {
+mfrm_fast::FastControl parse_control_list(const ListFields& ctrl_r, bool single_fit = false) {
   mfrm_fast::FastControl ctrl;
-  if (list_has_nonnull(ctrl_r, "method_code")) ctrl.method_code = as_cpp<int>(ctrl_r["method_code"]);
-  if (list_has_nonnull(ctrl_r, "maxit")) ctrl.maxit = as_cpp<int>(ctrl_r["maxit"]);
-  if (list_has_nonnull(ctrl_r, "reltol")) ctrl.reltol = as_cpp<double>(ctrl_r["reltol"]);
-  if (list_has_nonnull(ctrl_r, "quad_points")) ctrl.quad_points = as_cpp<int>(ctrl_r["quad_points"]);
-  if (list_has_nonnull(ctrl_r, "adaptive_quad")) ctrl.adaptive_quad = as_cpp<bool>(ctrl_r["adaptive_quad"]);
-  if (list_has_nonnull(ctrl_r, "xtreme")) ctrl.xtreme = as_cpp<double>(ctrl_r["xtreme"]);
-  if (list_has_nonnull(ctrl_r, "whexact")) ctrl.whexact = as_cpp<bool>(ctrl_r["whexact"]);
-  if (list_has_nonnull(ctrl_r, "compute_diagnostics")) ctrl.compute_diagnostics = as_cpp<bool>(ctrl_r["compute_diagnostics"]);
-  if (list_has_nonnull(ctrl_r, "wle_primary")) ctrl.wle_primary = as_cpp<bool>(ctrl_r["wle_primary"]);
-  if (list_has_nonnull(ctrl_r, "compute_wle")) ctrl.compute_wle = as_cpp<bool>(ctrl_r["compute_wle"]);
-  if (list_has_nonnull(ctrl_r, "bias_facet_a")) ctrl.bias_facet_a = as_cpp<int>(ctrl_r["bias_facet_a"]);
-  if (list_has_nonnull(ctrl_r, "bias_facet_b")) ctrl.bias_facet_b = as_cpp<int>(ctrl_r["bias_facet_b"]);
-  if (list_has_nonnull(ctrl_r, "facet_l2_pen")) ctrl.facet_l2_pen = as_cpp<double>(ctrl_r["facet_l2_pen"]);
-  if (list_has_nonnull(ctrl_r, "interaction_l2_pen")) ctrl.interaction_l2_pen = as_cpp<double>(ctrl_r["interaction_l2_pen"]);
-  if (list_has_nonnull(ctrl_r, "slope_l2_pen")) ctrl.slope_l2_pen = as_cpp<double>(ctrl_r["slope_l2_pen"]);
-  if (list_has_nonnull(ctrl_r, "warm_init")) {
+  if (ctrl_r.has("method_code")) ctrl.method_code = as_cpp<int>(ctrl_r["method_code"]);
+  if (ctrl_r.has("maxit")) ctrl.maxit = as_cpp<int>(ctrl_r["maxit"]);
+  if (ctrl_r.has("reltol")) ctrl.reltol = as_cpp<double>(ctrl_r["reltol"]);
+  if (ctrl_r.has("quad_points")) ctrl.quad_points = as_cpp<int>(ctrl_r["quad_points"]);
+  if (ctrl_r.has("adaptive_quad")) ctrl.adaptive_quad = as_cpp<bool>(ctrl_r["adaptive_quad"]);
+  if (ctrl_r.has("xtreme")) ctrl.xtreme = as_cpp<double>(ctrl_r["xtreme"]);
+  if (ctrl_r.has("whexact")) ctrl.whexact = as_cpp<bool>(ctrl_r["whexact"]);
+  if (ctrl_r.has("compute_diagnostics")) ctrl.compute_diagnostics = as_cpp<bool>(ctrl_r["compute_diagnostics"]);
+  if (ctrl_r.has("wle_primary")) ctrl.wle_primary = as_cpp<bool>(ctrl_r["wle_primary"]);
+  if (ctrl_r.has("compute_wle")) ctrl.compute_wle = as_cpp<bool>(ctrl_r["compute_wle"]);
+  if (ctrl_r.has("bias_facet_a")) ctrl.bias_facet_a = as_cpp<int>(ctrl_r["bias_facet_a"]);
+  if (ctrl_r.has("bias_facet_b")) ctrl.bias_facet_b = as_cpp<int>(ctrl_r["bias_facet_b"]);
+  if (ctrl_r.has("facet_l2_pen")) ctrl.facet_l2_pen = as_cpp<double>(ctrl_r["facet_l2_pen"]);
+  if (ctrl_r.has("interaction_l2_pen")) ctrl.interaction_l2_pen = as_cpp<double>(ctrl_r["interaction_l2_pen"]);
+  if (ctrl_r.has("slope_l2_pen")) ctrl.slope_l2_pen = as_cpp<double>(ctrl_r["slope_l2_pen"]);
+  if (ctrl_r.has("warm_init")) {
     doubles wi(ctrl_r["warm_init"]);
     ctrl.warm_init.assign(wi.begin(), wi.end());
   }
+  ctrl.posterior_only = single_fit && ctrl.method_code == 2 && ctrl_r.has("posterior_only") &&
+      as_cpp<bool>(ctrl_r["posterior_only"]);
   return ctrl;
+}
+
+mfrm_fast::FastControl parse_batch_control_list(const ListFields& ctrl_r,
+                                               std::vector<mfrm_fast::FastDesignSpec>& specs) {
+  if (ctrl_r.has("pre_errors")) {
+    strings pe(ctrl_r["pre_errors"]);
+    for (size_t r = 0; r < specs.size() && r < static_cast<size_t>(pe.size()); ++r) {
+      if (pe[r] != NA_STRING) specs[r].pre_error = std::string(pe[r]);
+    }
+  }
+  return parse_control_list(ctrl_r);
 }
 
 writable::list pack_fit_output(const mfrm_fast::FastDesignSpec& spec,
@@ -543,9 +574,7 @@ writable::list mfrm_cpp_fast_connectivity_spec(list ds) {
 [[cpp11::register]]
 writable::list mfrm_cpp_fast_fit_spec(list ds, list ctrl_r) {
   auto spec = parse_design_spec_list(ds);
-  auto ctrl = parse_control_list(ctrl_r);
-  ctrl.posterior_only = ctrl.method_code == 2 && list_has_nonnull(ctrl_r, "posterior_only") &&
-      as_cpp<bool>(ctrl_r["posterior_only"]);
+  auto ctrl = parse_control_list(ctrl_r, true);
   ctrl.check_interrupt = []() { cpp11::check_user_interrupt(); };
   auto res = mfrm_fast::run_fast_fit(spec, ctrl);
   if (ctrl.posterior_only) {
@@ -615,13 +644,7 @@ writable::list mfrm_cpp_fast_batch_list(
   for (int r = 0; r < R; ++r) {
     specs.push_back(parse_design_spec_list(list(dataset_specs[r])));
   }
-  if (list_has_nonnull(ctrl_r, "pre_errors")) {
-    strings pe(ctrl_r["pre_errors"]);
-    for (int r = 0; r < R && r < pe.size(); ++r) {
-      if (pe[r] != NA_STRING) specs[static_cast<size_t>(r)].pre_error = std::string(pe[r]);
-    }
-  }
-  auto ctrl = parse_control_list(ctrl_r);
+  auto ctrl = parse_batch_control_list(ctrl_r, specs);
   auto outs = mfrm_fast::run_fast_batch_parallel(
       specs, ctrl, n_threads, []() { cpp11::check_user_interrupt(); });
   writable::list r_outs(R);
@@ -670,13 +693,7 @@ writable::list mfrm_cpp_fast_batch_shared_design(
       specs[static_cast<size_t>(r)].score[static_cast<size_t>(i)] = score_mat0(i, r);
     }
   }
-  if (list_has_nonnull(ctrl_r, "pre_errors")) {
-    strings pe(ctrl_r["pre_errors"]);
-    for (int r = 0; r < R && r < pe.size(); ++r) {
-      if (pe[r] != NA_STRING) specs[static_cast<size_t>(r)].pre_error = std::string(pe[r]);
-    }
-  }
-  auto ctrl = parse_control_list(ctrl_r);
+  auto ctrl = parse_batch_control_list(ctrl_r, specs);
   auto outs = mfrm_fast::run_fast_batch_parallel(
       specs, ctrl, n_threads, []() { cpp11::check_user_interrupt(); });
   writable::list r_outs(R);
@@ -699,7 +716,8 @@ writable::list mfrm_cpp_fast_bias_pairwise(
     bool facets_von_davier,
     doubles alpha_obs) {
   using namespace cpp11::literals;
-  auto spec = parse_design_spec_list(ds);
+  const ListFields fields(ds);
+  auto spec = parse_design_spec_list(fields);
   const int P = spec.n_person;
   const int F = spec.n_facets;
   const int C = spec.n_cat;
@@ -729,8 +747,8 @@ writable::list mfrm_cpp_fast_bias_pairwise(
 
   std::vector<double> alpha_v(alpha_obs.begin(), alpha_obs.end());
   if (alpha_v.size() != static_cast<size_t>(spec.n_obs)) cpp11::stop("Expected one slope per retained rating.");
-  const bool facets_endpoint = list_has_nonnull(ds, "facets_endpoint") &&
-      as_cpp<bool>(ds["facets_endpoint"]);
+  const bool facets_endpoint = fields.has("facets_endpoint") &&
+      as_cpp<bool>(fields["facets_endpoint"]);
   const int n_pairs = pair_fa.size();
   writable::list cell_tables(n_pairs);
   writable::list contrast_tables(n_pairs);

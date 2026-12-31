@@ -19,6 +19,10 @@ with eRm, TAM or mirt under common scale conventions. It also reports
 how often difficulty, slope and step intervals are available and cover
 their targets, including a follow-up on profile limits for a 2PL item.
 
+## Short GMFRM panels
+
+The [research implementation and example](gmfrm-bias/README.md) compare ordinary JML with three adjustments to the profile score. The example distinguishes individual intervals from simultaneous limits for a rater contrast, three slopes and eight steps. It is excluded from the archive.
+
 ## GMFRM likelihoods from independent starts
 
 The [offline regression](../../tests/testthat/test-gmfrm-mml-starts.R) asks whether

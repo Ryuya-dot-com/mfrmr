@@ -117,18 +117,7 @@
     if (!is.data.frame(g$data) || !all(c(ids, scores) %in% names(g$data)) || nrow(g$data) != g$data_usage$counts[["UsedRows"]])
         stop("REML profiles require the original used ratings in the G-study; recreate it from the source data.",
             call. = FALSE)
-    groups <- lapply(g$data[ids], factor)
-    subsets <- if (length(ids) == 2L)
-        list(1L, 2L, 1:2)
-    else list(1L, 2L, 3L, c(1L, 2L), c(1L, 3L), c(2L, 3L), 1:3)
-    if (!is.null(g$design$nesting)) {
-        labels <- c("Person", names(g$design$facets))
-        child <- match(names(g$design$nesting), labels)
-        parent <- match(unname(g$design$nesting), labels)
-        subsets <- list(1L, parent, c(child, parent), c(1L, parent), 1:3)
-    }
-    groupings <- lapply(subsets, function(s) .mfrm_mvgt_group(groups[s]))
-    names(groupings) <- names(g$components)
+    groupings <- .mfrm_mvgt_joint_groups(g)
     active <- which(weights[scores] != 0)
     y <- as.matrix(g$data[scores[active]])
     if (any(!is.finite(y)))
@@ -406,10 +395,7 @@
     source$objective <- NULL
     attr(out, "reml_source") <- source
     attr(out, "source_data") <- g$data
-    attr(out, "weights") <- weights
-    attr(out, "assumption") <- "normal"
-    attr(out, "source_design") <- g$design[c("facets", "counts", "method", "balanced", "complete", "score_convention")]
-    attr(out, "source_rows") <- g$data_usage$counts
+    out <- .mfrm_mvgt_interval_source(out, g, weights)
     attr(out, "diagnostics") <- diagnostics
     attr(out, "notes") <- c("Explicit experimental REML target-profile intervals under independent normal random effects and positive residual variance. Missing source cells must be noninformative conditional on the declared fixed assignment. Future plans remain complete balanced plans.",
         "Estimate and PointStatus retain the original ANOVA/MINQUE D-study, including unavailable points. IntervalCenter is the separately estimated REML coefficient. Both concern the same population target; the source point can lie outside the interval. Plots retain the source points, not IntervalCenter.",

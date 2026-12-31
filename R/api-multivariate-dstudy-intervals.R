@@ -3,9 +3,10 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
     rlang::check_dots_empty()
     if (missing(assumption) || !identical(assumption, "normal"))
         stop("This interval requires `assumption = 'normal'`; the assumption is not tested.", call. = FALSE)
-    if (!is.character(parm) || length(parm) != 1L || is.na(parm) || !parm %in% c("G", "Phi", "RelativeSEM",
+    if (!is.character(parm) || !is.null(dim(parm)) || length(parm) != 1L || is.na(parm) || !parm %in% c("G", "Phi", "RelativeSEM",
         "AbsoluteSEM"))
         stop("Select one of 'G', 'Phi', 'RelativeSEM' or 'AbsoluteSEM'.", call. = FALSE)
+    attributes(parm) <- NULL
     sem <- parm %in% c("RelativeSEM", "AbsoluteSEM")
     if (!is.numeric(level) || is.object(level) || is.complex(level) || !is.null(dim(level)) || length(level) !=
         1L || !is.finite(level) || level <= 0 || level >= 1)
@@ -30,6 +31,7 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
     one_target <- facets == 1L || (nested && all(child == g$design$child_counts[1L]))
     if (!is.character(method) || !length(method) || anyNA(method) || anyDuplicated(method) || !is.null(dim(method)))
         stop("`method` must contain distinct method names.", call. = FALSE)
+    attributes(method) <- NULL
     if (identical(method, "auto")) {
         if (!anova)
             stop("Automatic intervals require a balanced ANOVA source. For a MINQUE source, explicitly select 'delta' for G/Phi, 'reml_profile', 'spectral_f' for one-facet G, or 'residual_contrast' for one-facet RelativeSEM, after reviewing the method's limitations.",
@@ -113,24 +115,28 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
         return(.mfrm_mvgt_profile_table(d, tab, w, parm, level))
     }
     p <- .mfrm_mvgt_anova_projection(g, weights = w)
-    if (!sem && "mls" %in% method) {
-        if (length(method) > 1L)
-            return(.mfrm_mvgt_profile_bind(lapply(method, function(code) confint.mfrm_multivariate_d_study(d,
-                parm = parm, level = level, score = score, composite = composite, assumption = assumption,
-                method = code))))
-        return(.mfrm_mvgt_mls_coefficient_table(d, tab, p, parm, level))
-    }
-    if ("score" %in% method) {
-        if (length(method) > 1L)
-            return(.mfrm_mvgt_profile_bind(lapply(method, function(code) confint.mfrm_multivariate_d_study(d,
-                parm = parm, level = level, score = score, composite = composite, assumption = assumption,
-                draws = draws, seed = seed, method = code))))
-        return(.mfrm_mvgt_score_table(d, tab, p, level))
-    }
-    if (identical(method, "mls"))
+    if (sem && identical(method, "mls"))
         return(.mfrm_mvgt_sem_table(d, tab, p, parm, level, reference))
     if (all(method %in% c("approximate_f", "mean_square_region")))
         return(.mfrm_mvgt_two_facet_intervals(d, tab, p, parm, level, method, reference))
+    if (any(method %in% c("mls", "score"))) {
+        # Preserve external D-study dispatch when a subclass supplies it.
+        if (length(method) > 1L && !identical(class(g), "mfrm_gtheory"))
+            return(.mfrm_mvgt_profile_bind(lapply(method, function(code) confint.mfrm_multivariate_d_study(d,
+                parm = parm, level = level, score = score, composite = composite, assumption = assumption,
+                draws = draws, seed = seed, method = code))))
+        # The checked design and ANOVA projection are common to these
+        # coefficient intervals. Each method retains its own inversion.
+        interval <- function(code) switch(code,
+            mls = .mfrm_mvgt_mls_coefficient_table(d, tab, p, parm, level),
+            score = .mfrm_mvgt_score_table(d, tab, p, level),
+            .mfrm_mvgt_two_facet_intervals(d, tab, p, parm, level, code, reference))
+        if (length(method) == 1L)
+            return(interval(method))
+        return(.mfrm_mvgt_profile_bind(lapply(method, interval)))
+    }
+    if (!identical(method, if (parm == "G") "exact_f" else "gci") || sem)
+        stop("Unsupported interval method for the selected metric.", call. = FALSE)
     one <- .mfrm_mvgt_one_facet_target(d, p)
     if (parm == "Phi")
         return(.mfrm_mvgt_interval_result(.mfrm_mvgt_phi_table(d, tab, p, level, draws, seed, reference,
@@ -149,10 +155,7 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
     out$Method <- "Exact F under normal effects"
     out$Status <- interval$projection_status
     rownames(out) <- NULL
-    attr(out, "weights") <- p$weights
-    attr(out, "assumption") <- assumption
-    attr(out, "source_design") <- g$design[c("facets", "counts", "method", "balanced", "complete", "score_convention")]
-    attr(out, "source_rows") <- g$data_usage$counts
+    out <- .mfrm_mvgt_interval_source(out, g, p$weights)
     attr(out, "pivot") <- list(log_ratio = interval$log_ratio, log_bounds = interval$log_bounds, df = one$df[c(1L,
         3L)])
     attr(out, "notes") <- c("Exact F coverage requires the balanced independent normal-effects model and positive residual variance. It is not distribution robust.",
@@ -194,6 +197,14 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
     parent <- unname(g$design$nesting)
     list(ms = p$ms[c(1L, 2L, 4L)], df = p$design$df[c(1L, 2L, 4L)], observed = unname(g$design$counts[[parent]]),
         future = d$design_grid[[g$design$count_columns[[parent]]]])
+}
+
+.mfrm_mvgt_interval_source <- function(out, g, weights) {
+    attr(out, "weights") <- weights
+    attr(out, "assumption") <- "normal"
+    attr(out, "source_design") <- g$design[c("facets", "counts", "method", "balanced", "complete", "score_convention")]
+    attr(out, "source_rows") <- g$data_usage$counts
+    out
 }
 
 .mfrm_mvgt_interval_result <- function(out, d, p, method) {
@@ -337,11 +348,7 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
     out$Lower[collapsed] <- out$Upper[collapsed] <- NA_real_
     out$Status[collapsed] <- "Phi interval below numeric resolution"
     rownames(out) <- NULL
-    attr(out, "weights") <- p$weights
-    attr(out, "assumption") <- "normal"
-    attr(out, "source_design") <- d$gstudy$design[c("facets", "counts", "method", "balanced", "complete",
-        "score_convention")]
-    attr(out, "source_rows") <- d$gstudy$data_usage$counts
+    out <- .mfrm_mvgt_interval_source(out, d$gstudy, p$weights)
     attr(out, "pivot") <- list(single_rating_bounds = bounds, df = one$df)
     attr(out, "monte_carlo") <- list(draws = draws, draws_used = if (all(one$ms > 0)) draws else 0L,
         seed = seed, rng_kind = RNGkind(), quantile_type = 7L, zero_proportion = zero, band_level = 0.95,

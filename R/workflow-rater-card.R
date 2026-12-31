@@ -11,7 +11,7 @@
     available <- unname(page$page["width"] - sum(page$margins[c("left", "right")])) - .01
     capacity <- max(2L, floor(available / .85))
     if (ncol(table) > capacity) {
-      keys <- intersect(c("Level", "InputRow", "Criterion", "Facet", "Person"), names(table))
+      keys <- intersect(c("Level", "InputRow", "Criterion", "Facet", "Person", "Rater"), names(table))
       keys <- keys[vapply(table[keys], function(x) !anyNA(x) && !anyDuplicated(x), logical(1))]
       if (length(keys)) {
         key_idx <- match(keys[1L], names(table))
@@ -151,7 +151,7 @@
   rule_note <- sprintf(
     "Fit rule: %s Infit MnSq outside %s with |ZSTD| >= %s (calibration: %s, primary person score: %s; RealSE uses plug-in Infit MnSq).",
     if (identical(fit_basis, "posterior")) "posterior-integrated" else "plug-in",
-    .mfrm_screen_band(mnsq_r), .mfrm_screen_number(z_lim, 1L), wf$fit$method, wf$fit$score_method
+    .mfrm_screen_band(mnsq_r), .mfrm_screen_number(z_lim, 1L), wf$fit$method, .mfrm_person_scoring_label(wf$fit)
   )
   active_z <- rx$InfitZSTD[1L]
   z_unavail_note <- if (screened && !is.finite(active_z)) {
@@ -184,7 +184,7 @@
   } else {
     paste("Rater:", rater, "|", rx$DiagnosticFlag)
   }
-  notes <- c(header_note, .mfrm_fair_report_note,
+  notes <- c(header_note, .mfrm_fair_report_note, .mfrm_jml_panel_note(wf$fit),
              paste("Recommended review:", rx$RecommendedAction),
              group_notes,
              if (screened) rule_note,
@@ -257,7 +257,7 @@
     }
   }
   notes <- c(notes, .mfrm_fixed_population(wf$fit)$note,
-    "Residual versus expected-score correlations are descriptive within each criterion. Negative values may reflect score compression, model misfit or conditioning on estimated person scores; they do not establish central tendency.",
+    "Residual versus expected-score correlations are descriptive within each criterion. Negative values may reflect score compression, model misfit or conditioning on estimated person scores; they do not establish central tendency. The baseline can have either sign. Check assignment and score spread on shared performances.",
     "Criterion-pair residual correlations are descriptive. Their null baseline depends on the fitted model, person scoring and rating design and can be negative. Neither a zero cutoff nor -1/(K-1) is calibrated here. Halo claims require a design-matched reference and review of shared performance features and model misfit.",
     if (is.null(criterion_facet)) "No criterion facet was selected; the central-tendency table pools scores and may confound criterion difficulty with compression.",
     if (is.null(halo)) "Matched criterion pairs are unavailable for a halo screen.")
@@ -270,25 +270,19 @@
 
   enc_fit <- wf$fit$encoding
   cat_levels <- .mfrm_rating_values(enc_fit)
-  obs_orig <- rating_rows[as.character(rating_rows[[sp$rater_facet]]) == rater, , drop = FALSE]
-  attr(obs_orig, "metric_cols") <- attr(rating_rows, "metric_cols", exact = TRUE)
-  obs_scores <- .tidymfrm_obs_col(obs_orig, "Observed")
-  if (is.null(enc_fit$rating_levels)) obs_scores <- round(obs_scores)
-  usage_groups <- if (is.null(criterion_facet)) list(All = seq_len(nrow(obs_orig))) else
-    split(seq_len(nrow(obs_orig)), as.character(obs_orig[[criterion_facet]]))
+  level_ids <- function(col) enc_fit$facet_levels[[col]][enc_fit$facet_mat0[, match(col, enc_fit$base_facets)] + 1L]
+  retained <- which(level_ids(sp$rater_facet) == rater)
+  usage_groups <- if (is.null(criterion_facet)) list(All = retained) else
+    split(retained, level_ids(criterion_facet)[retained])
   cat_usage <- do.call(rbind, lapply(names(usage_groups), function(g_lbl) {
     idx_g <- usage_groups[[g_lbl]]
-    sc_g <- obs_scores[idx_g]
-    allow_min <- min(cat_levels)
-    allow_max <- max(cat_levels)
-    if (!is.null(criterion_facet) && identical(enc_fit$step_facet, criterion_facet)) {
-      sg_m <- match(g_lbl, enc_fit$step_owners)
-      if (!is.na(sg_m)) {
-        allow_min <- cat_levels[1L + enc_fit$step_cat_min[sg_m]]
-        allow_max <- cat_levels[1L + enc_fit$step_cat_max[sg_m]]
-      }
-    }
+    sc_g <- cat_levels[enc_fit$score0[idx_g] + 1L]
+    allowed <- .mfrm_allowed_grades(length(cat_levels), unique(enc_fit$step_group0[idx_g] + 1L),
+                                    enc_fit$step_cat_min, enc_fit$step_cat_max)
+    allow_min <- min(cat_levels[allowed])
+    allow_max <- max(cat_levels[allowed])
     cnts <- tabulate(match(sc_g, cat_levels), nbins = length(cat_levels))
+    cnts[!allowed] <- NA_integer_
     cnt_df <- as.data.frame(as.list(stats::setNames(cnts, paste0("Cat_", cat_levels))),
                             stringsAsFactors = FALSE, check.names = FALSE)
     cbind(
@@ -303,6 +297,7 @@
     )
   }))
   rownames(cat_usage) <- NULL
+  if (anyNA(cat_usage)) notes <- c(notes, "In the category table a zero means allowed but unused. Missing counts mark grades outside the assigned rubric.")
 
   if (!ready) {
     if (identical(readiness$reason_codes, "nonunit_observation_weights_inference_unvalidated")) {
@@ -311,7 +306,18 @@
     } else severity <- NULL
     audit$FairM <- NULL
   }
-  list(notes = notes, tables = list("Rater location and comparison panel" = severity,
+  usage <- .mfrm_category_use(wf$fit, sp$rater_facet)
+  usage <- usage[usage$Rater == rater, , drop = FALSE]
+  if (!is.null(wf$fit[["direction"]])) {
+    if (!is.null(severity)) {
+      names(severity)[1L] <- "RaterLocation"
+      names(severity)[names(severity) == "RankFromLeastSevere"] <- "RankFromHighestExpectedRating"
+    }
+    notes <- sub("Fit and severity screen", "Fit and location screen", setdiff(notes, orient_note), fixed = TRUE)
+    notes <- c(.mfrm_workflow_direction(wf), notes)
+  }
+  list(notes = c(notes, .mfrm_use_note(usage)), tables = list("Rater location and comparison panel" = severity,
+       "Category use by rater" = usage,
        "Rater fit and observed rubric scores" = audit,
        "Category usage by criterion" = cat_usage,
        "Central tendency screen" = center,
@@ -336,7 +342,7 @@
       doc <- officer::body_add_par(doc, "Results", style = "heading 2")
       add_table <- .mfrm_docx_writer(digits, prefix = "Table ")
       for (heading in names(tables)) {
-        doc <- add_table(doc, heading, .mfrm_apa_rename_cols(tables[[heading]]))
+        doc <- add_table(doc, heading, .mfrm_apa_rename_cols(digits, tables[[heading]]))
       }
     } else {
       for (line in notes) doc <- officer::body_add_par(doc, line)
@@ -357,7 +363,7 @@
           lines,
           sprintf("**Table %d**", tbl_n), "",
           sprintf("*%s*", heading), "",
-          .tidymfrm_fmt_df_md(.mfrm_apa_rename_cols(table), digits), ""
+          .tidymfrm_fmt_df_md(.mfrm_apa_rename_cols(digits, table), digits), ""
         )
       }
     }

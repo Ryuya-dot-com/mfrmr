@@ -27,6 +27,179 @@ check decisions at an illustrative pass mark and compare two teachers.
 The example uses `example_core`. The shorter example on the home page
 uses a different set of ratings with six raters.
 
+### Fit a model in a local browser
+
+With mfrmr 0.4.26, you can explore the calibration in the
+[local viewer](../reference/mfrmr_viewer.html). Install Shiny 1.7.0 or
+later with `install.packages("shiny")` if needed. In an interactive R
+console, run `mfrmr::mfrmr_viewer()`.
+
+Start with **Example** and **Compare raters**. Read the question, click
+**Fit model** and try the comparison below. Open **Check your interpretation**
+after deciding what the evidence supports. Try another example to see
+how the assignments change the answer.
+
+| Practice dataset | What to look for |
+|:--|:--|
+| **Compare raters** | In **Measures**, compare R04 with R01. A higher location means stricter scoring. Use **Compare two levels** to check the uncertainty of the difference. |
+| **Incomplete assignments** | Open **Data audit**. All 282 rows have a score. The supplied plan lists 288 assignments, so six rows are absent. In **Design**, trace the indirect links between R01 and R04. |
+| **Separate rater teams** | Compare R02 minus R01, then R04 minus R01. The first pair scored the same 24 people and has an interval. The second shares no people. Its comparison depends on an assumed common ability distribution across teams, so the viewer withholds the interval even though the model converges. |
+| **Repeated ratings** | Compare rows 1 to 4 with rows 5 to 8 in **Data audit**. Eight rows share IDs with another row. Four are extra copies. |
+| **One criterion per rater** | All raters scored all 48 people. Each scored a different criterion, so severity and criterion difficulty cannot be separated. The fit stops. |
+| **Disconnected groups** | Look for a common person, rater or criterion. None links the two groups. The fit stops. To compare groups, have both teams score some of the same work on common criteria. |
+| **Half-point grades** | In **Category curves**, follow the four curves. The original 1 to 4 grades have been relabelled 1, 1.5, 2 and 2.5. Check the mean on **Descriptives**. |
+| **Unused top score** | R04 never awarded a 4. Keep 4 on the rubric. Under RSM, the other raters contribute information about the shared step to that grade. |
+| **Extreme totals** | Find P001 and P002 in **Measures**. Their EAP estimates are finite because they use a population distribution. Check the interval status separately. |
+| **Unexpected rating patterns** | In **Fit**, find the rater with both Infit and Outfit above 1. Check the original scoring direction. Unusual residuals alone cannot explain the cause. |
+| **Local bias** | In **Bias analysis**, keep `Rater` and `Criterion` and click **Run bias analysis**. Compare the unadjusted and Holm-adjusted p-values for R04 on Accuracy in Table 13. In Table 14, compare Accuracy with Organization for R04. |
+
+All examples use simulated ratings. **Example CSV** saves the ratings
+as a template. Selecting another example or clicking **Reset example**
+restores the columns, rubric and RSM with MML and clears the previous
+fit and history.
+
+#### Check your own ratings
+
+**Anonymize both files before import.** Replace names with consistent
+anonymous IDs in the ratings and assignment plan. Remove identifying
+notes and unnecessary columns. The viewer preserves the IDs you supply.
+The saved HTML report, R script and Quarto source include all input
+columns, even those omitted from the analysis.
+
+1. **Choose the ratings.** To use your data, select **Import CSV**. Use a
+   UTF-8 CSV with column names and one rating per row. Use separate
+   columns for **Unit ID**, **Score** and at least one facet. In
+   **Compare raters**, each `Person` has a `Score` for each combination of `Rater`
+   and `Criterion`. Selecting **Unit ID** and **Score** removes them from
+   **Facets**. Choose the conditions you want to estimate. Level counts
+   cover the full input. All-unique IDs may label rows, constant columns
+   cannot explain differences and **check IDs** flags blanks, `NA` or
+   surrounding spaces. A numeric code can still identify a rater.
+2. **Check the rubric and counts.** Enter both endpoints for consecutive
+   integers. For half points or other ordered grades choose **List all
+   scores**. Enter 2 to 100 grades, for example `1, 1.5, 2, 2.5`, including
+   unused ones. Use a decimal point. Grades outside this list are flagged.
+   Keep each rater's original score on its own row. An average across
+   raters does not describe a single rating. Blank and `NA` scores are
+   excluded. You can specify one more missing code outside the rubric.
+
+   **Descriptive statistics** appears before fitting and under
+   **Descriptives** afterwards. The mean, sample SD and quartiles use
+   original scores. A unit with more ratings contributes more observations.
+   Percentages use retained ratings. Compare the same rubric and check
+   who was rated before interpreting different averages. Open the **?**
+   next to a section with a click or press Enter while it has focus.
+3. **Check for missing records.** Under **Assignment plan (optional)**,
+   select **Use an assignment plan** and load a UTF-8 CSV with one row
+   per planned rating. Use the same column names and ID labels as in the
+   ratings for **Unit ID**, every selected facet and **Response ID** if
+   specified. Preserve leading zeros. The plan needs no score column.
+
+   **Data audit** traces each input row, including rows excluded for
+   missing scores. A blank score on a submitted row counts as missing.
+   An assignment with no corresponding row counts as absent. Without
+   a plan, the number absent is unknown. The audit compares counts for
+   each combination of IDs. If three rows match two planned assignments,
+   the audit flags the surplus without guessing which row is extra.
+   Check the original records for repeat readings or copies before
+   removing anything. Each table displays up to 500 rows. Use the CSV
+   downloads for complete audit records.
+4. **Inspect the assignments.** Use **Show connections** to change the
+   network. Under **Which effects can be separated?**, read the evidence
+   and action for each finding. For example, if each script has a single
+   speaker, a difference between scripts can also reflect the speakers.
+   Even a connected network can have this problem. A full location rank
+   does not guarantee estimable thresholds or discrimination. For a CSV,
+   open **Check shared performances** to select a rater facet and a
+   response ID within each unit. For
+   [different recordings of one script](#shared-audio), use `Script` as
+   the unit, `Judge` as the rater and `Take` as the response. Leave `Take`
+   out of the facets if it serves only to identify recordings. Compare
+   the groups linked by scripts with those linked by identical recordings.
+   Expand the group, workload and pair tables. Two raters in the same
+   group can be connected through a third rater without any direct overlap.
+5. **Choose the model and estimator.** The viewer does not select a
+   model automatically. Try RSM with MML for the example.
+   RSM shares thresholds. PCM lets thresholds vary by one facet.
+   Both support MML, JML and CML. For GMFRM, select MML, one facet for
+   thresholds and one for discrimination. Click **Fit model**.
+
+#### Read the results
+
+Open **First Read**. Start with **Essential** and use **Technical details**
+to see why a check needs attention. Review the analysis as a whole, the
+individual intervals, your selected comparison and any bias analysis
+separately. For instance, a successful fit can still leave the interval
+for a writer in doubt if the first score determined who received another
+rating. Read **Status** and **Reason** before using an interval. A dash
+marks an unavailable value. Revisit the checks before reporting.
+
+1. **Compare two levels** after an RSM or PCM fit. The contrast subtracts
+   the second location from the first. With shared thresholds, a higher
+   rater location predicts lower scores for comparable work. If thresholds
+   vary by rater, inspect the category curves too. Use the interval for
+   the difference. Subtracting individual
+   interval endpoints ignores their covariance. Review shared units and
+   shared responses separately. Select **Keep comparison** before switching
+   pairs. Downloads include kept pairs and the current selection. Choose
+   **None** to omit the current pair. **Clear kept comparisons** removes
+   saved pairs from this fit. Refitting clears all comparisons.
+2. **Read the measures and plots.** On **Measures**, Fair(M) is expressed
+   in score units. On **Wright map**, compare locations within each facet
+   in logits. On **Category curves**, select an observed combination of
+   levels to see how category probabilities vary with the unit measure.
+   For RSM and PCM, add the locations of the selected levels to the
+   corresponding step to find the crossing of two adjacent curves.
+   Under **How to review unit intervals**, check the assignment history.
+   For instance, sharing refers to how work was selected for extra ratings.
+   The examples have no separate response ID. On **Fit**, review unusual
+   residuals against the original ratings.
+3. **Investigate local bias.** On **Bias analysis**, choose `Rater` as
+   target and `Criterion` as context. Select **Run bias analysis**.
+   Table 13 estimates departures for each combination. Table 14 compares
+   the same rater across criteria. With this scoring direction, a positive
+   difference means stricter scoring than expected on the first criterion
+   relative to the second. Inspect status and Holm-adjusted
+   p-values within each table. The intervals refer to individual estimates.
+   A departure alone cannot explain its cause. Changing the facets clears
+   this analysis. Run it again to include the new comparison.
+
+#### Save or repeat an analysis
+
+**Analysis history** records choices and runs for the current input.
+Changing a fit setting clears the previous fit. Click **Fit model** again
+to update the results. Save your work before loading new data, switching
+examples or resetting an example. These actions start a new history.
+The saved history documents earlier choices. Only the final analysis
+settings are used when you rerun the code.
+
+| Action | What happens |
+|:--|:--|
+| **Save report (HTML)** | Saves the current results and plots without refitting. Tables show up to 500 rows. The included R code can restore all input rows, including any plan and unused columns. |
+| **Save R script** | Saves R code with the complete input. Run it in a fresh R session with the same mfrmr version. No original CSV files are needed. |
+| **Save Quarto (.qmd)** | Saves an editable document with the code, full ratings and any assignment plan. Render it to repeat the analysis. |
+| **Render Quarto HTML** | Reruns the analysis and creates an HTML document. This requires the Quarto command-line interface (CLI) and the R packages `knitr` and `rmarkdown`. |
+| **FACETS tables (Excel)** | Saves complete FACETS-style tables with `openxlsx` after a bias analysis or a single-facet fit. Results depend on the estimator, scale conventions and handling of extreme scores. |
+
+The saved script restores the ratings file in `raw` and any assignment
+plan in `roster`. Inspect `data_audit$rows` for submitted rows and
+`data_audit$absent` for planned assignments with no matching row.
+The script also leaves `ratings` (retained rows), `links`, `descriptives`
+and `fit` in R. Use `descriptives$by_facet` and
+`descriptives$frequencies` for the complete tables. With unequal steps,
+local bias shifts use indices starting at zero. A raw mean difference
+can point in a different direction.
+
+Use your own column names to check category counts.
+For example, `with(ratings, table(Rater, factor(Score, levels = 1:4)))`
+counts every allowed score for each rater in the bundled data. Replace
+`Rater` with a condition column to check how often each condition was
+observed. Counts describe assignments and category use. They cannot
+establish a difference in severity.
+
+Interrupt R to stop the viewer. Use the R examples below for pass
+decisions and contrasts involving panels.
+
 ### Five decisions in a rating study
 
 Run `library(mfrmr)` first. Each example identifies the records that support the decision and what to report when evidence is missing.
@@ -45,6 +218,7 @@ Use a **long-format** data frame where **each row is one observed rating** assig
 
 ```{r load-data}
 library(mfrmr)
+packageVersion("mfrmr")
 
 ratings <- load_mfrmr_data("example_core")
 head(ratings, 6)
@@ -132,9 +306,12 @@ wf <- mfrm_analysis(
   rating_min = 1, rating_max = 4, cut_scores = list(fair = 2.50)
 )
 
-glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status")]
-raters <- tidy(wf, "raters")[c("term", "estimate", "std.error", "fair_m", "infit_mnsq", "outfit_mnsq", "flag", "screen_flagged")]
-raters
+glance(wf)[c("n_obs", "n_person", "connected", "converged", "inference_status",
+             "person_interval_status", "person_interval_reason")]
+raters <- tidy(wf, "raters")
+data.frame(Study = unique(ratings$Study),
+           raters[c("term", "estimate", "higher_estimate", "std.error", "fair_m",
+                    "infit_mnsq", "outfit_mnsq", "flag", "screen_flagged")])
 plot(wf, type = "wright", palette = "okabe_ito")
 ```
 
@@ -144,12 +321,41 @@ r02 <- raters[raters$term == "R02", ]
 r04_minus_r02 <- r04$estimate - r02$estimate
 ```
 
+### Reproducing a result from a different edition
+
+This page was built with mfrmr `r as.character(packageVersion("mfrmr"))`.
+Check the version printed in your session. The 0.4.5 guide used joint
+maximum likelihood (JML) for its first comparison with FACETS. To isolate
+the effect of the estimator, keep this installation, the people, the rubric
+and the assignments fixed.
+
+```{r estimator-comparison}
+joint <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
+                       model = "RSM", method = "JML",
+                       rating_min = 1, rating_max = 4, cut_scores = list(fair = 2.50))
+compare_points <- function(x) {
+  r <- tidy(x, "raters")
+  y <- tidy(x, "persons")$fair_m
+  c(R04 = round(r$estimate[r$term == "R04"], 3),
+    AtLeast2.50 = sum(y >= 2.50), AtLeast3.00 = sum(y >= 3))
+}
+points <- rbind(MML = compare_points(wf), JML = compare_points(joint))
+points
+stopifnot(all(points[, 2] == 26), all(points[, 3] == c(11, 14)))
+```
+
+R04 is measured in logits. The counts compare unrounded Fair Average
+point estimates with two thresholds in rubric points. Agreement at 2.50
+does not imply agreement at 3.00. These counts describe this sample.
+They do not measure classification accuracy on new performances.
+
 ### How to read the key output columns
 
 | Column | What it measures | What to look for |
 | --- | --- | --- |
 | `connected` | Whether the graph across all facets has one component | Shared criteria can connect panels without shared examinees. Check support for each comparison and any population assumptions. |
 | `inference_status` | Overall numerical readiness (`"ready"` or `"review_required"`) | If `"review_required"`, inspect `summary(wf)$readiness` before trusting intervals |
+| `person_interval_status` | Evidence supporting individual intervals | `review` here means the rating process still needs verification. Read `person_interval_reason` and `wf$fit$person_intervals$checks`. |
 | `estimate` | Calibrated location in logits (`Sign = -1` for non-person facets) | Positive = stricter rater / harder criterion; `0` = facet average |
 | `std.error` | Model standard error (`ModelSE`; `RealSE` inflates for misfit $> 1$) | Smaller values indicate higher precision |
 | `fair_m` | Model-expected rubric score at the mean reference | In this RSM, an examinee is evaluated at mean rater severity and criterion difficulty. A rater is evaluated at mean examinee ability and criterion difficulty. |
@@ -163,19 +369,65 @@ The location rule measures deviation from the panel mean. When reusing an earlie
 
 The writers' scores use the fitted cohort distribution (expected a posteriori, EAP). Fair Average expresses performance in rubric points at the reference rater and criterion. Check the decision counts in the summary and the score plot before reporting a pass rate.
 
-```{r essay-decisions-plot, fig.alt = "Fair Average against writer ability with 95 percent Real SE intervals. The horizontal line marks 2.50. All 48 writers have a decision and 26 pass."}
-head(tidy(wf, "persons")[c("term", "estimate", "std.error", "fair_m")])
+```{r essay-decisions-plot, fig.height = 5.4, fig.alt = "Fair Average against ability. Lines at 2.50 points and minus 0.01565 logits show the same cut. 26 of 48 pass. The model flags 15 for review. Horizontal bars show 95 percent Real SE intervals."}
+people <- tidy(wf, "persons")
 counts <- c("TotalPersons", "DecisionEligible", "PassCount", "PendingCount",
             "Available_ModelSE", "Borderline90_ModelSE")
 decisions <- summary(wf)$decisions
+decisions[c("CutFairM", "CutLogit", "CalibrationStatus", "PersonIntervalStatus")]
 decisions[counts]
-decisions[["ModelIntervalCount"]]
-scores <- plot(wf, "persons", draw = FALSE)
-attr(scores, "cut_table")[counts]
+scores <- plot(wf, "persons", palette = "viridis", draw = FALSE)
 print(scores)
 ```
 
-Of `r decisions$TotalPersons` writers, `r decisions$DecisionEligible` had a decision and `r decisions$PassCount` passed. The 90% uncertainty screen flagged `r decisions$Borderline90_ModelSE` for review near the cut. A borderline writer can have a pass or fail decision. Keep this screen separate from pending decisions (`r decisions$PendingCount`). `ModelIntervalCount` counts available 95% model intervals. The plot shows 95% intervals based on Real SE. Use the table for the 90% model screen.
+**Who passes?** Of `r decisions$TotalPersons` writers, `r decisions$DecisionEligible` had a decision and `r decisions$PassCount` passed. The dashed line marks 2.50 points. The dotted line marks the same standard in logits for this model. If `CutLogit` is missing, check each person's threshold before comparing models.
+
+```{r essay-threshold}
+people[people$term == "P039", c("term", "fair_m", "estimate")]
+c(rubric = sum(people$fair_m >= 2.50), zero_logits = sum(people$estimate >= 0))
+```
+
+P039 passes with 2.5025 points. Changing the standard to zero logits, as in the separate `compare_mfrm()` example, would fail this writer and reduce passes to 25. Use the full `CutLogit` value when carrying this standard to another analysis on the same scale.
+
+**Who needs a closer look?** For this EAP analysis, take the probability that ability reaches the cut given the ratings and fitted model. Values strictly between 0.05 and 0.95 flag a writer for review. The flag leaves the point decision in place. The 95% Real SE bars show a different calculation.
+
+```{r essay-screen}
+screen <- attr(scores, "person_decisions")
+screen[screen$Person == "P001", c("Person", "Decision", "ModelScreenValue",
+                                  "Borderline90_ModelSE")]
+c(model_review = sum(screen$Borderline90_ModelSE),
+  bars_crossing = with(scores$data, sum(Low <= decisions$CutLogit &
+                                         High >= decisions$CutLogit)))
+```
+
+Some writers have identical plotted values. Use their IDs in the table to count them. The colors and shapes show fit. P001 passes by the point rule. The conditional probability of exceeding the cut is about 0.980. The bar crosses the dotted line, yet P001 is outside the review band. Use the `r decisions$Borderline90_ModelSE` model flags for this screen. Counting bars gives 19.
+
+**Can these results support a decision?** The calibration ran successfully. We still need to verify how ratings were obtained. Suppose instead that each teacher used one overall impression across criteria.
+
+```{r essay-records}
+shared <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
+  rating_min = 1, rating_max = 4, cut_scores = list(fair = 2.50),
+  measure = list(rating_records = list(dependence = "halo")))
+fields <- c("PassCount", "PendingCount", "ModelIntervalCount",
+            "Borderline90_ModelSE", "PersonIntervalStatus")
+rbind(unchecked = as.data.frame(decisions[fields]),
+      shared = as.data.frame(summary(shared)$decisions[fields]))
+glance(shared)$person_interval_reason
+```
+
+There are still 26 descriptive passes, with zero pending point decisions.
+All person intervals are withheld in the shared case. The missing review
+count means we cannot identify the borderline writers using this model.
+Do not finalize high-stakes decisions from these counts. Obtain independent
+ratings or evaluate a model for the dependence.
+
+Before using these counts, compare the planned and recorded scores.
+If one impression determined several criterion marks, declare
+`measure = list(rating_records = list(dependence = "halo"))` in the
+workflow. Repeating an impression cannot justify a narrower interval
+or a new bias flag. Check `summary(wf)$gtheory_reason` before using
+a staffing projection. Loss related to scores can make a short panel
+appear more dependable than the complete records support.
 
 ### If a result needs review
 
@@ -196,6 +448,8 @@ export_facets_tables(wf$fit, format = "list")
 ```
 
 ## 3. Incomplete designs, Fair Average scores, and connectivity
+
+Keep the source with local IDs when combining tables. Matching labels across independent studies do not establish shared raters or examinees.
 
 In `example_operational`, a different set of 48 examinees received 282 ratings from six raters on three criteria. Each examinee saw only a subset of the raters. Raw scores can reflect this assignment. Use `fair_average_table()` to examine expected scores under the chosen reference conditions.
 
@@ -237,6 +491,7 @@ links <- check_mfrm_connectivity(
   small_panel,
   person = "Writer",
   facets = "Rater",
+  rater_facet = "Rater",
   score = "Score",
   response_id = "Essay",
   design_rank = TRUE
@@ -252,6 +507,11 @@ Raters `B` and `C` both scored writer `p2`, so all three raters form one connect
 
 Four listeners rate six scripts. For this assignment check, use `Script` as the unit in the `person` argument and identify the take within each script. Listeners A and B heard the first take. C and D heard the second. This example addresses overlap only. To estimate speaker ability, retain the actual speaker IDs.
 
+When adapting this example, put the listener column in both `facets`
+and `rater_facet`. For example, if your column is called `ListenerID`,
+use `facets = "ListenerID", rater_facet = "ListenerID"`. This tells the
+overlap check which facet identifies the people doing the scoring.
+
 ```{r recording-check, fig.alt = "Listeners A and B share recordings with each other, as do C and D. No recording links the two pairs."}
 audio <- data.frame(
   Script = rep(letters[1:6], c(4, 4, 2, 2, 2, 2)),
@@ -260,10 +520,12 @@ audio <- data.frame(
 )
 audio$Take <- ifelse(audio$Judge %in% c("A", "B"), "first", "second")
 audit_audio <- function(d) {
-  check_mfrm_connectivity(d, "Script", "Judge", "Score",
-                          response_id = "Take", rating_min = 0, rating_max = 2)
+  check_mfrm_connectivity(d, "Script", facets = "Judge", score = "Score",
+                          rater_facet = "Judge", response_id = "Take",
+                          rating_min = 0, rating_max = 2)
 }
 heard <- audit_audio(audio)
+print(heard)
 summary(heard)$pair_counts
 summary(heard, unit = "response")$pair_counts
 plot(heard, type = "components", unit = "response") +
@@ -272,7 +534,104 @@ plot(heard, type = "components", unit = "response") +
 
 All six listener pairs share scripts, but only two share recordings. Withhold a claim about severity differences across panels on identical performances. Request cross-ratings of actual recordings.
 
-Compare a hypothetical assignment with the same scored rows but just one take per script. We change the IDs on a copy solely to inspect the links. Never merge different recordings in the actual data.
+In the viewer, open **Raters in each response group** to find the
+members of each group. Check **Shared responses by rater pair** before
+interpreting a comparison. Raters can be connected indirectly. A pair
+may also share recordings while the fitted model withholds an interval.
+A dash does not establish agreement.
+
+To find recordings for a discussion of the rubric, compare scores
+within each script and take. The example has one score per judge per take.
+
+```{r recording-ranges}
+by_take <- aggregate(Score ~ Script + Take, audio, function(x) diff(range(x)))
+names(by_take)[3] <- "ScoreRange"
+by_take[order(-by_take$ScoreRange), ]
+```
+
+In a dataset with several criteria, group by criterion as well. Review
+the actual work and the rubric before attributing a gap to a judge.
+
+### How do I compare conditions when listeners hear different versions?
+
+Decide what one ID represents before fitting. A script can be the unit
+when the question concerns versions of the same text. A script estimate
+does not measure the speaker's general ability. If only one speaker reads
+each script, free script locations already absorb speaker differences.
+
+Suppose every script was recorded at several speeds and pause lengths.
+To allow a different pattern of pauses at each speed, create one column
+for the combinations. Keep the recording ID for the overlap check.
+
+```{r versions-template, eval = FALSE}
+d$Condition <- interaction(d$Speed, d$Pause, drop = TRUE)
+with(d, table(Condition, Listener))
+with(d, table(Condition, Script))
+links <- check_mfrm_connectivity(
+  d, "Script", c("Listener", "Condition"), "Score",
+  rater_facet = "Listener", response_id = "Recording",
+  rating_min = 1, rating_max = 9
+)
+print(links)
+summary(links, unit = "response")$pair_counts
+```
+
+If the design supports estimating these effects, include the listener
+in `facets`. Use `step_facet` only to specify separate category thresholds.
+For shared thresholds and fixed script locations, a descriptive analysis
+can use the following model. Check convergence, inference and the
+short-series note before interpreting it.
+
+```{r versions-fit-template, eval = FALSE}
+fit <- fit_mfrm(d, "Script", c("Listener", "Condition"), "Score",
+                model = "RSM", method = "JML", rating_min = 1, rating_max = 9)
+glance(fit)[c("converged", "inference_ready", "inference_status")]
+summary(fit)$readiness$reason_codes
+subset(tidy(fit), facet == "Listener", c(term, estimate, higher_estimate))
+plan <- expand.grid(Script = unique(d$Script), Listener = unique(d$Listener),
+                    Condition = levels(d$Condition), stringsAsFactors = FALSE)
+tapply(predict(fit, newdata = plan, type = "response"), plan$Condition, mean)
+```
+
+The same readiness flag is called `inference_ready` in `glance(fit)`
+and `ready` in `summary(fit)$readiness`. Check the names if R returns
+`NULL`. A missing field tells you nothing about the fit.
+
+The last line gives an expected grade for each condition, with equal
+weight for every script and listener combination. It predicts some
+assignments nobody rated. Report the common plan and the model assumptions
+that support those predictions. A comparison across groups with no shared
+recordings relies on the adjustment for script and condition. It gives
+no direct evidence of how those listeners rate identical audio. A large
+observed range of listener locations by itself cannot diagnose scoring errors.
+
+For a planned listener difference, supply the recording ID **again**
+in the contrast. The overlap check above does not set it for later calls.
+Using `response_id = "Script"` assumes one performance per script. With
+several recordings per script, that choice can report a match for every
+script even when two listeners heard no identical audio.
+
+```{r versions-contrast-template, eval = FALSE}
+# Illustrate with the first two IDs. Substitute your prespecified pair.
+pair <- head(unique(as.character(d$Listener)), 2)
+weights <- setNames(c(1, -1), pair)
+cmp <- mfrm_contrasts(fit, list(A_minus_B = weights), facet = "Listener",
+                      response_id = "Recording")
+summary(cmp)[c("Estimate", "SE", "SharedPersons", "SharedResponses", "NextCheck")]
+```
+
+Choosing the most extreme pair after seeing all estimates changes the
+interpretation of a pointwise interval. Report that range as exploratory.
+
+Using listeners as `person` instead would model differences in how readily
+listeners give high grades. With MML this choice puts the population
+distribution on the listeners. The default rater severity sign would no
+longer apply to those person measures. State the unit and direction when
+reporting the result.
+
+### What would connect the two listener pairs?
+
+Return to the four listeners in `audio`. Compare a hypothetical assignment with the same scored rows but just one take per script. We change the IDs on a copy solely to inspect the links. Never merge different recordings in the actual data.
 
 ```{r common-audio}
 same_take <- audit_audio(transform(audio, Take = "only"))
@@ -353,11 +712,11 @@ Use `diagnose_mfrm()` on any fitted model to screen element fit (`[0.70, 1.30]` 
 diag_op <- diagnose_mfrm(fit_op)
 s_op <- summary(diag_op, rater_facet = "Rater", criterion_facet = "Criterion")
 subset(
-  s_op$fit_screen,
+  transform(s_op$fit_screen, Study = unique(op$Study)),
   Facet == "Rater",
-  select = c(Level, Persons, RatingRows, Infit, Outfit, InfitZSTD, Flagged)
+  select = c(Study, Level, Persons, RatingRows, Infit, Outfit, InfitZSTD, Flagged)
 )
-head(diag_op$unexpected, 4)
+data.frame(Study = unique(op$Study), head(diag_op$unexpected, 4))
 ```
 
 **Switch to a separate example.** `example_bias` uses its own rater IDs. The following result for `R04` does not describe the rater labelled `R04` in the earlier data. We use `estimate_bias()` to examine a rater-by-criterion departure from the model, with `df_method = "facets"` for the degrees of freedom.
@@ -380,9 +739,10 @@ bias <- estimate_bias(
 bias_r04 <- subset(
   bias$table,
   LevelA == "R04" & LevelB == "Accuracy",
-  select = c(ObsCount, ObsExpAvg, BiasSize, Lower95, Upper95, df, pValue, NTested, pAdj)
+  select = c(LevelA, LevelB, ObsCount, ObsExpAvg, BiasSize, PositiveDirection,
+             Lower95, Upper95, df, pValue, NTested, pAdj)
 )
-bias_r04
+data.frame(Study = unique(marks$Study), bias_r04)
 ```
 
 For `R04` on `Accuracy` (`r bias_r04$ObsCount` ratings), the observed mean minus the model expectation is `r sprintf("%+.3f", bias_r04$ObsExpAvg)` rubric points. A negative value means the mean was below expectation. The local severity shift is `r sprintf("%+.4f", bias_r04$BiasSize)` logits (*p* = `r sprintf("%.4f", bias_r04$pValue)`, Holm-adjusted *p* = `r sprintf("%.4f", bias_r04$pAdj)` across `r bias_r04$NTested` cells). Review the relevant performances and rubric descriptors. A local deviation alone cannot establish intent or justify a score correction.
@@ -410,7 +770,7 @@ If the question is about *examinee ability*, [compare mean ability at a common p
 
 ## 5. Compare raters directly with signed contrasts {#compare-raters}
 
-**Return to `example_core`.** We compare the two specified pairs using the original `wf$fit`. Since each writer submitted one essay, `Person` identifies the shared essay here. For multiple essays, use an actual essay ID. Reversing the comparison changes the sign of the difference and reverses its interval endpoints. It leaves the rater coefficients unchanged. The example uses ±0.30 logits to illustrate a review rule. Choose a defensible tolerance before examining your own results. The individual intervals include the covariance between rater estimates.
+**Return to `example_core`.** We compare the two specified pairs using the original `wf$fit`. Since each writer submitted one essay, `Person` identifies the shared essay here. For multiple essays, use an actual essay ID. Reversing the comparison changes the sign of the difference and reverses its interval endpoints. It leaves the rater coefficients unchanged. The example uses ±0.30 logits to illustrate a review rule. Choose a defensible tolerance before examining your own results. Each contrast interval accounts for the covariance between the rater estimates.
 
 ```{r rater-contrasts}
 weights <- list(

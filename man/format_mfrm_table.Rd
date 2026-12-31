@@ -2,65 +2,89 @@
 % Please edit documentation in R/workflow-reporting.R
 \name{format_mfrm_table}
 \alias{format_mfrm_table}
-\title{Format Measurement Model and Workflow Tables}
+\title{Prepare one results table for a report}
 \usage{
 format_mfrm_table(
   x,
-  component = c("raters", "facets", "persons", "steps", "slopes",
-    "population", "explanatory", "interactions", "fit", "measures",
-    "reliability", "unexpected", "glance", "bias", "pairwise",
-    "g_study", "d_study", "dff", "drift", "comparison"),
+  component = c("raters", "facets", "persons", "steps", "slopes", "population",
+    "explanatory", "interactions", "fit", "measures", "reliability", "unexpected",
+    "glance", "bias", "pairwise", "g_study", "d_study", "dff", "drift", "comparison"),
   engine = c("markdown", "data.frame", "kableExtra", "flextable"),
-  digits = 3L, se_type = c("model", "real", "sandwich"), level = 0.95,
-  nested = FALSE, conf.level = NULL
+  digits = 3L,
+  se_type = c("model", "real", "sandwich"),
+  level = 0.95,
+  nested = FALSE,
+  conf.level = NULL
 )
 }
 \arguments{
-\item{x}{A fitted \code{mfrm_fit}, named list of fitted models, \code{mfrm_diagnostics}, \code{mfrm_bias}, \code{mfrm_dff}, \code{mfrm_gtheory}, \code{mfrm_drift}, \code{tidymfrm} workflow, or \code{data.frame}.}
+\item{x}{A fitted \code{mfrm_fit}, named list of fitted models, \code{mfrm_diagnostics},
+\code{mfrm_bias}, \code{mfrm_dff}, \code{mfrm_gtheory}, \code{mfrm_drift}, \code{tidymfrm} workflow,
+Fair Average or comparison result, or a data frame.}
 
-\item{component}{One fit defaults to \code{"facets"} (and also supports \code{"raters"}, \code{"persons"}, \code{"steps"}, \code{"slopes"}, \code{"population"} for latent regression coefficients and SD, \code{"explanatory"}, \code{"interactions"}, \code{"fit"} for element Infit/Outfit statistics, \code{"measures"}, \code{"reliability"}, \code{"unexpected"}, and \code{"glance"}). \code{mfrm_diagnostics} defaults to \code{"reliability"} (also \code{"measures"} / \code{"fit"}, \code{"unexpected"}, \code{"steps"}, \code{"slopes"}); \code{mfrm_bias} defaults to \code{"bias"} (also \code{"pairwise"}, \code{"glance"}); \code{mfrm_dff} defaults to \code{"dff"} (also \code{"pairwise"} for multi-group follow-ups and \code{"glance"}); named fit lists default to \code{"comparison"}; workflows default to \code{"facets"}. Request \code{"raters"} for the rater screen.}
+\item{component}{For one fit, \code{facets} (default), \code{raters}, \code{persons}, \code{steps},
+\code{slopes}, \code{population} (latent regression coefficients and SD), \code{explanatory},
+\code{interactions}, \code{fit} (element Infit/Outfit statistics), \code{measures},
+\code{reliability} (diagnostic separation/homogeneity summary), \code{unexpected}, or
+\code{glance}. For \code{mfrm_diagnostics}, defaults to \code{reliability} (also \code{measures} /
+\code{fit}, \code{unexpected}, \code{steps}, \code{slopes}). For \code{mfrm_bias}, defaults to \code{bias}
+(also \code{pairwise}, \code{glance}). For \code{mfrm_dff}, defaults to \code{dff}. For a named
+list of fits, defaults to \code{comparison}. For a workflow, request
+\code{raters} for the diagnostic screen or \code{facets} (default) for all
+facet locations. A G-study supports \code{g_study} (default) and \code{d_study}.
+For drift, use \code{drift} (default) or \code{glance}. A DFF result also
+supports \code{pairwise} for multi-group follow-ups and \code{glance}.}
 
-\item{engine}{Table engine: \code{"markdown"} (zero extra dependencies),
-\code{"data.frame"} (rounded data frame with optional \code{"caption"} attribute),
-\code{"kableExtra"} (requires optional \code{knitr} and \code{kableExtra}), or
-\code{"flextable"} (requires optional \code{flextable}).}
+\item{engine}{Use \code{"markdown"} for a string, \code{"data.frame"} for a
+rounded table, \code{"kableExtra"} for HTML (requires \strong{knitr} and
+\strong{kableExtra}) or \code{"flextable"} for Office (requires \strong{flextable}).}
 
-\item{se_type}{Use model SE, fit-inflated real SE (facets/persons), or person-clustered sandwich SE (MML structural parameters).}
-\item{level}{Interval level for fitted parameter tables and workflow components that provide intervals (default \code{0.95}). Workflow parameter tables use the defaults of \code{tidy()} when the basis is omitted.}
+\item{digits}{Number of decimal places, from 0 to 15 (default \code{3L}).
+Numeric \code{pValue}, \code{pAdj} and \code{p.value} columns use at least three
+places. Values below 0.001 are shown as less than .001.}
+
+\item{se_type}{Fitted parameter tables use model SE by default.
+Fit-inflated real SE applies to facets and persons. Person-clustered
+sandwich SE applies to MML structural parameters.}
+
+\item{level}{Interval level for tables supporting intervals (default
+\code{0.95}). Workflow parameter tables use the \code{\link[=tidy]{tidy()}} interval basis
+when \code{se_type} is omitted.}
+
+\item{nested}{Request a nested likelihood-ratio test in a multi-model comparison.}
+
 \item{conf.level}{Deprecated alias for \code{level}.}
-\item{nested}{Request a nested likelihood-ratio test in a comparison of multiple models.}
-\item{digits}{Number of decimal places for numeric columns (default \code{3L}).
-Numeric \code{pValue}, \code{pAdj} and \code{p.value} columns use at least
-three places, with values below 0.001 shown as less than .001.
-Use the underlying numerical results for decisions.}
 }
 \value{
 A Markdown string, data frame (with optional \code{"caption"} attribute),
-\code{kableExtra} object, or \code{flextable} object.
+kableExtra object, or flextable object.
 }
 \description{
-Formats calibration parameters, model comparisons and workflow tables in Markdown, HTML or Word.
+Choose a table from a model, workflow or diagnostic result. Use
+\code{engine = "data.frame"} to inspect estimates, units and interval
+status before formatting the table for a report. Even this option
+rounds values. Use \code{\link[=tidy]{tidy()}} or the original results for decisions.
 }
 \details{
-For a fit or workflow with \code{component = "fit"}, \code{RatingRows}
-counts positive-weight ratings. \code{ObsCount} sums their weights and
-\code{ObsAvg} gives the corresponding original-scale mean.
-\code{DiagnosticWeight} and \code{DiagnosticObsAvg} refer to the rows
-used for fit statistics. The diagnostic object itself retains its original
-diagnostic totals. See \code{\link{fair_average_table}}.
-
-Parameters use the fitted facet sign and scale. Slope intervals use log slopes and
-return to the ratio scale. EAP model intervals use posterior SD conditional on calibration.
-Real-SE intervals are descriptive. Fixed parameters, unsupported steps, missing
-intervals and withheld estimates have distinct statuses. Named model columns show
-estimate (SE) [lower, upper]. Parameter tables require matching observations and compatible
-coding and identification. Shared steps and facet-specific steps occupy separate rows.
-For a workflow, check \code{interval_basis} and \code{fit_basis} separately.
-A location interval describes uncertainty for one element. To compare two
-raters use \code{\link{mfrm_contrasts}}, which uses their covariance.
-Save the original fit and unrounded table for analysis. Even the
-\code{"data.frame"} engine rounds values for display.
-Comparison statistics and test eligibility follow \code{\link{compare_mfrm}}.
+\subsection{Counts and averages}{
+For a fit or workflow with \code{component = "fit"}, \code{RatingRows} counts
+positive-weight ratings. \code{ObsCount} sums their weights and \code{ObsAvg}
+gives the corresponding original-scale mean. \code{DiagnosticWeight} and
+\code{DiagnosticObsAvg} refer to the rows used for fit statistics. The
+diagnostic object retains its diagnostic totals. See \code{\link[=fair_average_table]{fair_average_table()}}.
+}
+\subsection{Intervals and comparisons}{
+Estimates and intervals retain the fitted scale and sign. Slope intervals
+use log slopes and return to the fitted discrimination scale. EAP model intervals use posterior SD
+conditional on calibration. Real-SE intervals are descriptive. Fixed parameters,
+unsupported steps, missing intervals and withheld estimates have distinct statuses.
+Named model columns show \code{estimate (SE) [lower, upper]}. Parameter tables require
+matching observations and compatible coding and identification. Shared steps and
+facet-specific steps occupy separate rows. Comparison statistics and test eligibility
+follow \code{\link[=compare_mfrm]{compare_mfrm()}}. A parameter missing from a model is labelled explicitly.
+Check \code{interval_basis} and \code{fit_basis} separately. Use \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}
+for a rater comparison with covariance.
+}
 }
 \examples{
 ratings <- load_mfrmr_data("example_core")
@@ -69,9 +93,16 @@ wf <- mfrm_analysis(ratings, "Person", c("Rater", "Criterion"), "Score",
 # With the default sign a larger location means a stricter rater.
 # The interval uses the model SE. Infit describes response patterns.
 tab <- format_mfrm_table(wf, "raters", engine = "data.frame", se_type = "model")
-tab[c("term", "estimate", "interval_basis", "conf.low", "conf.high",
-      "fit_basis", "infit_mnsq")]
-cat(format_mfrm_table(wf, component = "raters", engine = "markdown"))
+keep <- c("term", "estimate", "interval_basis", "conf.low", "conf.high",
+          "inference_status", "fit_basis", "infit_mnsq")
+cat(format_mfrm_table(tab[keep], engine = "markdown"), "\n")
+# Save the unrounded values for further calculations.
+raw <- tidy(wf, "raters", se_type = "model")
+stopifnot(isTRUE(all.equal(tab$estimate, round(raw$estimate, 3))))
 # Shared step offsets are in logits. They describe category transitions.
-cat(format_mfrm_table(wf$fit, component = "steps"))
+cat(format_mfrm_table(wf$fit, component = "steps"), "\n")
+}
+\seealso{
+\code{\link[=render_mfrm_report]{render_mfrm_report()}} for a full report and \code{\link[=export_facets_tables]{export_facets_tables()}}
+for tables with FACETS column headings.
 }

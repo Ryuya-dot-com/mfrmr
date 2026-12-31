@@ -1,7 +1,9 @@
-#' Sensitivity of facet contrasts to individual ability benchmarks
+#' Check how each fixed ability affects a facet comparison
 #'
-#' Check whether a rater or criterion comparison depends on a particular
-#' fixed ability. Each refit frees one benchmark and keeps its ratings.
+#' Does a comparison depend on one benchmark script? Supply a fit with
+#' fixed abilities and named contrast weights. Each refit frees one ability
+#' while keeping its ratings. Find the original row (`ReleasedID = NA`),
+#' then check `Status` and compare `Change` in logits across the refits.
 #'
 #' @param fit An ordinary unpenalized RSM or PCM JML or MML calibration with
 #'   fixed person or script abilities.
@@ -13,7 +15,8 @@
 #'   nonnegative half-width or lower and upper limits containing zero.
 #' @return A data frame with one row per contrast in the original calibration
 #'   (`ReleasedID = NA`), followed by one per contrast after each individual
-#'   release. `AnchorTheta` is the released benchmark's original logit value.
+#'   release. `Scenario` distinguishes `baseline` from `one_released`.
+#'   `AnchorTheta` is the released benchmark's original logit value.
 #'   `Change` is the estimate minus the original contrast, in logits. An
 #'   unavailable estimate makes the corresponding change missing. `Status`
 #'   gives the contrast-specific inference decision, and `Detail` records
@@ -22,8 +25,10 @@
 #'   For MML, `SinglePerson` marks a contrast whose identification depends
 #'   on one person in the current fit. Its model interval needs particular
 #'   care. A missing flag means the check was not applied.
-#' @details Compare `Change` across releases of the same contrast. The
-#'   interval and any tolerance `Decision` concern the signed contrast
+#' @details If a refit fails, inspect `Detail` and the remaining links between
+#'   raters. A missing change cannot establish stability. If the practical
+#'   decision changes, review the benchmark value and how its script was rated.
+#'   The interval and any tolerance `Decision` concern the signed contrast
 #'   (`Estimate`) in that calibration. No interval is computed for `Change`.
 #'   Report the original fixed values, contrast weights, and any failed
 #'   refits alongside the observed changes.
@@ -39,18 +44,22 @@
 #'   refits measures sensitivity.
 #' @examples
 #' d <- load_mfrmr_data("example_core")
+#' # For illustration, fix two scripts at -1 and +1 logits.
 #' a <- data.frame(Facet = "Person", Level = c("P001", "P002"), Anchor = c(-1, 1))
 #' f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
 #'               method = "MML", anchors = a)
 #' w <- list(accuracy_content = c(Accuracy = 1, Content = -1))
 #' # Compare Accuracy minus Content against an illustrative +/-0.30 logit band.
 #' s <- mfrm_anchor_sensitivity(f, w, facet = "Criterion", tolerance = 0.30)
-#' s[, c("ReleasedID", "Estimate", "Change", "Lower", "Upper", "Status", "Decision")]
+#' s[, c("Scenario", "ReleasedID", "Estimate", "Change", "Lower", "Upper", "Decision")]
+#' # Here Accuracy stays harder. All three lower limits exceed 0.30 logits.
+#' # Neither release changes the estimate by as much as 0.01 logits.
 #' # The baseline has both benchmarks fixed. Every refit keeps both scripts.
-#' base <- is.na(s$ReleasedID)
-#' stopifnot(sum(base) == 1L, all(s$RetainedRows == nrow(d)),
+#' base <- s$Scenario == "baseline"
+#' stopifnot(sum(base) == 1L, sum(!base) == 2L, all(s$RetainedRows == nrow(d)),
 #'           max(abs(s$Change - (s$Estimate - s$Estimate[base]))) < 1e-10)
-#' @seealso [fit_mfrm()], [mfrm_contrasts()], [anchor_to_baseline()]
+#' @seealso [mfrm_contrasts()] for the original signed comparison,
+#'   [anchor_to_baseline()] for linking a new cohort to selected facet levels.
 #' @md
 #' @export
 mfrm_anchor_sensitivity <- function(fit, contrasts, facet = "Rater", level = 0.95, tolerance = NULL) {
@@ -72,7 +81,8 @@ mfrm_anchor_sensitivity <- function(fit, contrasts, facet = "Rater", level = 0.9
   make_rows <- function(tab, id, value, remaining, detail = NA_character_) {
     data.frame(ReleasedID = id, AnchorTheta = value, RemainingAnchors = remaining,
                RetainedRows = enc$n_obs, tab, Change = tab$Estimate - baseline$Estimate,
-               Detail = detail, row.names = NULL)
+               Detail = detail, Scenario = if (is.na(id)) "baseline" else "one_released",
+               row.names = NULL)
   }
   rows <- list(make_rows(baseline, NA_character_, NA_real_, length(fixed)))
   person_key <- if ("Person" %in% enc$base_facets) enc$person_col else "Person"
