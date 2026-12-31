@@ -3,7 +3,7 @@
 library(mfrmr)
 args <- commandArgs(trailingOnly = TRUE)
 out <- if (length(args)) args[[1L]] else "facets.csv"
-stopifnot(packageVersion("mfrmr") == "0.4.26",
+stopifnot(packageVersion("mfrmr") == "0.4.27",
           normalizePath(find.package("mfrmr")) == normalizePath(file.path(.libPaths()[1L], "mfrmr")))
 rows <- list()
 check <- function(scope, test, ok, evidence) {

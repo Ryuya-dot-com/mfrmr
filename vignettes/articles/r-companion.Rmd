@@ -23,12 +23,13 @@ If you are already comfortable with base R pipes (`|>`), data frames, `ggplot2`,
 > **How this page fits with the other guides**
 >
 > - Start with [Get Started](get-started.html) if you want a first walkthrough of `RSM` + `MML` (add `method = "JML"` for `FACETS` alignment), `FairM`, `Infit`, and local bias.
-> - Use **this page** as a practical R reference for data reshaping, pipeable stages, programmatic extraction, side-by-side estimator checks, `ggplot2` customization, and automated reporting.
+> - If you saved an R script from the viewer, go straight to [model comparison and sensitivity analysis in R](#compare-in-r).
+> - Use this page for data preparation, pipeable stages, programmatic extraction, `ggplot2` customization, and automated reporting.
 > - Use [Models, Estimators, and Standard Errors](models-and-estimators.html) for equations and likelihood details, and [Applied Workflows](mfrmr-workflow.html) for specialized designs (DFF, confounded panels, random testlets, item-only IRT).
 
 ## 1. Reshaping wide scoring spreadsheets to long format
 
-Operational scoring sheets are often exported in **wide format**—one row per examinee-rater pair and one column per rubric criterion. `mfrmr` requires **long format** (one row per observed rating), with character or factor IDs, integer scores, and unassigned cells omitted rather than coded as zero.
+Both the viewer and `fit_mfrm()` take **long format** data, with one row per rating. If your spreadsheet already has this layout, skip the reshaping example. If each criterion has a separate column, prepare the data in your preferred software before import. Keep IDs such as `"001"` as text. Leave unassigned cells out of the ratings and keep the assignment plan separately. A zero can be a valid score.
 
 Base R `stats::reshape()` handles this without extra packages (`tidyr::pivot_longer()` works equivalently if you use the tidyverse):
 
@@ -131,8 +132,6 @@ You can also fit a calibration directly with `fit_mfrm()` (for example with cust
 In `tidy()`, `se_type = "model"`, `"real"`, or `"sandwich"` (for MML structural tables) sets both `std.error` and the confidence interval basis (`interval_basis`), rather than relying on the legacy `use_real_se` toggle:
 
 ```{r tidy-and-s3}
-fit_jml <- base_wf$fit
-
 tidy(wf_fixed_rubric, component = "raters", se_type = "real")[
   c("term", "estimate", "std.error", "conf.low", "conf.high", "interval_basis", "fair_m")
 ]
@@ -145,8 +144,8 @@ grid <- data.frame(
 )
 cbind(
   grid,
-  expected = predict(fit_jml, newdata = grid, type = "response"),
-  round(predict(fit_jml, newdata = grid, type = "probs"), 3)
+  expected = predict(base_wf$fit, newdata = grid, type = "response"),
+  round(predict(base_wf$fit, newdata = grid, type = "probs"), 3)
 )
 ```
 
@@ -166,79 +165,125 @@ flagged_rows <- flagged_rows[order(-abs(flagged_rows$StdResidual)), ]
 head(flagged_rows, 5)
 ```
 
-## 4. Programmatic estimator sensitivity and model comparisons
+## 4. Compare models and assess sensitivity in R {#compare-in-r}
 
-First check how the rater locations change when you switch estimators.
-JML, MML and CML use different likelihoods, so ranking these estimators
-by AIC or BIC would be misleading. For model selection, keep the
-likelihood and ratings the same.
+The viewer fits one analysis at a time. Use the R console or an R script to
+ask two follow-up questions about the same ratings.
 
-### Side-by-side estimator sensitivity (`JML` vs `MML` vs `CML`)
+- Do the criteria need different step thresholds? Keep MML and change the model.
+- How much does the severity gap between R04 and R01 depend on the estimator? Keep the rating scale model (RSM) and change the estimator.
+
+### Start with one fitted model
+
+**From the viewer.** In **Compare raters**, keep the default RSM and MML,
+select **Fit model**, then **Save R script**. In a fresh R session, run
+the following from the download directory. Adjust the filename if needed.
+The script includes the data, so store it privately. It recreates `ratings`
+(the prepared rows) and `fit` (the selected calibration).
+
+```{r viewer-script, eval = FALSE}
+library(mfrmr)
+source("mfrmr-RSM-MML-analysis.R")
+```
+
+**From R alone.** If you skipped the viewer, start here to reproduce the
+same calibration with the bundled data.
+
+```{r comparison-baseline}
+library(mfrmr)
+ratings <- load_mfrmr_data("example_core")
+fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+                model = "RSM", method = "MML", rating_min = 1, rating_max = 4)
+```
+
+Continue below from either starting point. To run from a terminal, save
+one starting block and the following analysis blocks in `compare.R` and run
+`Rscript compare.R`. With your own data, copy the arguments from the saved
+`fit_mfrm()` call, including the full rubric and any assignment records.
+Change only the setting you want to investigate. Replace the example IDs
+and facet names with yours.
+
+### Do criterion-specific thresholds improve fit?
+
+The partial credit model (PCM) allows each criterion to have its own
+thresholds. Use `compare_mfrm()` to check the likelihood basis and test
+whether the extra parameters improve fit.
+
+```{r model-comparison}
+pcm <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+                model = "PCM", step_facet = "Criterion", method = "MML",
+                rating_min = 1, rating_max = 4)
+models <- compare_mfrm(fit, pcm, labels = c("RSM", "PCM"), nested = TRUE)
+print(models$comparison_basis)
+if (isTRUE(models$comparison_basis$ic_comparable)) {
+  print(models$table[c("Model", "N", "BICUnit", "BIC_N", "DeltaAIC", "DeltaBIC")])
+}
+if (models$comparison_basis$lrt_status == "computed") print(models$lrt)
+```
+
+Here both models used 768 ratings from 48 people. MML uses the number
+of people for BIC. The likelihood-ratio test gives
+χ²(`r models$lrt$df`) = `r round(models$lrt$ChiSq, 2)`
+(*p* = `r round(models$lrt$pValue, 3)`). AIC favors the PCM slightly,
+while BIC favors the RSM. The zero in each difference column marks the
+lower criterion. Consider whether the rubric supports distinct thresholds
+and whether each criterion has enough ratings at each grade.
+
+If a comparison is unavailable, inspect `ic_reason` and `nesting_review`
+in `models$comparison_basis`. Equal row counts alone cannot establish that
+the ratings, weights, category bounds and integration settings match.
+
+### Does the severity gap depend on the estimator?
+
+Keep the same signed contrast, R04 minus R01, under each estimator.
+MML assumes a population distribution, JML estimates each person's ability,
+and CML conditions on person totals. Their likelihoods differ, so AIC,
+BIC and a likelihood-ratio test cannot rank these estimators.
 
 ```{r estimator-sensitivity}
-methods <- c("JML", "MML", "CML")
-fits <- lapply(methods, function(m) {
-  fit_mfrm(
-    ratings,
-    person = "Person",
-    facets = c("Rater", "Criterion"),
-    score = "Score",
-    model = "RSM",
-    method = m
-  )
-})
-names(fits) <- methods
-
-# Compare fit readiness and overview across estimators
-do.call(rbind, lapply(names(fits), function(m) {
-  cbind(
-    Estimator = m,
-    glance(fits[[m]])[c("converged", "inference_status")]
-  )
+refit_rsm <- function(method) {
+  fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
+           model = "RSM", method = method, rating_min = 1, rating_max = 4)
+}
+fits <- list(MML = fit, JML = refit_rsm("JML"), CML = refit_rsm("CML"))
+pair <- list(R04_minus_R01 = c(R04 = 1, R01 = -1))
+gaps <- lapply(fits, mfrm_contrasts, contrasts = pair, facet = "Rater")
+sensitivity <- do.call(rbind, lapply(names(fits), function(m) {
+  cbind(glance(fits[[m]])[c("method", "n_obs", "inference_status")],
+        summary(gaps[[m]])[c("Status", "Estimate", "Lower", "Upper")])
 }))
-
-# Rater locations in logits for this fully crossed example
-rater_est <- lapply(fits, function(f) {
-  locations <- coef(f, "facets")
-  locations[startsWith(names(locations), "Rater:")]
-})
-round(do.call(cbind, rater_est), 3)
+print(sensitivity)
 ```
 
-For separate panels, use `step_mfrm_measure(compare_methods = c("MML", "CML"))`
-with `method = "JML"`. Inspect `RatersExcluded` and `ComparisonNote` in
-`summary(wf)$method_comparison` before interpreting the largest difference.
+Read `Status` before interpreting a contrast. Here all three methods
+provide pointwise 95% intervals above zero, so R04 appears stricter.
+The estimated gap ranges from `r round(min(sensitivity$Estimate), 3)` to
+`r round(max(sensitivity$Estimate), 3)` logits. Each interval describes
+the gap within one fit. The estimates share the same data, so the intervals
+cannot test a difference between estimators. If a contrast is withheld,
+inspect its full `summary()` for the reason and the next check.
 
-### Nested model comparison (`RSM` vs `PCM`) and contrast tolerance sweeps
+If you use the workflow in section 2, add
+`compare_methods = c("JML", "CML")` to its `step_mfrm_measure()` call for
+an overview across all raters. Inspect `RatersExcluded` and `ComparisonNote`
+in `summary(base_wf)$method_comparison` before interpreting the largest difference.
 
-Likelihood-ratio tests via `anova()` require a common likelihood basis (such as `MML` on the same retained ratings). For signed contrasts, `summary(cmp, tolerance = ...)` re-evaluates practical decisions against multiple tolerance bands **without refitting**:
+### Would a different tolerance change the decision?
 
-```{r model-and-tolerance}
-fit_pcm_mml <- fit_mfrm(
-  ratings,
-  person = "Person",
-  facets = c("Rater", "Criterion"),
-  score = "Score",
-  model = "PCM",
-  step_facet = "Criterion",
-  method = "MML"
-)
-comparison <- anova(fits$MML, fit_pcm_mml)
-comparison$table[c("Model", "N", "BICUnit", "BIC_N", "AIC", "BIC")]
-comparison$lrt
+Reuse the MML interval to check three illustrative tolerance bands
+without refitting. Choose the operational band before looking at the results.
 
-# Re-evaluate stored JML rater contrasts across candidate tolerance widths
-cmp <- mfrm_contrasts(
-  fits$JML,
-  contrasts = list(R04_vs_R02 = c(R04 = 1, R02 = -1), R03_vs_R01 = c(R03 = 1, R01 = -1)),
-  facet = "Rater",
-  tolerance = 0.30
-)
-do.call(rbind, lapply(c(0.20, 0.30, 0.50), function(tol) {
-  out <- summary(cmp, tolerance = tol)
-  cbind(Tolerance = tol, out[c("Contrast", "Estimate", "Lower", "Upper", "Decision", "Interpretation")])
+```{r contrast-tolerance}
+bands <- do.call(rbind, lapply(c(0.20, 0.30, 0.80), function(tol) {
+  out <- summary(gaps$MML, tolerance = tol)
+  cbind(Tolerance = tol, out[c("Status", "Lower", "Upper", "Decision", "Interpretation")])
 }))
+print(bands)
 ```
+
+The interval lies above the ±0.20 band, overlaps the ±0.30 band and fits
+inside the ±0.80 band. The decision changes because the acceptable gap
+changes. The fitted severity difference stays the same.
 
 ### Checking whether variable discrimination (`GMFRM`) is warranted
 
@@ -253,6 +298,7 @@ fit_gmfrm <- fit_mfrm(
   model = "GPCM",
   step_facet = "Common",
   slope_facet = "Rater",
+  rating_min = 1, rating_max = 4,
   method = "MML"
 )
 anova(fits$MML, fit_gmfrm)$lrt
@@ -263,22 +309,22 @@ Here the likelihood-ratio test gives no reason to leave `RSM`. For a full walkth
 
 ## 5. Customizing `ggplot2` outputs and paginating large panels
 
-Every static `plot()` method in `mfrmr` omits canvas titles and captions by default so figures drop cleanly into manuscripts, and returns an editable `ggplot` object when you pass `draw = FALSE`. Diagnostic context is preserved in `attr(p, "mfrm_notes")`:
+The workflow in section 2 used MML. Its rater plot shows posterior Infit
+and rater severity with Real-SE intervals. The intervals for the signed
+contrasts in section 4 used the model covariance. For this plot, set
+`draw = FALSE` to edit the axis labels and inspect the diagnostic notes.
 
-```{r custom-ggplot, fig.alt = "Customized rater severity and Infit plot for example_core with manuscript labels and a horizontal zero-logit reference line."}
-p_raters <- plot(wf_fixed_rubric, type = "raters", palette = "okabe_ito", draw = FALSE)
+```{r custom-ggplot, fig.alt = "Posterior Infit and severity under MML for four raters. R04 has the highest estimated severity, followed by R03, R01 and R02."}
+p_raters <- plot(wf_fixed_rubric, type = "raters", palette = "viridis", draw = FALSE)
 
 # Inspect methodological notes attached to the figure
 attr(p_raters, "mfrm_notes")
 
-# Add custom ggplot2 layers
+# Customize the axis labels
 p_raters +
-  ggplot2::geom_hline(yintercept = 0, linetype = "dotted", colour = "#64748b") +
-  ggplot2::labs(
-    title = "Operational rater severity and Infit screening (RSM + JML)",
-    caption = "Horizontal dotted line marks the centered rater mean (0 logits)."
-  ) +
-  ggplot2::theme(plot.title = ggplot2::element_text(size = 11, face = "bold"))
+  ggplot2::labs(x = "Posterior Infit mean square",
+                y = "Rater severity (logits, 95% Real-SE interval)") +
+  ggplot2::theme(axis.title = ggplot2::element_text(size = 11))
 ```
 
 ### Saving paginated figures for large rater pools

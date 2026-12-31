@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # Each period starts a fresh R process and uses the same empty check path.
 set -euo pipefail
-base=.github/check-archives/baseline/mfrmr_0.4.26.tar.gz
+base=.github/check-archives/mfrmr_0.4.26.tar.gz
 candidate=$MFRMR_CHECK_ARCHIVE
 out=validation-results/release-check
 series=validation-results/paired
-mkdir -p "$(dirname "$base")" "$series"
-git show 56763d33f24464e19b2057ed83d7a4b2a605d3c5:"$candidate" > "$base"
-echo "876a4d778ccd4362257617fd1e121d58651c2facad572026b69be04dd7f631f4  $base" | sha256sum -c -
+mkdir -p "$series"
+echo "cdb16316e62dcf186338eb1878a0a13481bf52fda203d9aa1ffcf34dbfac98c9  $base" | sha256sum -c -
 echo 'Pair,Period,Role,Exit' > "$series/order.csv"
 check_one() {
   local period=$1 role=$2 archive=$3 code=0
@@ -18,12 +17,21 @@ check_one() {
   printf '%s,%s,%s,%s\n' "$PAIR" "$period" "$role" "$code" >> "$series/order.csv"
   if [[ -d "$out" ]]; then mv "$out" "$series/$period"; fi
 }
-check_one 1 baseline "$base"
-check_one 2 candidate "$candidate"
-check_one 3 candidate "$candidate"
-check_one 4 baseline "$base"
-# Keep period 2 in the standard location for the independent controls.
-# Evaluate all four exit codes after the controls and artifact upload.
-if [[ -d "$series/2" ]]; then mv "$series/2" "$out"; else mkdir -p "$out"; fi
+# Counterbalance the positions of both versions across machines.
+if (( PAIR % 2 == 1 )); then
+  roles=(baseline candidate candidate baseline)
+  first=2
+else
+  roles=(candidate baseline baseline candidate)
+  first=1
+fi
+for period in 1 2 3 4; do
+  role=${roles[period-1]}
+  archive=$base
+  if [[ $role == candidate ]]; then archive=$candidate; fi
+  check_one "$period" "$role" "$archive"
+done
+# Apply the same independent controls to the first new installation on every VM.
+if [[ -d "$series/$first" ]]; then mv "$series/$first" "$out"; else mkdir -p "$out"; fi
 mv "$series" "$out/paired"
 cat "$out/paired/order.csv"

@@ -351,23 +351,45 @@ network_choices <- function(d) {
     list(label = paste(pair, collapse = " \u00d7 "), args = list(type = "facets", facets = pair),
          explanation = "Edges join observed levels of these two columns. Other facets are collapsed."))
   if (!is.null(g$rater)) {
-    rater <- function(unit, id)
-      list(label = sprintf("%s linked by %s (%s)", g$rater, id, if (unit == "person") "unit" else "response"), args = list(type = "raters", unit = unit),
-           explanation = paste("Each node is a rater. Edges count shared",
-                         if (unit == "response") "performances within units." else "units, which may involve different performances."))
-    out <- c(if (!is.null(g$response_id)) list(rater("response", g$response_id)),
-             list(rater("person", g$person)), out)
+    rater <- function(unit, id, type) {
+      label <- sprintf("%s linked by %s (%s)", g$rater, id, if (unit == "person") "unit" else "response")
+      if (type == "overlap") label <- paste("Overlap matrix", label, sep = " / ")
+      list(label = label, args = list(type = type, unit = unit),
+           explanation = if (type == "overlap")
+             "Both axes list raters by connected group. A blank cell means no direct overlap. Grey marks the diagonal."
+           else paste("Each node is a rater. Edges count shared",
+                      if (unit == "response") "performances within units." else "units, which may involve different performances."))
+    }
+    by_unit <- function(type) c(
+      if (!is.null(g$response_id)) list(rater("response", g$response_id, type)),
+      list(rater("person", g$person, type)))
+    # Use a matrix where the circular plot would suppress labels.
+    many <- length(unique(g$data[[g$rater]])) > 24L
+    out <- if (many) c(by_unit("overlap"), by_unit("raters"), out)
+           else c(by_unit("raters"), out, by_unit("overlap"))
   }
   out
 }
 
 network_plot <- function(links, choice) {
-  args <- c(choice$args, list(palette = "viridis", base_size = 12))
-  expr <- as.call(c(list(quote(graphics::plot), quote(links)), args))
-  plot <- eval(expr) + ggplot2::labs(title = NULL, subtitle = NULL)
-  list(plot = plot, note = paste(choice$label, "\u00b7", choice$explanation),
-       code = paste0("network <- ", paste(deparse(expr), collapse = "\n"),
-                     " + ggplot2::labs(title = NULL, subtitle = NULL)\nif (interactive()) print(network)"))
+  matrix_view <- choice$args$type == "overlap"
+  args <- c(choice$args, list(palette = "viridis", base_size = if (matrix_view) 10 else 12))
+  call <- as.call(c(list(quote(graphics::plot), quote(links)), args))
+  expr <- substitute(PLOT + ggplot2::labs(title = NULL, subtitle = NULL), list(PLOT = call))
+  if (matrix_view) {
+    resp <- choice$args$unit == "response"
+    groups <- if (resp) nrow(summary(links, unit = "response")$components) else links$rater_linkage$n_components
+    label <- if (resp) "Shared responses" else "Shared units"
+    caption <- sprintf("%s per rater pair. Connected groups: %d.\nBlank: none shared. Grey: same rater.", label, groups)
+    expr <- substitute(PLOT + ggplot2::labs(caption = TEXT) +
+      ggplot2::guides(fill = ggplot2::guide_colourbar(title = LABEL)),
+      list(PLOT = expr, TEXT = caption, LABEL = label))
+  } else if (identical(choice$args$unit, "person")) {
+    expr <- substitute(PLOT + ggplot2::guides(linewidth = ggplot2::guide_legend(title = "Shared units")),
+                       list(PLOT = expr))
+  }
+  list(plot = eval(expr), note = paste(choice$label, "\u00b7", choice$explanation),
+       code = paste0("network <- ", paste(deparse(expr), collapse = "\n"), "\nif (interactive()) print(network)"))
 }
 
 curve_contexts <- function(p) {

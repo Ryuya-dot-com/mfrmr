@@ -26,10 +26,10 @@ with `mfrmr`. To reopen this guide in R, run
 
 ### Try the calibration in a browser
 
-With mfrmr 0.4.26 and Shiny 1.7.0 or later, run `mfrmr::mfrmr_viewer()`
+With mfrmr 0.4.27 and Shiny 1.7.0 or later, run `mfrmr::mfrmr_viewer()`
 in an interactive R console. The viewer runs on your computer.
 
-1. Under **Example**, choose **Compare raters**. Each of 48 writers
+1. From the import screen, select **Example** and **Compare raters**. Each of 48 writers
    (`Person`) has a `Score` from 1 to 4 for each `Rater` and `Criterion`
    combination. Check that there are 768 ratings.
 2. Keep RSM with MML and click **Fit model**. Open **First Read**.
@@ -55,7 +55,13 @@ any **Response ID**. For decimal grades, choose **List all scores** and
 include every allowed grade. Check **Descriptive statistics** and the
 assignment network before fitting.
 
-**Keep comparisons.** Check the selection beside the download buttons.
+**Check your variables.** In **Variables**, assign each column a role.
+Switch to **Data** to check the original rows. If Accuracy and Fluency
+are separate score columns, put their names in a Criterion column and
+their marks in a Score column before import. A numeric ID can fall on
+the rating scale, so check flagged columns before confirming the score.
+
+**Keep comparisons within this model.** Check the selection beside the download buttons.
 Use **Keep comparison** before changing a pair. The files include kept
 comparisons and the current pair. Refitting clears them. Each interval
 is pointwise, without an adjustment for multiple comparisons.
@@ -67,7 +73,10 @@ without refitting. **Save R script** and **Save Quarto (.qmd)** let you
 repeat the final analysis. All three include the full ratings and any
 plan, with all columns and IDs. **Render Quarto HTML** reruns the analysis
 using the Quarto CLI, `knitr` and `rmarkdown`. Interrupt R to stop the
-viewer. Continue below for pass decisions and rater contrasts.
+viewer. The viewer keeps a single fit. To compare models, run the saved
+R script and use `compare_mfrm()` with fits on the same ratings. Assess
+sensitivity to estimation method in R by checking the same contrast
+under each method. Continue below for pass decisions and rater contrasts.
 
 ## 1. Prepare your rating sheet
 
@@ -161,7 +170,7 @@ measure then points toward a stronger perceived accent. A higher rater
 location, with the default sign, predicts a weaker perceived accent on
 the same speech sample. A rater location alone cannot establish bias.
 
-In version 0.4.26 you can name the endpoints in `direction`. Keep the
+In version 0.4.27 you can name the endpoints in `direction`. Keep the
 original grades and set the full scale even in a subset. A named scale
 without a decision rule rejects pass/fail cuts. For a justified cut, set
 `decision` to `"higher"` or `"lower"`. Both include an exact tie.

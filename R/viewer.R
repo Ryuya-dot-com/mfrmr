@@ -91,6 +91,29 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 mfrmr_viewer <- function(port = NULL, launch.browser = interactive(), run = interactive()) {
   if (!is.null(port) && (!is.numeric(port) || length(port) != 1L ||
       !is.finite(port) || port < 1 || port > 65535 || port != trunc(port)))
@@ -108,7 +131,7 @@ mfrmr_viewer <- function(port = NULL, launch.browser = interactive(), run = inte
   env$.mfrm_grade_tol <- .mfrm_grade_tol
   env$.mfrm_grade_index <- .mfrm_grade_index
   for (file in c("identification.R", "measurement.R", "bias.R", "descriptives.R", "analysis.R",
-                 "audit.R", "exercises.R", "report.R", "reading.R", "reproduction.R", "notebook.R", "app.R"))
+                 "audit.R", "exercises.R", "report.R", "variables.R", "reading.R", "reproduction.R", "notebook.R", "app.R"))
     sys.source(file.path(path, file), envir = env)
   app <- shiny::shinyApp(env$ui, env$server, options = list(
     host = "127.0.0.1", port = port, launch.browser = launch.browser))

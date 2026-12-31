@@ -1,6 +1,20 @@
-# mfrmr 0.4.26
+# mfrmr 0.4.27
 
 Unreleased.
+
+- The viewer opens on **Import CSV**. The setup guide highlights the next
+  input to check. **Example** opens the simulated exercises. **First Read**
+  separates shared units from shared responses. In wide bias tables, the
+  labels stay visible as you scroll across the results.
+- **Show connections** offers a matrix of shared units or responses for
+  each rater pair. It opens first for more than 24 raters.
+- In **Import CSV**, switch between **Variables** and **Data**. Assign
+  one unit ID, one score and the facets. Check whether numeric columns
+  on the same scale are additional scores before fitting. Prepare
+  separate criterion scores as one row per rating before import.
+- The viewer displays one fitted model. Save the R script to compare
+  models and assess sensitivity in R. Within a model, you can still
+  inspect rater contrasts, local bias and measurement diagnostics.
 
 - Marginal estimation and testlet integration reuse calculations within
   a fit. Prediction and repeated-rating checks avoid duplicate work on

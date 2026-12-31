@@ -7,7 +7,7 @@ dest <- args[[3L]]
 lib <- .libPaths()[1L]
 stopifnot(nzchar(Sys.getenv("R_LIBS")), digest::digest(file = archive, algo = "sha256") == sha)
 library(mfrmr, lib.loc = lib)
-stopifnot(packageVersion("mfrmr") == "0.4.26", length(getNamespaceExports("mfrmr")) == 47L,
+stopifnot(packageVersion("mfrmr") == "0.4.27", length(getNamespaceExports("mfrmr")) == 47L,
           normalizePath(find.package("mfrmr")) == normalizePath(file.path(lib, "mfrmr")))
 set.seed(424L)
 results <- list()

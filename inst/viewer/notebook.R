@@ -110,7 +110,11 @@ for (item in comparisons) {
   cmp <- summary(item)
   weights <- item$weights[1, ]
   paragraph(paste(cmp$Facet, names(weights)[weights == 1], "minus", names(weights)[weights == -1],
-    sprintf("(%d shared units).", cmp$SharedPersons), cmp$Interpretation,
+    sprintf("(%d shared units).", cmp$SharedPersons),
+    if (isTRUE(is.finite(cmp$SharedResponses)))
+      sprintf("Shared responses: %d. A shared unit can have different responses.", cmp$SharedResponses)
+    else "Shared responses were not assessed.",
+    cmp$Interpretation,
     if (isTRUE(cmp$SharedPersons == 0 && cmp$WithinPersonSupport))
       "The connection is indirect. Check the linking assignments." else "",
     if (!identical(cmp$Status, "provided")) "Do not interpret the missing interval as equality." else ""))
@@ -225,6 +229,8 @@ tabulate_rows(details$category_use)
 ## Fit
 
 Mean squares above one indicate more variation than predicted. Check ratings and assignments before attributing the pattern to a rater.
+
+Report the basis alongside Infit and Outfit. For MML diagnostics, the posterior basis averages over plausible measures for each unit. In the viewer, FACETS-style Table 7 uses one estimate per unit (plug-in), so its values can differ.
 
 ```{r}
 tabulate_rows(facets, c("facet", "term", "fit_basis", "infit_mnsq", "outfit_mnsq", "element_status"))

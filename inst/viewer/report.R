@@ -31,7 +31,8 @@ grid_table <- function(x, columns = names(x), foot = NULL) {
   } else {
     tags$table(tags$thead(tags$tr(lapply(columns, tags$th))),
                tags$tbody(lapply(seq_len(nrow(x)), function(i)
-                 tags$tr(lapply(fields, function(v) tags$td(v[[i]]))))))
+                 tags$tr(lapply(seq_along(fields), function(j)
+                   tags$td(class = if (is.numeric(x[[j]])) "numeric", fields[[j]][[i]]))))))
   }
   tagList(div(class = "scroll", tabindex = "0", tab),
           if (length(foot)) table_note(foot),
@@ -45,7 +46,7 @@ reading_help <- function(title) {
     Facets = "Select conditions you want to estimate, such as rater, task or criterion. Repeated columns with several levels appear first. Counts use all input rows. Check constant columns, unique row labels, missing IDs and spaces. Numeric codes can represent levels. The selected Unit ID and Score are excluded automatically.",
     "Rating scale" = "For half points, gaps or unequal steps, list every allowed grade, including unused ones. A mean across raters or a continuous measurement needs a different analysis. Use the original individual ratings.",
     Model = "RSM shares step thresholds. PCM allows a different set for each level of a facet. Select a model using the rubric and assignment design. A common score range alone does not imply common thresholds.",
-    "Assignment network" = "Check what each edge represents. Two raters may share a participant but hear different recordings. A connected graph can still contain confounded effects.",
+    "Assignment network" = "Check what each edge or matrix cell represents. Two raters may share a participant but hear different recordings. A connected graph can still contain confounded effects.",
     "Which effects can be separated?" = "If every participant belongs to one group, a location for each participant can absorb the group difference. Consider the effect you need before changing the model.",
     "Descriptive statistics" = "These are the ratings as recorded. A low average may reflect harder assignments or differences between units. Use the fitted locations and their uncertainty to investigate severity.",
     "Facet locations" = "For a rater, a positive location means greater severity relative to the model reference. Use a direct contrast to assess a difference between two raters.",
@@ -235,14 +236,18 @@ bias_controls <- function(a) {
 bias_view <- function(b) {
   if (is.null(b)) return(NULL)
   if (is.null(b$table)) return(b$view)
+  size <- function(x) tags$p(class = "table-size",
+    sprintf("%d rows \u00b7 %d columns", nrow(x), ncol(x)),
+    " \u00b7 Scroll down and across inside the table to check Holm p and status.")
   tagList(
     block("Table 13 \u00b7 Local bias", b$view,
-          grid_table(b$table, foot = "A local departure is conditional on the fitted calibration. It does not establish a cause. Dashes indicate unavailable results.")),
+          div(class = "bias-cells", size(b$table),
+            grid_table(b$table, foot = "A local departure is conditional on the fitted calibration. It does not establish a cause. Dashes indicate unavailable results."))),
     block("Table 14 \u00b7 Pairwise bias",
-          if (nrow(b$pairwise)) grid_table(b$pairwise, foot = paste(
+          if (nrow(b$pairwise)) div(class = "bias-pairs", size(b$pairwise), grid_table(b$pairwise, foot = paste(
             "The difference is the local shift in context 1 minus the shift in context 2 for the same target.",
             sprintf("A positive difference indicates %s relative to the model in context 1 than in context 2.", b$direction),
-            "The intervals are pointwise. Check the adjusted p-values and the inference status."))
+            "The intervals are pointwise. Check the adjusted p-values and the inference status.")))
           else note("No target was observed in two comparable contexts.")))
 }
 
@@ -287,6 +292,7 @@ results_view <- function(result, p, live = FALSE, selected = NULL) {
               "plugin_infit_zstd", "plugin_outfit_zstd")
   chart <- function(id) if (live) uiOutput(id) else result$charts[[id]]$view
   design <- design_view(p, result$design, chart("network_view"), live, selected)
+  posterior <- any(result$facets$fit_basis == "posterior", na.rm = TRUE)
   measures <- tagList(
     block("Facet locations",
       tags$p("Higher estimates in logits predict lower scores. For raters, higher means stricter. Compare levels within the same facet and linked group."),
@@ -310,14 +316,16 @@ results_view <- function(result, p, live = FALSE, selected = NULL) {
       grid_table(result$units, c("term", common, "person_interval_status"),
         paste("Unit ID is", a$person, "and the measure is in logits. Review unit interval status separately from calibration.")))),
     block("Table 7 \u00b7 Measures and fit",
-      tags$p("Facet levels"),
+      tags$p(tags$b("FACETS-style reporting. "),
+        "Infit and Outfit here use one estimated measure per unit (plug-in). ",
+        if (posterior) "For MML model diagnostics, use the Fit tab. It accounts for uncertainty in each unit measure, so values can differ."),
+      tags$h4("Facet levels"),
       grid_table(result$facets, c("facet", "term", "estimate", plugin, "inference_status", "inference_reason")),
-      tags$p(paste("Units", a$person, sep = " \u00b7 ")),
+      tags$h4(paste("Units", a$person, sep = " \u00b7 ")),
       if (!identical(result$info$person_interval_status, "ready"))
         note("Model SE and Real SE are descriptive here. Do not use them to construct a withheld interval or bypass a unit review."),
       grid_table(result$units, c("term", "estimate", plugin, "calibration_status", "person_interval_status"),
-        paste("FACETS-style summary. Measures and SEs are in logits. Fair(M) is in score units.",
-              "Fit uses plug-in measures. For MML, compare with the integrated statistics on the Fit tab."))))
+        "Measures and SEs are in logits. Fair(M) is in score units.")))
   curves <- tagList(
     block("Category characteristic curves",
       if (live) context_picker(p), chart("category_curves")),
@@ -331,6 +339,8 @@ results_view <- function(result, p, live = FALSE, selected = NULL) {
     count_view(result$design))
   fit <- tagList(
     block("Fit and rating counts",
+      if (posterior) tags$p(tags$b("MML model diagnostics. "),
+        "The posterior basis averages over plausible measures for each unit. Table 7 uses one measure per unit. When reporting Infit or Outfit, state which basis you used."),
       grid_table(result$facets, c("facet", "term", "fit_basis", "infit_mnsq", "infit_zstd",
                                  "outfit_mnsq", "outfit_zstd", "element_status"),
         "Inspect departures of mean squares from 1 alongside the ratings and assignment design."),
@@ -345,6 +355,8 @@ results_view <- function(result, p, live = FALSE, selected = NULL) {
       if (length(a$rating_levels)) tags$p(paste("Declared grades in order", paste(p$grades, collapse = ", ")),
         ". The model uses category indices starting at zero. Observed marks and Fair(M) use original grades."),
       tags$p("Person and examinee refer to the selected measurement unit. Check repeated ratings and assignment decisions before interpreting uncertainty."),
+      if (a$method == "MML") tags$details(tags$summary("What are person-level sandwich SEs?"),
+        tags$p("Ratings of the same unit may be related. A sandwich standard error groups ratings by unit to allow for this dependence. It still needs enough independent units. Use the R script to investigate sensitivity before relying on a narrow interval.")),
       tags$p(result$methods), tags$p(result$scope)))
   wright <- block("Wright map", chart("wright"))
   sections <- list("First Read" = first_read(result, p, live), Measures = measures,

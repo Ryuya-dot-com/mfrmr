@@ -29,12 +29,13 @@ uses a different set of ratings with six raters.
 
 ### Fit a model in a local browser
 
-With mfrmr 0.4.26, you can explore the calibration in the
+With mfrmr 0.4.27, you can explore the calibration in the
 [local viewer](../reference/mfrmr_viewer.html). Install Shiny 1.7.0 or
 later with `install.packages("shiny")` if needed. In an interactive R
 console, run `mfrmr::mfrmr_viewer()`.
 
-Start with **Example** and **Compare raters**. Read the question, click
+The viewer opens on **Import CSV**. To practice, select **Example** and
+**Compare raters**. Read the question, click
 **Fit model** and try the comparison below. Open **Check your interpretation**
 after deciding what the evidence supports. Try another example to see
 how the assignments change the answer.
@@ -65,6 +66,29 @@ anonymous IDs in the ratings and assignment plan. Remove identifying
 notes and unnecessary columns. The viewer preserves the IDs you supply.
 The saved HTML report, R script and Quarto source include all input
 columns, even those omitted from the analysis.
+
+Follow the setup guide to check the file, variables, scale and design.
+The steps describe the inputs. A completed step does not establish that
+two effects can be estimated separately. Use **Model settings** to inspect
+the model and estimator before fitting. Check the assignment network and
+the table of effects that can be separated.
+
+Use **Variables** to assign the columns and **Data** to check the
+original rows. For a file with `Person`, `Rater`, `Accuracy` and
+`Fluency`, each of the last two columns contains a rating. Prepare
+the following layout before importing it.
+
+| Person | Rater | Criterion | Score |
+|:--|:--|:--|--:|
+| P01 | R01 | Accuracy | 3 |
+| P01 | R01 | Fluency | 4 |
+
+Here, `Criterion` and `Rater` are facets. Selecting `Accuracy` as the score
+in the original file would omit the other criterion. The viewer flags
+other columns that also fall within the declared scale. A numeric rater ID
+can trigger the same check. Confirm only if the file already has one
+rating per row. See the [R companion](r-companion.html) for data
+preparation and [model comparison in R](r-companion.html#compare-in-r).
 
 1. **Choose the ratings.** To use your data, select **Import CSV**. Use a
    UTF-8 CSV with column names and one rating per row. Use separate
@@ -105,7 +129,11 @@ columns, even those omitted from the analysis.
    removing anything. Each table displays up to 500 rows. Use the CSV
    downloads for complete audit records.
 4. **Inspect the assignments.** Use **Show connections** to change the
-   network. Under **Which effects can be separated?**, read the evidence
+   network. With a rater facet, select **Overlap matrix** to see shared
+   counts for each pair. Raters in the same connected group appear together.
+   A blank means no direct overlap. Two raters can still be linked through
+   others. The matrix opens first for more than 24 raters.
+   Under **Which effects can be separated?**, read the evidence
    and action for each finding. For example, if each script has a single
    speaker, a difference between scripts can also reflect the speakers.
    Even a connected network can have this problem. A full location rank
@@ -140,7 +168,11 @@ marks an unavailable value. Revisit the checks before reporting.
    vary by rater, inspect the category curves too. Use the interval for
    the difference. Subtracting individual
    interval endpoints ignores their covariance. Review shared units and
-   shared responses separately. Select **Keep comparison** before switching
+   shared responses separately in **First Read**. Two raters can share
+   every student but no recording. A zero in **Shared responses** means
+   there was no matching work, while a dash means the count is unavailable.
+   Check the IDs and how the work was assigned before interpreting the contrast.
+   Select **Keep comparison** before switching
    pairs. Downloads include kept pairs and the current selection. Choose
    **None** to omit the current pair. **Clear kept comparisons** removes
    saved pairs from this fit. Refitting clears all comparisons.
@@ -153,7 +185,11 @@ marks an unavailable value. Revisit the checks before reporting.
    Under **How to review unit intervals**, check the assignment history.
    For instance, sharing refers to how work was selected for extra ratings.
    The examples have no separate response ID. On **Fit**, review unusual
-   residuals against the original ratings.
+   residuals against the original ratings. For MML diagnostics, use **Fit**
+   and report the basis. The posterior basis averages over plausible
+   measures for each unit. For FACETS-style reporting, **Table 7** in
+   **Measures** uses one estimate per unit (plug-in). Infit and Outfit
+   can differ between the two tables even with the same ratings and model.
 3. **Investigate local bias.** On **Bias analysis**, choose `Rater` as
    target and `Criterion` as context. Select **Run bias analysis**.
    Table 13 estimates departures for each combination. Table 14 compares

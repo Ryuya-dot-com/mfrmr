@@ -48,7 +48,7 @@ install.packages("mfrmr")
 Run this once. The R example under **Compare two raters** works with
 the CRAN release 0.3.2 and with the development version described here.
 
-**Prefer a browser?** The 0.4.26 development version includes a local
+**Prefer a browser?** The 0.4.27 development version includes a local
 viewer. Install Shiny 1.7.0 or later with `install.packages("shiny")`
 if needed. In an interactive R console, run `mfrmr::mfrmr_viewer()`.
 Choose **Compare raters**, click **Fit model** and open **First Read**.
@@ -57,9 +57,18 @@ the model can converge but a comparison has no interval.
 
 **Anonymize every column before import.** The HTML report, R script and
 Quarto source can reproduce the full ratings and any assignment plan,
-including unused columns. Use **Import CSV** for one rating per row and
+including unused columns. The viewer opens on **Import CSV**. Use one rating per row and
 **Data audit** to check missing scores and absent assignments against
-your plan. See `?mfrmr::mfrmr_viewer` for details. Interrupt R to stop.
+your plan. In **Variables**, assign one **Unit ID**, one **Score** and
+at least one **Facet**. Inspect the original rows in **Data**. If each
+criterion has its own score column, prepare a long table first.
+See `?mfrmr::mfrmr_viewer` for details. Interrupt R to stop.
+
+The viewer keeps one fitted model. To compare models or assess sensitivity,
+choose **Save R script** before changing settings and run it in R.
+The [R companion](https://ryuya-dot-com.github.io/mfrmr/articles/r-companion.html)
+shows how to compare models on the same ratings and check whether a rater
+contrast changes across estimators.
 
 ## Compare two raters
 
@@ -115,7 +124,7 @@ measure points toward stronger perceived accent. With the default rater sign,
 a higher rater estimate predicts a *lower* grade for the same performance.
 Neither result establishes speaking quality.
 
-In 0.4.26, run `example(mfrm_analysis)` for a nine-grade speech rubric.
+In 0.4.27, run `example(mfrm_analysis)` for a nine-grade speech rubric.
 Pass `direction = list(construct = "Perceived accentedness",
 low_label = "No perceived accent", high_label = "Strong perceived accent",
 decision = "none")` and declare `rating_min = 1, rating_max = 9`.
@@ -152,7 +161,7 @@ The guides cover several versions. Run `packageVersion("mfrmr")` to see
 which one you have. The two estimates above can vary slightly across versions
 because the assumptions about the group of examinees changed.
 
-## In development for 0.4.26
+## In development for 0.4.27
 
 For help in R, open `?mfrmr`. Run `example(describe_mfrm_data)` to find
 planned ratings missing from a submitted sheet. Use `example(fit_mfrm)`

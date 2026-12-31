@@ -61,10 +61,10 @@ jobs:
           # This branch tests one source archive on every platform.
           paths=(. ':(exclude).github' ':(exclude).gitignore')
           source_id=$(git ls-files --stage -z -- "${paths[@]}" | git hash-object --stdin)
-          test "$source_id" = 6c5cd9457e06753f13b12ef47401a60c03cfa103
+          test "$source_id" = f9d217e3c408fe5fdf4a393491885e52a07e548b
           git diff --quiet HEAD -- "${paths[@]}"
-          archive=.github/check-archives/mfrmr_0.4.26.tar.gz
-          expected=cdb16316e62dcf186338eb1878a0a13481bf52fda203d9aa1ffcf34dbfac98c9
+          archive=.github/check-archives/mfrmr_0.4.27.tar.gz
+          expected=5ff9ca5a3bb6a2d9aefa0201f96056da8d89b5884f4db4dad88a4049189b9c1a
           if command -v sha256sum >/dev/null; then
             echo "$expected  $archive" | sha256sum -c -
           else
@@ -275,24 +275,25 @@ jobs:
           set -eu
           out=validation-results/release-check
           mkdir -p "$out/profile"
+          base="$out/paired/1"
+          if (( PAIR % 2 == 0 )); then base="$out/paired/2"; fi
           order="baseline candidate"
           if (( PAIR % 2 == 0 )); then order="candidate baseline"; fi
           for role in $order; do
             dir="$out"
-            if [[ $role == baseline ]]; then dir="$out/paired/1"; fi
+            if [[ $role == baseline ]]; then dir="$base"; fi
             Rscript --vanilla .github/check-archives/profile.R "$PAIR" "$role" \
-              "$dir/check/mfrmr.Rcheck" "$dir/mfrmr_0.4.26.tar.gz" "$out/profile"
+              "$dir/check/mfrmr.Rcheck" "$dir"/mfrmr_*.tar.gz "$out/profile"
           done
 
           scratch=$(mktemp -d)
-          base="$out/paired/1"
           Rscript --vanilla .github/check-archives/profile-engines.R "$PAIR" prepare \
             "$base/check/mfrmr.Rcheck" "$base/mfrmr_0.4.26.tar.gz" "$out/profile" "$scratch"
           for role in $order; do
             dir="$out"
             if [[ $role == baseline ]]; then dir="$base"; fi
             Rscript --vanilla .github/check-archives/profile-engines.R "$PAIR" "$role" \
-              "$dir/check/mfrmr.Rcheck" "$dir/mfrmr_0.4.26.tar.gz" "$out/profile" "$scratch"
+              "$dir/check/mfrmr.Rcheck" "$dir"/mfrmr_*.tar.gz "$out/profile" "$scratch"
           done
 
       - name: Upload check results
@@ -355,18 +356,22 @@ jobs:
           root <- "validation-results/release-check"
           series <- file.path(root, "paired")
           runs <- read.csv(file.path(series, "order.csv"))
+          odd <- as.integer(Sys.getenv("PAIR")) %% 2L == 1L
+          roles <- if (odd) c("baseline", "candidate", "candidate", "baseline") else
+            c("candidate", "baseline", "baseline", "candidate")
           stopifnot(identical(runs$Period, 1:4), all(runs$Pair == as.integer(Sys.getenv("PAIR"))),
-                    identical(runs$Role, c("baseline", "candidate", "candidate", "baseline")))
+                    identical(runs$Role, roles))
           sha <- function(f) digest::digest(file = f, algo = "sha256", serialize = FALSE)
           passed <- logical(4)
           for (i in 1:4) {
-            path <- if (i == 2L) root else file.path(series, i)
+            path <- if (i == match("candidate", roles)) root else file.path(series, i)
             old <- runs$Role[i] == "baseline"
-            id <- if (old) "876a4d778ccd4362257617fd1e121d58651c2facad572026b69be04dd7f631f4" else Sys.getenv("EXPECTED_ARCHIVE_SHA256")
+            id <- if (old) "cdb16316e62dcf186338eb1878a0a13481bf52fda203d9aa1ffcf34dbfac98c9" else Sys.getenv("EXPECTED_ARCHIVE_SHA256")
             r <- readRDS(file.path(path, "release-check-receipt.rds"))
             t <- readRDS(file.path(path, "check-timing.rds"))
             stopifnot(r$SourceTarballSHA256 == id, t$TarballSHA256 == id,
-                      sha(file.path(path, "mfrmr_0.4.26.tar.gz")) == id,
+                      r$PackageVersion == (if (old) "0.4.26" else "0.4.27"),
+                      sha(file.path(path, paste0("mfrmr_", r$PackageVersion, ".tar.gz"))) == id,
                       sha(file.path(path, "check/mfrmr.Rcheck/00check.log")) == r$CheckLogSHA256,
                       r$CandidateGitCommit == Sys.getenv("GITHUB_SHA"), t$Commit == r$CandidateGitCommit,
                       identical(t$CheckArgs, c("--as-cran", "--timings")))

@@ -1,6 +1,6 @@
 library(mfrmr, lib.loc = .libPaths()[1L])
 has_viewer <- "mfrmr_viewer" %in% getNamespaceExports("mfrmr")
-stopifnot(packageVersion("mfrmr") == "0.4.26", has_viewer == TRUE)
+stopifnot(packageVersion("mfrmr") == "0.4.27", has_viewer == TRUE)
 loaded <- "shiny" %in% loadedNamespaces()
 stopifnot(!loaded)
 if (has_viewer) {

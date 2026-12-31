@@ -28,6 +28,10 @@ Install the optional package \code{shiny} to use this function. The server
 listens on this computer only. Stop it by interrupting R. Closing the
 browser tab alone does not stop the server.
 
+The viewer opens on the CSV import screen. The setup guide tracks the
+input, column roles, rating scale and design. It does not certify that
+every effect can be estimated. Use Model settings to review your choices.
+
 Under \strong{Example}, choose a question about rater severity, incomplete
 assignments, half-point grades or local bias. Select \strong{Fit model} to
 open the relevant results. In \strong{Local bias}, also select \strong{Run bias
@@ -42,8 +46,28 @@ before fitting. Review the assignment checks and practice answer.
 To use your own ratings, select \strong{Import CSV} and supply a UTF-8 file
 with one rating per row.
 Use anonymous IDs before import. Reports retain the supplied labels.
-Select the unit and score columns. The remaining facet choices show
-input level counts or flags for constant, unique or incomplete columns.
+In \strong{Variables}, assign one \strong{Unit ID}, one \strong{Score} and one or more
+\strong{Facet} roles. Check the original rows under \strong{Data}. \strong{Edit roles
+by name} provides the same choices and flags unusual identifiers.
+If each criterion has its own score column, prepare a long table in R
+or a spreadsheet first. Keep the IDs on every row. For example, put
+Accuracy and Fluency in a Criterion column and their marks in Score.
+The viewer does not reshape ratings. Other numeric columns on the same
+scale may be IDs or additional scores. Review the suggested columns and
+confirm the score if each row already contains one rating. This check
+cannot identify every wide layout.
+In First Read, shared units and shared responses count different kinds
+of overlap. Zero shared responses means no identical work was shared.
+A dash indicates that the value is unavailable.
+Use Show connections to switch between the network and a matrix of
+overlap by rater pair. The matrix opens first for more than 24 raters.
+
+The viewer keeps one fitted model at a time. Changing the settings clears
+the fit. To compare models or assess sensitivity, use \strong{Save R script}
+and run it in R. Use \code{\link[=compare_mfrm]{compare_mfrm()}} for models fitted to the same data.
+For sensitivity to estimation method, inspect the same quantity, such as
+a rater contrast from \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}, under each estimator.
+
 Select conditions that belong in the analysis. If two raters hear different recordings
 of one script, give each recording its own ID within the script.
 

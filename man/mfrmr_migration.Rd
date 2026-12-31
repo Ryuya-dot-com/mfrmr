@@ -2,7 +2,7 @@
 \alias{mfrmr_migration}
 \title{Updating from mfrmr 0.3.2 and checking saved results}
 \description{
-If you used mfrmr 0.3.2 from CRAN, you can move directly to 0.4.26.
+If you used mfrmr 0.3.2 from CRAN, you can move directly to 0.4.27.
 You do not need to install the intervening versions. Start with the
 result you want to use again. Keep your original output for comparison.
 }
@@ -295,8 +295,8 @@ For an additive fit or a fitted workflow, inspect
 class name. Keep the original source, script, input rows and unrounded
 outputs. The reader can recompute a display without changing the saved fit.
 For example, if a fit calibrated with 0.4.18 records its version,
-reading it with 0.4.26 should show 0.4.18 as the calibration version
-and 0.4.26 as the reader. To reproduce the original table, retain the
+reading it with 0.4.27 should show 0.4.18 as the calibration version
+and 0.4.27 as the reader. To reproduce the original table, retain the
 output from the original session. Check \code{action} and all the
 \code{notes} together.
 
@@ -654,7 +654,7 @@ together, pass their combined numeric vector in \code{cut_scores}.
 \section{Group comparisons since 0.4.15}{
 Eligible two-group latent regressions fitted in 0.4.15 retain both
 predictors for checking overlap. You can use these saved fits with
-\code{\link{mfrm_group_contrasts}} in 0.4.26. For fits saved before
+\code{\link{mfrm_group_contrasts}} in 0.4.27. For fits saved before
 0.4.15, refit with \code{\link{fit_mfrm}} using the original ratings,
 \code{person_data} and \code{population_formula} before requesting
 group comparisons. Updating the package cannot recover missing predictor

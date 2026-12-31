@@ -35,9 +35,11 @@ essential <- function(r, a) {
   i <- r$info
   block(paste("Essential", model_label(a), "/", a$method),
     div(class = "fitline",
-      tags$b(if (isTRUE(i$converged)) "Converged" else "Not converged"),
-      tags$b(if (isTRUE(i$inference_ready)) "Calibration inference available" else "Review calibration inference"),
-      tags$b(switch(as.character(i$person_interval_status), withheld = "Unit intervals withheld",
+      tags$b(class = if (isTRUE(i$converged)) "available" else "review-needed",
+             if (isTRUE(i$converged)) "Converged" else "Not converged"),
+      tags$b(class = if (isTRUE(i$inference_ready)) "available" else "review-needed",
+             if (isTRUE(i$inference_ready)) "Calibration inference available" else "Review calibration inference"),
+      tags$b(class = "review-needed", switch(as.character(i$person_interval_status), withheld = "Unit intervals withheld",
                     ready = "Check individual intervals", "Review unit intervals"))),
     if (!isTRUE(i$converged)) note("Do not report estimates from this fit. Check the ratings and model settings."),
     rater_groups(r$design),
@@ -66,11 +68,17 @@ comparison_reading <- function(cmp) {
     paste("No unit was rated at both levels.", if (isTRUE(z$WithinPersonSupport))
       "Support is indirect through other levels. Check the connecting assignments."
       else "The assignments alone do not identify this difference.")
-  else paste("Shared units", z$SharedPersons)
-  paste(c(direction, shared), collapse = " ")
+  else sprintf("Both levels include %d of the same units.", z$SharedPersons)
+  responses <- if (!isTRUE(is.finite(z$SharedResponses)))
+    "Shared responses were not assessed."
+  else if (z$SharedResponses == 0) "No identical response was rated at both levels."
+  else sprintf("Identical responses at both levels: %d.", z$SharedResponses)
+  paste(c(direction, shared, responses), collapse = " ")
 }
 
-before_reporting <- function(a, items, b, current = NULL) {
+before_reporting <- function(p, items, b, current = NULL) {
+  if (is.null(p) || inherits(p, "error")) return(NULL)
+  a <- p$params
   block("Before reporting",
     tags$h4("Comparisons"),
     if (inherits(current, "error")) note("Current selection excluded. ", conditionMessage(current)),
@@ -79,9 +87,15 @@ before_reporting <- function(a, items, b, current = NULL) {
       if (length(items)) grid_table(do.call(rbind, lapply(items, function(cmp) {
         z <- cmp$table
         data.frame(Comparison = cmp$label, Difference = z$Estimate, SE = z$SE, "95% lower" = z$Lower,
-                   "95% upper" = z$Upper, "Shared units" = z$SharedPersons, check.names = FALSE)
-      })), foot = "Differences are in logits. Dashes indicate unavailable results. Intervals are pointwise."),
-      lapply(items, function(cmp) tags$p(tags$b(cmp$label), comparison_reading(cmp),
+                   "95% upper" = z$Upper, "Shared units" = z$SharedPersons,
+                   "Shared responses" = z$SharedResponses, check.names = FALSE)
+      })), foot = paste("Differences are in logits. Intervals are pointwise.",
+                       paste0("Unit ID is ", a$person, "."),
+                       if (length(p$overlap$response_id))
+                         paste0("Response ID is ", p$overlap$response_id, ". Zero means no identical responses were shared.")
+                       else "No response ID was supplied.",
+                       "A shared unit can have different responses. A dash means the result is unavailable.")),
+      lapply(items, function(cmp) tags$p(tags$b(paste0(cmp$label, ".")), comparison_reading(cmp),
         if (identical(cmp$table$Status, "provided"))
           "The pointwise interval is unadjusted for multiple comparisons. State how you chose this pair."
         else "No reportable interval. Do not infer equality.", cmp$table$Interpretation)),
@@ -127,7 +141,7 @@ first_read <- function(r, p, live) {
       else "Check assignment and dependence before using uncertainty for individual units.",
       jump("Measures", "Unit measures")),
     reasons("Person intervals")),
-    if (live) uiOutput("sharing") else before_reporting(p$params, r$comparisons, r$bias))
+    if (live) uiOutput("sharing") else before_reporting(p, r$comparisons, r$bias))
 }
 
 history_view <- function(history, live = FALSE) {

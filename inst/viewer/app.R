@@ -7,7 +7,59 @@ styles <- htmltools::htmlDependency("mfrmr-viewer", engine, src = c(file = file.
 ui <- fluidPage(
   title = "mfrmr | Rating analysis", lang = "en", styles,
   tags$head(includeCSS(file.path(viewer_path, "assets", "viewer.css")),
-    tags$script(HTML("document.addEventListener('click', function(e) {
+    tags$script(HTML("(function() {
+    // Keep a single set of Shiny inputs. Never redraw selectors from an earlier server echo.
+    function syncRoles() {
+      const unit = document.querySelector('#person'), score = document.querySelector('#score');
+      if (!unit || !score || !document.querySelector('#source input[value=csv]:checked')) return;
+      const facets = new Set();
+      let changed = false;
+      document.querySelectorAll('#facets input').forEach(function(box) {
+        const hidden = box.value === unit.value || box.value === score.value;
+        box.closest('.checkbox').hidden = hidden;
+        if (hidden && box.checked) { box.checked = false; changed = true; }
+        if (box.checked) facets.add(box.value);
+      });
+      if (changed) $('#facets').trigger('change');
+      document.querySelectorAll('.role-picker').forEach(function(field) {
+        const name = field.dataset.column;
+        const role = name === unit.value ? 'person' : name === score.value ? 'score'
+          : facets.has(name) ? 'facet' : 'unused';
+        field.value = role;
+        field.classList.remove('person','score','facet','unused');
+        field.classList.add(role);
+      });
+    }
+    $(document).on('change', '.role-picker', function() {
+      const name = this.dataset.column, role = this.value;
+      for (const id of ['person','score']) {
+        const input = document.getElementById(id);
+        if (role === id) input.value = name;
+        else if (input.value === name) input.value = '';
+      }
+      document.querySelectorAll('#facets input').forEach(box => {
+        if (box.value === name) box.checked = role === 'facet';
+      });
+      $('#person,#score,#facets').trigger('change');
+      syncRoles();
+    });
+    $(document).on('change', '#person,#score,#facets input', syncRoles);
+    $(document).on('shiny:value', function(e) {
+      if (['variable_table','columns','editor'].includes(e.name)) requestAnimationFrame(syncRoles);
+    });
+    })();
+    document.addEventListener('click', function(e) {
+      const step = e.target.closest('a[data-setup]');
+      if (step) {
+        const target = document.getElementById(step.dataset.setup);
+        if (!target) return;
+        e.preventDefault();
+        if (target.tagName === 'DETAILS') target.open = true;
+        if (target.tabIndex < 0) target.tabIndex = -1;
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:'center'});
+        return;
+      }
       const link = e.target.closest('a[data-jump]');
       if (!link) return;
       const tab = Array.from(document.querySelectorAll('#section a[data-value]')).find(
@@ -21,22 +73,28 @@ ui <- fluidPage(
         const panel = document.querySelector(target);
         if (panel) {panel.tabIndex = -1; panel.focus({preventScroll:true}); panel.scrollIntoView();}
       }, 200);
+    });
+    $(document).on('shiny:busy shiny:idle', function(e) {
+      const busy = e.type === 'shiny:busy';
+      document.querySelector('main').setAttribute('aria-busy', String(busy));
+      document.querySelectorAll('#run,#fit_example,#screen').forEach(b => b.disabled = busy);
     });"))),
   tags$header(div(class = "mast",
-      tags$strong("mfrmr"), tags$span("Many-facet Rasch analysis"),
-      tags$small("Local session  \u00b7  ", engine))),
+      tags$strong(tags$i(class = "mark", "aria-hidden" = "true"), "mfrmr"),
+      tags$span("Many-facet Rasch analysis"), tags$small("Local session", tags$b(engine)))),
   tags$main(class = "workspace",
     tags$aside(
+      div(class = "settings-scroll",
       div(class = "source-options",
         div(class = "with-help", h2(tags$span("1"), "Ratings"), reading_help("Ratings")),
-        radioButtons("source", NULL, choices = c("Example" = "sample", "Import CSV" = "csv"), inline = TRUE),
+        radioButtons("source", "Rating source", choices = c("Import CSV" = "csv", "Example" = "sample"), inline = TRUE),
         conditionalPanel("input.source === 'sample'",
           pick("example", "Practice with simulated data",
                stats::setNames(names(examples), vapply(examples, function(x) x$label, "")))),
         conditionalPanel("input.source === 'csv'",
           fileInput("file", "Long-format CSV (UTF-8)", accept = ".csv", buttonLabel = "Browse", placeholder = "One rating per row"),
-          tags$p(class = "muted", "Anonymize all columns before import. R, Quarto and both HTML files include all original columns, even unused ones. Include a header."))),
-      div(class = "model-options",
+          tags$p(class = "muted", "Include a header. Anonymize every column before import. R, Quarto and both HTML files include even unused columns."))),
+      conditionalPanel("input.source === 'sample' || output.has_input", class = "model-options",
         uiOutput("columns"),
         div(class = "with-help", h2(tags$span("2"), "Model"), reading_help("Model")),
         pick("model", "Scoring model", c("RSM  \u00b7  Shared thresholds" = "RSM",
@@ -47,11 +105,15 @@ ui <- fluidPage(
                                   "JML  \u00b7  Joint likelihood" = "JML",
                                   "CML  \u00b7  Conditional likelihood" = "CML")),
         tags$details(tags$summary("Choosing an estimator"),
-          tags$p("MML models a population of units. JML estimates each unit separately and can be biased with short panels. CML conditions on each unit total for calibration."),
-          tags$p("Use MML for GMFRM here. Check that levels are linked and that each has enough ratings across the scale.")),
-        conditionalPanel("input.source === 'csv'",
-          actionButton("run", "Fit model", class = "primary", width = "100%")))),
-    tags$section(class = "canvas", "aria-live" = "polite",
+          tags$p("MML treats units as draws from one normal population. Check how units were sampled and assigned to panels. Shared raters alone do not establish a common population."),
+          tags$p("JML estimates each unit separately and can be biased with few ratings per unit. CML uses each unit's total to remove its ability from the calibration step."),
+          tags$p("Use MML for GMFRM here. Check that levels are linked and that each has enough ratings across the scale.")))),
+      conditionalPanel("input.source === 'csv' && output.has_input", class = "fit-action",
+        uiOutput("model_link"),
+        actionButton("run", "Fit model", class = "primary", width = "100%"))),
+    tags$section(class = "canvas", "aria-label" = "Analysis",
+      uiOutput("route", role = "status", "aria-live" = "polite"),
+      uiOutput("editor"),
       conditionalPanel("input.source === 'sample'",
         div(class = "sheet practice", uiOutput("guide"),
           div(class = "practice-actions",
@@ -81,6 +143,8 @@ server <- function(input, output, session) {
     if (is.null(input$file)) return(NULL)
     tryCatch(read_ratings(input$file$datapath), error = identity)
   })
+  output$has_input <- reactive(is.data.frame(data()))
+  outputOptions(output, "has_input", suspendWhenHidden = FALSE)
   output$example_csv <- downloadHandler(
     filename = function() paste0("mfrmr-", req(example_id()), ".csv"),
     contentType = "text/csv",
@@ -106,6 +170,32 @@ server <- function(input, output, session) {
     x <- data()
     if (is.data.frame(x)) facet_candidates(x)
   })
+  overview <- reactive({
+    x <- data()
+    if (identical(input$source, "csv") && is.data.frame(x)) variable_overview(x)
+  })
+  output$editor <- renderUI({
+    fields <- overview()
+    if (is.null(fields)) return(NULL)
+    r <- result()
+    tags$details(class = "sheet editor", open = if (is.null(r) || inherits(r, "error")) "open",
+      tags$summary("Input data", tags$span(paste(nrow(data()), "rows", "/", length(fields), "columns"))),
+      tabsetPanel(id = "input_view",
+        tabPanel("Variables",
+          tags$p("Choose one Unit ID, one Score and one or more facets. The unit receives a measure. Facets describe who scored it and under what conditions."),
+          uiOutput("variable_table"),
+          tags$p(class = "muted", "Have a recording or submission ID?",
+            tags$a(class = "jump", href = "#shared", `data-setup` = "shared", "Check shared performances")),
+          tags$p(class = "muted", "Counts describe the original file. Missing includes blanks and NA. Unused columns stay in the downloads.")),
+        tabPanel("Data", tags$p("First 10 input rows, before exclusions."),
+                 grid_table(utils::head(data(), 10L)))),
+      layout_help())
+  })
+  output$variable_table <- renderUI({
+    fields <- req(overview())
+    result() # Refresh the cached table when the editor collapses or reopens.
+    variable_table(fields, isolate(input$person), isolate(input$score), isolate(input$facets), input$work)
+  })
   output$columns <- renderUI({
     x <- data()
     if (is.null(x) || inherits(x, "error")) return(NULL)
@@ -115,17 +205,18 @@ server <- function(input, output, session) {
       examples[[example_id()]]$grades
     }
     ids <- names(x)
-    tagList(
+    selectors <- tagList(
       div(class = "pair",
           pick("person", "Unit ID", if (sample) ids else c("Choose..." = "", ids), if (sample) "Person"),
           pick("score", "Score", if (sample) ids else c("Choose..." = "", ids), if (sample) "Score")),
-      if (!sample) tags$p(class = "muted", "Which entity gets one measure? Choose its ID. Add scoring conditions such as rater or task as facets."),
       div(class = "with-help",
           checkboxGroupInput("facets", "Facets",
             if (sample) candidates()[!candidates() %in% c("Person", "Score")] else candidates(),
             selected = if (sample) intersect(c("Rater", "Criterion", "Task"), ids)),
-          reading_help("Facets")),
-      if (!sample) tags$details(
+          reading_help("Facets")))
+    tagList(
+      if (sample) selectors else tags$details(tags$summary("Edit roles by name"), selectors),
+      if (!sample) tags$details(id = "shared",
         tags$summary("Check shared performances"),
         tags$p(class = "muted", "Use the recording or submission ID to distinguish different performances by the same unit. Choose a rater already included as a facet."),
         pick("judge", "Rater facet", c("Not set" = "")),
@@ -153,6 +244,7 @@ server <- function(input, output, session) {
       tags$p(class = "muted", "Use the full scale in the rubric. Blank and NA scores are omitted."))
   })
   observeEvent(list(input$person, input$score), {
+    if (identical(input$source, "csv")) return()
     ids <- candidates()
     if (is.null(ids)) return()
     available <- ids[!ids %in% c(input$person, input$score)]
@@ -183,8 +275,12 @@ server <- function(input, output, session) {
   output$families <- renderUI({
     if (input$model == "RSM" || !length(input$facets)) return(NULL)
     ids <- input$facets
-    tagList(pick("step", "Threshold facet", ids, if ("Criterion" %in% ids) "Criterion" else ids[1L]),
-            if (input$model == "GPCM") pick("slope", "Discrimination facet", ids))
+    step <- isolate(input$step)
+    slope <- isolate(input$slope)
+    if (!isTRUE(step %in% ids)) step <- if ("Criterion" %in% ids) "Criterion" else ids[1L]
+    if (!isTRUE(slope %in% ids)) slope <- ids[1L]
+    tagList(pick("step", "Threshold facet", ids, step),
+            if (input$model == "GPCM") pick("slope", "Discrimination facet", ids, slope))
   })
   settings <- reactive({
     x <- data()
@@ -228,8 +324,20 @@ server <- function(input, output, session) {
              paste(nrow(data()), "rows / SHA-256", packet()$sha))
     }
   }, priority = 200)
+  alternatives <- reactive({
+    p <- settings()
+    if (!is.null(p) && !inherits(p, "error") && !p$sample) other_score_columns(data(), p)
+  })
+  confirmed <- reactiveVal(FALSE)
+  observeEvent(input$confirm_score, {
+    req(length(alternatives()) > 0L)
+    confirmed(TRUE)
+    record("Confirm one score per row", paste("Score", input$score, "/ Other numeric columns",
+                                               paste(alternatives(), collapse = ", ")))
+  })
   distribution <- reactiveVal(NULL)
   observeEvent(settings(), {
+    confirmed(FALSE)
     result(NULL)
     p <- settings()
     if (is.null(p) || inherits(p, "error")) {
@@ -249,10 +357,18 @@ server <- function(input, output, session) {
   fit_model <- function() {
     d <- design()
     if (is.null(d) || inherits(d, "error")) {
-      if (inherits(d, "error")) record("Fit blocked", conditionMessage(d))
+      if (inherits(d, "error")) {
+        record("Fit blocked", conditionMessage(d))
+        showNotification(conditionMessage(d), type = "warning")
+      }
       return()
     }
-    result(withProgress(message = "Fitting the model", value = 0.4,
+    if (length(alternatives()) && !confirmed()) {
+      showNotification("Review the other possible scores below Input data before fitting.", type = "warning")
+      record("Fit blocked", "Review the other possible score columns")
+      return()
+    }
+    result(withProgress(message = "Fitting the model", value = NULL,
                         tryCatch(estimate(settings(), d), error = identity)))
     r <- result()
     if (inherits(r, "error")) record("Fit stopped", conditionMessage(r))
@@ -261,6 +377,17 @@ server <- function(input, output, session) {
   }
   observeEvent(input$run, fit_model())
   observeEvent(input$fit_example, fit_model())
+  output$model_link <- renderUI({
+    req(identical(input$source, "csv"), input$model, input$method)
+    tags$a(href = "#model", `data-setup` = "model",
+           paste("Model settings", model_label(list(model = input$model)), "/", input$method))
+  })
+  output$route <- renderUI({
+    if (!identical(input$source, "csv")) return(NULL)
+    r <- result()
+    if (!is.null(r) && !inherits(r, "error")) return(NULL)
+    setup_guide(overview(), input, settings(), design(), alternatives(), confirmed(), r)
+  })
   output$guide <- renderUI({
     id <- req(example_id())
     ex <- examples[[id]]
@@ -296,9 +423,13 @@ server <- function(input, output, session) {
   }, height = 182, alt = "Frequency of retained ratings across the declared score scale")
   output$content <- renderUI({
     x <- data()
-    if (is.null(x)) return(block("Import ratings",
-      tags$p("Choose a CSV file with one row per rating. A typical layout is shown below."),
-      grid_table(utils::head(mfrmr::mfrmr_example_core[c("Person","Rater","Criterion","Score")], 4L))))
+    if (is.null(x)) return(tagList(block("How to format your ratings",
+      tags$p("Use one column for the score. Here two raters assess one person on two criteria."),
+      grid_table(data.frame(Person = "P01", Rater = rep(c("R01", "R02"), each = 2L),
+                 Criterion = rep(c("Accuracy", "Fluency"), 2L), Score = c(3L, 4L, 3L, 3L))), layout_help()),
+      block("Explore an example",
+        tags$p("Try a complete analysis with simulated ratings. You can change the settings, inspect the results and save a report."),
+        actionButton("practice_start", "Choose an example"))))
     if (inherits(x, "error")) return(note(conditionMessage(x)))
     p <- settings()
     if (is.null(p)) return(tags$p("Preparing inputs"))
@@ -306,27 +437,41 @@ server <- function(input, output, session) {
     r <- result()
     if (is.null(r) || inherits(r, "error") || inherits(d, "error")) {
       return(tagList(
-        if (inherits(d, "error")) note(conditionMessage(d)),
-        if (inherits(r, "error")) note("Estimation stopped. ", conditionMessage(r)),
+        if (length(alternatives()) && !confirmed())
+          div(id = "score-check", note(tags$strong("Check for multiple score columns"),
+               tags$p("Other columns within the rating scale include ", tags$b(paste0(paste(alternatives(), collapse = ", "), "."))),
+               tags$p("If these are separate criteria, reshape them into Criterion and Score in R before import. If they are IDs or other metadata, check their roles and confirm the score below."),
+               actionButton("confirm_score", paste("Use only", input$score, "as the score")))),
+        if (identical(input$source, "sample")) {
+          if (inherits(d, "error")) note(conditionMessage(d))
+          else if (inherits(r, "error")) note("Estimation stopped. ", conditionMessage(r))
+        },
         if (!inherits(p, "error")) metrics(p),
-        if (!inherits(d, "error")) tagList(design_view(p, d), spec_view(p)),
-        div(class = "twocol",
-          block("Data preview", grid_table(utils::head(x, 6L)), tags$p(class = "muted", "First six input rows")),
+        if (!inherits(d, "error") && !is.null(d)) tagList(div(id = "assignment", design_view(p, d)), spec_view(p)),
+        div(class = if (input$source == "sample") "twocol",
+          if (input$source == "sample") block("Data preview", grid_table(utils::head(x, 6L)), tags$p(class = "muted", "First six input rows")),
           if (!inherits(p,"error")) block("Score distribution", plotOutput("distribution", height = "182px"))),
         if (!inherits(p, "error")) tagList(audit_view(p, TRUE), descriptive_view(p)),
         if (inherits(r, "error")) uiOutput("history_view"),
         if (!inherits(d, "error")) count_view(d)))
     }
     has_quarto <- quarto_available()
-    tagList(div(class = "downloads", downloadButton("report", "Save report (HTML)", icon = NULL),
+    tagList(div(class = "export-bar",
+            uiOutput("selection"),
+            div(class = "downloads", downloadButton("report", "Save report (HTML)", icon = NULL),
                 downloadButton("script", "Save R script", icon = NULL),
                 downloadButton("notebook", "Save Quarto (.qmd)", icon = NULL),
                 if (has_quarto) downloadButton("rendered", "Render Quarto HTML", icon = NULL),
                 uiOutput("workbook_button", inline = TRUE)),
             if (!has_quarto) tags$p("To render locally, install the Quarto CLI, knitr and rmarkdown. You can still save the document."),
-            tags$p(class = "muted", "R, Quarto and both HTML files include all input columns and the supplied plan. Save report keeps the current results. Render Quarto HTML runs the analysis again."),
-            uiOutput("selection"), metrics(p), results_view(r, p, live = TRUE, selected = isolate(input$network)))
+            tags$p(class = "muted", "Downloads include all columns and the supplied plan. Save report keeps the current results. Render Quarto HTML runs the analysis again."),
+            tags$details(class = "continue-in-r",
+              tags$summary("Model comparisons and sensitivity analysis in R"),
+              tags$p("This viewer keeps one fit. Save the R script before changing settings. Run it in R to restore the ratings and the fitted model."),
+              tags$p("Use ", tags$code("compare_mfrm()"), " for models on the same ratings. For sensitivity analysis, refit with another estimator and compare the same estimate or contrast. See the R companion guide."))),
+            metrics(p), results_view(r, p, live = TRUE, selected = isolate(input$network)))
   })
+  observeEvent(input$practice_start, updateRadioButtons(session, "source", selected = "sample"))
   output$levels <- renderUI({
     p <- settings()
     req(input$compare_facet, input$compare_facet %in% p$params$facets)
@@ -393,7 +538,8 @@ server <- function(input, output, session) {
   })
   network <- bindCache(reactive({
     x <- network_input()
-    figure_result(network_plot(x$links, x$choice), "Assignment network", height = 4.6, width = 6)
+    figure_result(network_plot(x$links, x$choice), "Assignment network",
+                  height = if (x$choice$args$type == "overlap") 6.4 else 4.6, width = 6)
   }), network_input(), cache = "session")
   charts <- list(network_view = network)
   titles <- c(wright = "Wright map", category_curves = "Category characteristic curves",
@@ -433,7 +579,7 @@ server <- function(input, output, session) {
   observeEvent(input$screen, {
     r <- result()
     req(!is.null(r), !inherits(r, "error"), input$target, input$context)
-    b <- withProgress(message = "Checking local bias", value = 0.4,
+    b <- withProgress(message = "Checking local bias", value = NULL,
       figure_result(viewer_bias(r$fit, input$target, input$context), "Local bias"))
     b$pair <- c(input$target, input$context)
     bias(b)
@@ -468,7 +614,7 @@ server <- function(input, output, session) {
     req(result(), !inherits(result(), "error"), input$target, input$context)
     record("Bias settings", paste(input$target, "by", input$context, "/ run to include"))
   })
-  output$sharing <- renderUI(before_reporting(settings()$params, selected_comparisons(), bias(), comparison()))
+  output$sharing <- renderUI(before_reporting(settings(), selected_comparisons(), bias(), comparison()))
   output$history_view <- renderUI(tagList(history_view(history(), TRUE),
     if (!is.null(result()) && !inherits(result(), "error"))
       tags$details(tags$summary("Show R script"), verbatimTextOutput("code"))))
@@ -506,7 +652,7 @@ server <- function(input, output, session) {
   output$notebook <- downloadHandler(function() filename("analysis.qmd"), contentType = "text/plain",
     content = function(file) write_utf8(quarto_source(current()), file))
   output$rendered <- downloadHandler(function() filename("quarto.html"), contentType = "text/html",
-    content = function(file) withProgress(message = "Running Quarto locally", value = 0.3,
+    content = function(file) withProgress(message = "Running Quarto locally", value = NULL,
       tryCatch(render_notebook(current(), file), error = function(e) {
         showNotification(conditionMessage(e), type = "error", duration = NULL)
         stop(e)

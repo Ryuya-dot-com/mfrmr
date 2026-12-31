@@ -177,7 +177,8 @@ mfrmr_release_check_main <- function(package_root = ".",
     "The exact package check did not retain 00check.log."
   )
 
-  description <- read.dcf(file.path(package_root, "DESCRIPTION"))
+  # The checked version can differ from the checkout during a crossover.
+  description <- read.dcf(file.path(check_directory, "mfrmr.Rcheck", "mfrmr", "DESCRIPTION"))
   receipt <- list(
     Contract = "mfrmr_release_check_receipt_v1",
     EvidenceRole = "package_check_only",

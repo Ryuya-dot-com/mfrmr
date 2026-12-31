@@ -91,7 +91,7 @@ navbar:
       text: "Change log"
       menu:
         - text: "Changes since CRAN 0.3.2"
-          href: "news/news-0.4.html#mfrmr-0426"
+          href: "news/news-0.4.html#mfrmr-0427"
         - text: "Upgrading an earlier analysis"
           href: reference/mfrmr_migration.html
         - text: "All versions"
