@@ -120,7 +120,7 @@ test_that("reattaching a conflicting plan retains coverage but cannot re-enable 
   first$spec$expected_design <- plan[-1L, ]
   expect_true(all(is.na(confint(first, component = "person"))))
   expect_true(all(is.na(predict(first, type = "wle")$SE)))
-  new <- attach(plan[-1L, ], fit_mfrm(d, "Person", fs, "Score"))
+  new <- attach(plan[-1L, ], make_core_mml())
   expect_true(all(is.na(new$fit$person$ModelSE)))
   expect_match(glance(new)$person_interval_reason, "unplanned_ratings")
 })

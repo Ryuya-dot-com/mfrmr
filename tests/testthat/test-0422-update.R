@@ -1,6 +1,6 @@
 test_that("deferred workflow updates dispatch on the original workflow expression", {
   facets <- c("Rater", "Criterion")
-  wf <- mfrm_analysis(load_mfrmr_data("example_core"), "Person", facets, "Score")
+  wf <- make_core_analysis()
   ctrl <- list(quad_points = 41L)
   direct <- update(wf, control = ctrl)
   deferred <- update(wf, control = ctrl, evaluate = FALSE)

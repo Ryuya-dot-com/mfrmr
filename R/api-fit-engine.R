@@ -391,7 +391,11 @@
     } else {
         .mfrm_structural_boundary(out)
     }
-    out$boundary_audit$near_boundary <- .mfrm_near_boundary_elements(out)
+    # An empty screen depends only on the fixed design and ratings. When
+    # there are hits, refresh their estimates and SEs at the current order.
+    previous <- out$boundary_audit$near_boundary
+    if (!refinement || !is.data.frame(previous) || nrow(previous) > 0L)
+        out$boundary_audit$near_boundary <- .mfrm_near_boundary_elements(out)
     if (identical(method_label, "MML")) {
         out["population_location_rank"] <- list(
             if (!is.null(cached_audits) && "population_location_rank" %in% names(cached_audits)) {

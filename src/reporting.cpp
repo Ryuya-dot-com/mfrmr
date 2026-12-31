@@ -14,6 +14,10 @@ writable::list mfrm_cpp_row_predictions(
     doubles offset, bool ability_only) {
   const int n = eta.size();
   const int categories = steps.ncol();
+  if (group.size() != n || lower.size() != steps.nrow() || upper.size() != steps.nrow() ||
+      (alpha.size() && alpha.size() != n) ||
+      (ability_only && theta.size() && offset.size() && (theta.size() != n || offset.size() != n)))
+    stop("Inconsistent prediction dimensions.");
   writable::doubles_matrix<> probs(n, categories);
   writable::doubles expected(n), variance(n);
   std::vector<double> mass(categories);
@@ -23,39 +27,46 @@ writable::list mfrm_cpp_row_predictions(
   const bool has_alpha = alpha.size() > 0;
   const bool can_shift = ability_only && theta.size() && offset.size();
 
+  const double* const locations = REAL(eta);
+  const double* const slopes = has_alpha ? REAL(alpha) : nullptr;
+  const int* const index = INTEGER(group);
+  const int* const lo = INTEGER(lower);
+  const int* const hi = INTEGER(upper);
+  double* const mu = REAL(expected);
+  double* const var = REAL(variance);
   for (int i = 0; i < n; ++i) {
-    expected[i] = variance[i] = NA_REAL;
-    const double discrimination = has_alpha ? alpha[i] : 1.0;
-    const int g = group[i];
-    if (std::isnan(eta[i]) || !std::isfinite(discrimination) || discrimination <= 0 ||
+    mu[i] = var[i] = NA_REAL;
+    const double discrimination = has_alpha ? slopes[i] : 1.0;
+    const int g = index[i];
+    if (std::isnan(locations[i]) || !std::isfinite(discrimination) || discrimination <= 0 ||
         g < 0 || g >= steps.nrow()) {
-      for (int k = 0; k < categories; ++k) probs(i, k) = NA_REAL;
+      for (int k = 0; k < categories; ++k) prob[static_cast<size_t>(k) * n + i] = NA_REAL;
       continue;
     }
-    const int first = lower[g], last = upper[g];
+    const int first = lo[g], last = hi[g];
     if (first < 0 || last >= categories || first > last) stop("Invalid category support.");
     // In a common-population fit, successive people can have exactly the
     // same prediction at a given design point. Never reuse across groups.
     const bool shift_ability = can_shift && discrimination != 1;
-    if (i && !shift_ability && eta[i] == eta[i - 1] && g == group[i - 1] &&
-        (!has_alpha || discrimination == alpha[i - 1])) {
+    if (i && !shift_ability && locations[i] == locations[i - 1] && g == index[i - 1] &&
+        (!has_alpha || discrimination == slopes[i - 1])) {
       for (int k = 0; k < categories; ++k) {
         const size_t at = static_cast<size_t>(k) * n + i;
         prob[at] = prob[at - 1];
       }
-      expected[i] = static_cast<double>(expected[i - 1]);
-      variance[i] = static_cast<double>(variance[i - 1]);
+      mu[i] = mu[i - 1];
+      var[i] = var[i - 1];
       continue;
     }
-    if (std::isinf(eta[i])) {
-      const int extreme = eta[i] > 0 ? last : first;
-      for (int k = 0; k < categories; ++k) probs(i, k) = k == extreme ? 1.0 : 0.0;
-      expected[i] = rating_min + extreme;
-      variance[i] = 0;
+    if (std::isinf(locations[i])) {
+      const int extreme = locations[i] > 0 ? last : first;
+      for (int k = 0; k < categories; ++k) prob[static_cast<size_t>(k) * n + i] = k == extreme ? 1.0 : 0.0;
+      mu[i] = rating_min + extreme;
+      var[i] = 0;
       continue;
     }
 
-    const double location = shift_ability ? discrimination * theta[i] + offset[i] : eta[i];
+    const double location = shift_ability ? discrimination * theta[i] + offset[i] : locations[i];
     const double multiplier = shift_ability ? 1.0 : discrimination;
     const double minus_infinity = -std::numeric_limits<double>::infinity();
     double maximum = minus_infinity;
@@ -65,14 +76,14 @@ writable::list mfrm_cpp_row_predictions(
       maximum = std::max(maximum, mass[k]);
     }
     if (maximum == minus_infinity) {
-      for (int k = 0; k < categories; ++k) probs(i, k) = 0;
+      for (int k = 0; k < categories; ++k) prob[static_cast<size_t>(k) * n + i] = 0;
       continue;
     }
-    for (int k = 0; k < first; ++k) probs(i, k) = 0;
-    for (int k = last + 1; k < categories; ++k) probs(i, k) = 0;
+    for (int k = 0; k < first; ++k) prob[static_cast<size_t>(k) * n + i] = 0;
+    for (int k = last + 1; k < categories; ++k) prob[static_cast<size_t>(k) * n + i] = 0;
     double total = 0;
     for (int k = first; k <= last; ++k) {
-      mass[k] = std::exp(mass[k] - maximum);
+      mass[k] = mass[k] == maximum && std::isfinite(maximum) ? 1.0 : std::exp(mass[k] - maximum);
       total += mass[k];
     }
     double mean = 0;
@@ -81,16 +92,51 @@ writable::list mfrm_cpp_row_predictions(
       prob[static_cast<size_t>(k) * n + i] = p;
       mean += k * p;
     }
-    expected[i] = rating_min + mean;
+    mu[i] = rating_min + mean;
     double squared_deviations = 0;
     for (int k = first; k <= last; ++k) {
       const double difference = k - mean;
-      squared_deviations += difference * difference * probs(i, k);
+      squared_deviations += difference * difference * prob[static_cast<size_t>(k) * n + i];
     }
-    variance[i] = squared_deviations;
+    var[i] = squared_deviations;
   }
 
   return writable::list({"probs"_nm = probs, "expected"_nm = expected, "variance"_nm = variance});
+}
+
+// Column j contains P(score = j) for all ratings, stacked by ability.
+// Keep each convolution in rating and category order. Separate multiplication
+// from addition to preserve R's rounding on systems with fused multiply-add.
+[[cpp11::register]]
+writable::doubles_matrix<> mfrm_cpp_sum_distribution(doubles_matrix<> probs, int ratings) {
+  const int rows = probs.nrow(), k = probs.ncol();
+  if (ratings < 1 || rows < 1 || rows % ratings || k < 1 ||
+      (k - 1) > (std::numeric_limits<int>::max() - 1) / ratings)
+    stop("Inconsistent score distribution dimensions.");
+  const int points = rows / ratings;
+  const int width = 1 + ratings * (k - 1);
+  writable::doubles_matrix<> out(points, width);
+  double* const result = REAL(out);
+  const double* const p = REAL(probs);
+  std::vector<double> mass(width), next(width), product(width);
+  for (int i = 0; i < points; ++i) {
+    int used = 1;
+    mass[0] = 1.0;
+    for (int j = 0; j < ratings; ++j) {
+      if ((j & 255) == 0 && (j > 0 || (i & 255) == 0)) cpp11::check_user_interrupt();
+      std::fill_n(next.begin(), used + (k - 1), 0.0);
+      for (int h = 0; h < k; ++h) {
+        const double weight = p[static_cast<size_t>(h) * rows + i * ratings + j];
+        for (int s = 0; s < used; ++s) product[s] = mass[s] * weight;
+        for (int s = 0; s < used; ++s) next[s + h] += product[s];
+      }
+      used += k - 1;
+      mass.swap(next);
+    }
+    for (int s = 0; s < width; ++s)
+      result[static_cast<size_t>(s) * points + i] = mass[s];
+  }
+  return out;
 }
 
 [[cpp11::register]]
@@ -142,7 +188,7 @@ writable::doubles mfrm_cpp_expected_agreement(
 
 // For C = H V H, sum the squared entries of Z_s' C Z_j, divided by
 // the corresponding group sizes. Keep the two rowsum orders and the
-// column-major summation order. Only one column of the second sum is live.
+// column-major summation order. Accumulate the second sum in blocks of 16 levels.
 [[cpp11::register]]
 writable::doubles_matrix<> mfrm_cpp_centered_trace(
     doubles_matrix<> V, doubles means, double grand, list groups) {

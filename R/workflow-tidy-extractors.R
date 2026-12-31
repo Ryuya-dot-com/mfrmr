@@ -282,7 +282,7 @@ tidy.tidymfrm <- function(x,
   component <- match.arg(component)
   if (is.null(x$fit) && component %in% c("facets", "persons", "steps", "slopes", "population", "explanatory", "interactions"))
     stop("Run `step_mfrm_measure()` before extracting calibration results.", call. = FALSE)
-  x <- .tidymfrm_refresh(x)
+  x <- .tidymfrm_refresh(x, report = FALSE)
 
   if (component == "category_use") {
     if (is.null(x$fit)) stop("Run step_mfrm_measure() before extracting category use.", call. = FALSE)
@@ -555,7 +555,7 @@ tidy.mfrm_gtheory <- function(x, component = c("g_study", "d_study"), conf.level
 
 
 glance.tidymfrm <- function(x, ...) {
-  x <- .tidymfrm_refresh(x)
+  x <- .tidymfrm_refresh(x, report = FALSE)
   fit_summary <- if (!is.null(x$fit)) .mfrm_workflow_overview(x$fit)
   readiness <- fit_summary$readiness
   records <- .mfrm_glance_person(x$fit, readiness)

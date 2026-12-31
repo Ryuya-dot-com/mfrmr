@@ -78,9 +78,8 @@ test_that("free calibration and primary WLE cannot mask posterior changes in aut
 test_that("person drift withholds unverified or unfinished inference across waves", {
   d <- load_mfrmr_data("example_core")
   facets <- c("Rater", "Criterion")
-  base <- fit_mfrm(d, "Person", facets, "Score")
-  low <- fit_mfrm(d, "Person", facets, "Score",
-    control = list(mml_integration = "adaptive", quad_points = 5L))
+  base <- make_core_mml()
+  low <- make_five_node_mml("adaptive")
   pending <- low$person$Person[.mfrm_person_quadrature_blocked(low)]
   expect_warning(anchors <- make_anchor_table(low, include_person = TRUE), "unverified quadrature")
   expect_true(all(pending %in% anchors$Level[anchors$Facet == "Person"]))

@@ -147,6 +147,43 @@ make_unconverged_mml <- function() {
   .mfrmr_test_cache$unconverged_mml
 }
 
+make_halo_mml <- function() {
+  if (is.null(.mfrmr_test_cache$halo_mml)) {
+    .mfrmr_test_cache$halo_mml <- fit_mfrm(load_mfrmr_data("example_core"),
+      "Person", c("Rater", "Criterion"), "Score", rating_records = list(dependence = "halo"))
+  }
+  .mfrmr_test_cache$halo_mml
+}
+
+make_five_node_mml <- function(integration) {
+  key <- paste0("five_node_", integration)
+  if (is.null(.mfrmr_test_cache[[key]])) {
+    .mfrmr_test_cache[[key]] <- fit_mfrm(load_mfrmr_data("example_core"),
+      "Person", c("Rater", "Criterion"), "Score",
+      control = list(mml_integration = integration, quad_points = 5L))
+  }
+  .mfrmr_test_cache[[key]]
+}
+
+make_unconverged_decisions <- function(method) {
+  key <- paste0("unconverged_decisions_", method)
+  if (is.null(.mfrmr_test_cache[[key]])) {
+    .mfrmr_test_cache[[key]] <- suppressWarnings(mfrm_analysis(
+      load_mfrmr_data("example_core"), "Person", c("Rater", "Criterion"), "Score",
+      method = method, control = list(maxit = 1L), cut_scores = list(fair = 2.5)))
+  }
+  .mfrmr_test_cache[[key]]
+}
+
+make_rater_slopes <- function() {
+  if (is.null(.mfrmr_test_cache$rater_slopes)) {
+    .mfrmr_test_cache$rater_slopes <- fit_mfrm(load_mfrmr_data("example_core"),
+      "Person", c("Rater", "Criterion"), "Score", model = "GMFRM",
+      slope_facet = "Rater", step_facet = "Common", rating_min = 1, rating_max = 4)
+  }
+  .mfrmr_test_cache$rater_slopes
+}
+
 make_unidentified_slopes <- function() {
   if (is.null(.mfrmr_test_cache$unidentified_slopes)) {
     d <- load_mfrmr_data("example_core")

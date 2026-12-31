@@ -1,7 +1,7 @@
 test_that("halo review survives scoring, including a serialized calibration", {
   d <- load_mfrmr_data("example_core")
   fs <- c("Rater", "Criterion")
-  f <- fit_mfrm(d, "Person", fs, "Score", rating_records = list(dependence = "halo"))
+  f <- make_halo_mml()
   expect_true(f$readiness$ready)
   for (type in c("wle", "eap")) {
     p <- predict(f, type = type)
@@ -33,8 +33,8 @@ test_that("halo review survives scoring, including a serialized calibration", {
 test_that("derived outputs separate person precision from facet and plan results", {
   d <- load_mfrmr_data("example_core")
   fs <- c("Rater", "Criterion")
-  base <- fit_mfrm(d, "Person", fs, "Score")
-  f <- fit_mfrm(d, "Person", fs, "Score", rating_records = list(dependence = "halo"))
+  base <- make_core_mml()
+  f <- make_halo_mml()
   cuts <- .tidymfrm_cut_decisions(f, 2.5)
   expect_equal(cuts$PassCount, .tidymfrm_cut_decisions(base, 2.5)$PassCount)
   expect_true(cuts$ModelIntervalCount == 0 && cuts$Available_ModelSE == 0 && cuts$Available_RealSE == 0)

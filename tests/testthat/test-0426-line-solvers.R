@@ -234,3 +234,121 @@ test_that("Henderson covariance matches dense projections with unequal and singl
   actual <- mfrm_cpp_centered_trace(V, rowMeans(V), mean(V), groups)
   expect_equal(actual, ref, tolerance = 1e-11)
 })
+
+test_that("reversed MML contrasts certify only complete positive-weight support", {
+  f <- make_core_mml()
+  D <- .mfrm_structural_contrasts(f)$contrasts
+  expect_equal(nrow(unique(rbind(D, -D))), nrow(D))
+  expect_null(.mfrm_structural_contrasts(f, boundary_only = TRUE))
+  expect_identical(.mfrm_structural_boundary(f)$status, "not_detected_sufficient_test")
+  # Keep all the original rows but leave the first rater at the top endpoint.
+  e <- f$encoding
+  f$encoding$weight[e$facet_mat0[, 1] == 0L & e$score0 != 3L] <- 0
+  a <- .mfrm_structural_boundary(f)
+  expect_true(a$detected)
+  expect_identical(a$status, "no_finite_structural_mle")
+  expect_gt(a$max_contrast, 0)
+})
+
+test_that("a likelihood refit retains the convergence decision, penalty and warm start", {
+  f <- make_core_mml()
+  for (limit in c(1L, 100L)) {
+    ctrl <- list(method_code = 2L, quad_points = 9L, maxit = limit, facet_l2_pen = .25)
+    raw <- mfrm_cpp_fast_fit_spec(f$encoding, ctrl)
+    ctrl$likelihood_only <- TRUE
+    ref <- raw[c("converged", "loglik", "xi_est")]
+    expect_identical(mfrm_cpp_fast_fit_spec(f$encoding, ctrl), ref)
+    batch <- mfrm_cpp_fast_batch_warm_list(list(f$encoding), list(ctrl), 1L)
+    expect_identical(batch[[1L]], ref)
+    expect_identical(raw$converged, limit > 1L)
+  }
+})
+
+test_that("summed scores keep each ability's categories and impossible totals separate", {
+  a <- c(0, .2, .1, .4, .3, 0, 0, 0, 0)
+  b <- c(.125, 0, .375, 0, 0, 0, 0, 0, .5)
+  p <- rbind(a, b, b, b, a, a)
+  # Enumerate the 81 outcomes directly, including zeros at the endpoints.
+  ref <- t(vapply(c(1, 3, 5), function(i) {
+    joint <- outer(p[i, ], p[i + 1, ])
+    vapply(2:18, function(s) sum(joint[row(joint) + col(joint) == s]), 0)
+  }, numeric(17)))
+  expect_equal(mfrm_cpp_sum_distribution(p, 2L), ref, tolerance = 1e-15)
+  expect_error(mfrm_cpp_sum_distribution(p, 4L), "dimensions")
+  expect_error(.mfrm_classification_pmf(p * 2), "numerically unresolved")
+})
+
+test_that("repeated ratings keep separate contributions under adaptive quadrature", {
+  d <- expand.grid(Person = 1:15, Task = 1:3, Round = 1:2)
+  d$Score <- with(d, (Person * Task + Round + Person %/% 4L) %% 4L)
+  d$Weight <- with(d, ifelse(Round == 1L, .5, 1.5))
+  e <- .mfrm_encode_dataset(d, "Person", "Task", "Score", weight = "Weight", repeated_ratings = "independent",
+                            method_in = "MML", population_formula = ~ 0, population_sd = 1)
+  a <- list(method_code = 2L, adaptive_quad = TRUE, quad_points = 15L)
+  fit <- mfrm_cpp_fast_fit_spec(e,a)
+  expect_true(fit$converged)
+  # A zero-weight row forces separate calculation for every repeat.
+  for (j in c("person0","score0","step_group0")) e[[j]] <- c(e[[j]], e[[j]][1L])
+  e$facet_mat0 <- rbind(e$facet_mat0, e$facet_mat0[1L, , drop=FALSE])
+  e$weight <- c(e$weight, 0)
+  e$n_obs <- e$n_obs+1L
+  ref <- mfrm_cpp_fast_fit_spec(e,a)
+  fields <- c("converged","iterations","loglik","max_abs_grad","person_eap","person_psd",
+              "xi_est","xi_info","xi_cov_model","xi_cov_sandwich")
+  expect_true(all(fields %in% names(fit)) && all(fields %in% names(ref)))
+  expect_true(identical(fit[fields],ref[fields],num.eq=FALSE,single.NA=FALSE))
+})
+
+test_that("testlet fair scores integrate each person's uncertainty and each new block", {
+  f <- make_rater_testlet("example_core")
+  plan <- data.frame(Rater = "R02", Criterion = "Content")
+  # These three normal nodes and masses integrate polynomials up to degree five.
+  z <- c(-sqrt(3), 0, sqrt(3))
+  w <- c(1, 4, 1) / 6
+  shift <- sum(f$facets$Estimate[f$facets$Level %in% unlist(plan)])
+  cuts <- c(0, cumsum(f$step_mat[1, ]))
+  expected <- function(theta) {
+    x <- theta + z * sqrt(sum(f$testlet_variance)) - shift
+    p <- exp(sweep(outer(x, 0:3), 2, cuts))
+    sum(w * drop(p %*% (1:4)) / rowSums(p))
+  }
+  # A short final batch must keep its own people, nodes and weights.
+  i <- rep_len(1:3, 3001L)
+  mu <- c(-1.25, .1, 1.8)
+  sd <- c(0, .5, 1.1)
+  a <- .testlet_fair_scores_eval(f, seq_along(i), mu[i], sd[i],
+                                 reference_plan = plan, gh_order = 3L)
+  target <- vapply(1:3, function(j)
+    sum(w * vapply(mu[j] + sd[j] * z, expected, numeric(1))), numeric(1))
+  expect_equal(a$Estimate, target[i], tolerance = 1e-12)
+  expect_equal(a$PlugIn, vapply(mu, expected, numeric(1))[i], tolerance = 1e-12)
+})
+
+test_that("adaptive posterior means agree with direct weighted integration", {
+  d <- expand.grid(Person = 1:15, Task = 1:3, Round = 1:2)
+  d$Score <- with(d, (Person * Task + Round + Person %/% 4L + (Task == 1L) * (Person > 6L)) %% 4L)
+  d$Weight <- with(d, ifelse(Round == 1L, .5, 1.5))
+  e <- .mfrm_encode_dataset(d, "Person", "Task", "Score", weight = "Weight", repeated_ratings = "independent",
+                            method_in = "MML", population_formula = ~ 0, population_sd = 1)
+  a <- list(method_code = 2L, adaptive_quad = TRUE, quad_points = 61L)
+  fit <- mfrm_cpp_fast_fit_spec(e,a)
+  # Integrate the likelihood of all six ratings directly on the ability scale.
+  cuts <- c(0, cumsum(fit$step_est[1, ]))
+  ref <- vapply(c(2, 7, 12), function(id) {
+    rows <- which(d$Person == id)
+    integrand <- function(theta) {
+      density <- stats::dnorm(theta)
+      for (i in rows) {
+        x <- theta - fit$facet_est[[1]][d$Task[i]]
+        p <- exp(sweep(outer(x, 0:3), 2, cuts))
+        density <- density * (p[, 1 + d$Score[i]] / rowSums(p)) ^ d$Weight[i]
+      }
+      density
+    }
+    moment <- function(k) stats::integrate(function(x) x^k * integrand(x), -12, 12,
+                                    rel.tol = 1e-11, abs.tol = 1e-17)$value
+    moment(1) / moment(0)
+  }, 0)
+  expect_true(fit$converged)
+  expect_equal(fit$person_eap[c(2, 7, 12)], ref, tolerance = 1e-10)
+})

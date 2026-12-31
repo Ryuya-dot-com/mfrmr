@@ -87,3 +87,15 @@ for (mode in c("time", "heap", "calls")) {
   write.csv(tab, file.path(out, paste0(role, "-", mode, ".csv")), row.names = FALSE)
   print(tab[c("Topic", "Mode", "Elapsed", "Bytes16k", "mfrm_cpp_fast_fit_spec")])
 }
+# This peak belongs to the supplementary example process only. Collect it
+# after all timed work, including both instrumented passes, has finished.
+if (.Platform$OS.type == "windows") {
+  command <- sprintf("(Get-Process -Id %d).PeakWorkingSet64", Sys.getpid())
+  peak <- system2("powershell.exe", c("-NoProfile", "-NonInteractive", "-Command",
+                                     shQuote(command)), stdout = TRUE)
+  bytes <- as.numeric(trimws(peak))
+  stopifnot(length(bytes) == 1L, is.finite(bytes), bytes > 0)
+  write.csv(data.frame(Pair = pair, Role = role, Archive = sha,
+                       PeakWorkingSetBytes = bytes),
+            file.path(out, paste0(role, "-process.csv")), row.names = FALSE)
+}

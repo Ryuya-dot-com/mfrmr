@@ -63,7 +63,7 @@ test_that("CR1S counts free population parameters and leaves other methods uncha
     model = "GMFRM", slope_facet = "Rater", step_facet = "Common",
     rating_min = 1, rating_max = 4, ...)
   adjusted <- function(f) confint(f, "slopes", se_type = "sandwich", adjustment = "CR1S")
-  f <- fit()
+  f <- make_rater_slopes()
   expect_true(f$readiness$ready)
   expect_equal(c(f$n_person, f$xi_layout$n_xi, f$n_free_par), c(48, 11, 13))
   model <- confint(f, "slopes")
@@ -112,7 +112,7 @@ test_that("CR1S protects against duplicate ratings and invalid adjustment reques
   repeated <- suppressWarnings(fit(rbind(d, d[1, ])))
   expect_error(confint(repeated, "slopes", se_type = "sandwich", adjustment = "CR1S"),
                "repeated")
-  g <- fit(d)
+  g <- make_rater_slopes()
   expect_error(confint(g, "slopes", se_type = "sandwich", adjustment = c("CR1S", "none")))
   expect_error(confint(g, "slopes", se_type = "sandwich", adj = "CR1S"), "Unused")
   expect_error(confint(g, "slopes", se_type = "profile", adjustment = "CR1S"))

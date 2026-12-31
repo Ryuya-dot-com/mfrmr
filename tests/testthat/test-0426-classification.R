@@ -100,7 +100,7 @@ test_that("an exact EAP tie enters the higher category on a symmetric plan", {
 test_that("known halo blocks independent calibration resampling but retains the hypothetical plan", {
   d <- load_mfrmr_data("example_core")
   fs <- c("Rater", "Criterion")
-  declared <- fit_mfrm(d, "Person", fs, "Score", rating_records = list(dependence = "halo"))
+  declared <- make_halo_mml()
   a <- unique(d[d$Rater == "R01", fs])
   run <- function(f, reps) classification_table(f, a, additional_plan = transform(a, Rater = "R04"),
     cut_scores = list(logit = 0), theta = c(-1, 1), theta_weights = c(1, 1),

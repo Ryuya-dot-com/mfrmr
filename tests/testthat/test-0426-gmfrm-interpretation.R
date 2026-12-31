@@ -1,7 +1,6 @@
 test_that("the fitted unit changes absolute slopes and preserves within-facet ratios", {
   d <- load_mfrmr_data("example_core")
-  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "GMFRM",
-    slope_facet = "Rater", step_facet = "Common", rating_min = 1, rating_max = 4)
+  f <- make_rater_slopes()
   g <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", model = "GMFRM",
     slope_facet = "Rater", step_facet = "Common", rating_min = 1, rating_max = 4,
     population_sd = 1, spec = list(gpcm_mml_identification = "unconstrained_slopes",

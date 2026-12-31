@@ -277,6 +277,17 @@ struct CatMoments {
   double m4 = 0.0;
 };
 
+// Keep the same ordered sum for full and restricted scales.
+inline double normalize_category_mean(double* probabilities, double inv_sum,
+                                      int lo, int hi) {
+  double mean = 0.0;
+  for (int k = lo; k <= hi; ++k) {
+    probabilities[k] *= inv_sum;
+    mean += static_cast<double>(k) * probabilities[k];
+  }
+  return mean;
+}
+
 // step_cum[k] == +kInf marks a structurally unsupported category k.
 // Keep a single log-sum-exp and moment calculation for both slope models.
 // Short full scales have fixed loop bounds. Restrictions and gaps still
@@ -330,10 +341,7 @@ inline CatMoments category_moments(double eta, double step_scale,
     }
     if constexpr (order >= 1) {
       const double inv_sum = 1.0 / sum_exp;
-      for (int k = lo; k <= hi; ++k) {
-        probs_out[k] *= inv_sum;
-        out.mean += static_cast<double>(k) * probs_out[k];
-      }
+      out.mean = normalize_category_mean(probs_out, inv_sum, lo, hi);
     }
     return out;
   };
@@ -1350,7 +1358,8 @@ struct WleResult {
 inline WleResult score_wle_persons(const FastDesignSpec& spec,
                                    const std::vector<double>& base_eta_obs,
                                    const std::vector<double>& step_cum_mat,
-                                   const std::vector<double>* alpha_obs_ptr = nullptr) {
+                                   const std::vector<double>* alpha_obs_ptr = nullptr,
+                                   const std::vector<int>* response_rep = nullptr) {
   const int P = spec.n_person;
   const int C = spec.n_cat;
   const int K = C - 1;
@@ -1365,6 +1374,13 @@ inline WleResult score_wle_persons(const FastDesignSpec& spec,
 
   std::vector<double> probs(static_cast<size_t>(C));
   for (int p = 0; p < P; ++p) {
+    if (response_rep && (*response_rep)[p] != p) {
+      const int r = (*response_rep)[p];
+      res.theta[p] = res.theta[r];
+      res.se[p] = res.se[r];
+      res.status[p] = res.status[r];
+      continue;
+    }
     int beg = spec.p_row_ptr[static_cast<size_t>(p)];
     int end = spec.p_row_ptr[static_cast<size_t>(p) + 1];
     if (beg == end) continue;
@@ -1559,6 +1575,7 @@ struct ElementDiagTable {
 };
 
 struct FastFitOutput {
+  bool likelihood_only = false;
   bool converged = false;
   int iterations = 0;
   int fit_diagnostic_rows = -1;

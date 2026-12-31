@@ -269,6 +269,26 @@
   data[pos, , drop = FALSE]
 }
 
+# The residual subspace depends only on the support. The two engines
+# retain their own weights and parameterizations for complete designs.
+.mfrm_observed_interaction_basis <- function(La, Lb, obs_mask, int_name) {
+  idx <- which(obs_mask)
+  n <- length(idx)
+  M <- matrix(0, n, La + Lb)
+  M[cbind(seq_len(n), (idx - 1L) %/% Lb + 1L)] <- 1
+  M[cbind(seq_len(n), La + (idx - 1L) %% Lb + 1L)] <- 1
+  sv <- svd(M, nu = n, nv = 0L)
+  rank <- sum(sv$d > 1e-10 * max(1, sv$d))
+  B <- matrix(0, La * Lb, n - rank)
+  if (n > rank) {
+    B[idx, ] <- sv$u[, (rank + 1L):n, drop = FALSE]
+  } else {
+    warning(sprintf("No residual interaction degrees of freedom remain on observed cells of '%s' under interaction_policy = 'observed_cells'.", int_name),
+            call. = FALSE)
+  }
+  B
+}
+
 .mfrm_interaction_name <- function(pair, levels, facets, interactions) {
   if (min(levels) < 2L) stop("Both interaction facets need at least two levels.", call. = FALSE)
   if (any(vapply(interactions, function(im) setequal(c(im$facet_a, im$facet_b), pair), logical(1))))
@@ -1472,7 +1492,7 @@
   G
 }
 
-.mfrm_structural_contrasts <- function(fit) {
+.mfrm_structural_contrasts <- function(fit, boundary_only = FALSE) {
   enc <- fit$encoding; lay <- fit$xi_layout
   use_facets <- !isTRUE(fit$control$facet_l2_pen > 0)
   int_pen <- isTRUE(fit$control$interaction_l2_pen > 0) && use_facets
@@ -1525,6 +1545,14 @@
   sc_u <- enc$score0[dedup_idx]
   cmin_u <- enc$step_cat_min[sg_u]
   cmax_u <- enc$step_cat_max[sg_u]
+  # After deduplication each design row and step group has at most K+1
+  # responses. With full support, each comparison also occurs in reverse,
+  # so no feasible direction can improve even one of them strictly.
+  if (boundary_only && identical(fit$method, "MML") && K > 0L &&
+      length(sc_u) %% (K + 1L) == 0L && all(cmin_u == 0L & cmax_u == K) &&
+      all(sc_u >= 0L & sc_u <= K) && all(is.finite(B_u)) &&
+      sum(!duplicated(cbind(B_u, sg_u))) == length(sc_u) / (K + 1L))
+    return(NULL)
   cum_list <- if (s_cols > 0L) {
     lapply(seq_len(enc$n_step_groups), function(g) {
       rbind(0, matrix(apply(SB[(g - 1L) * K + seq_len(K), , drop = FALSE], 2L, cumsum), K, s_cols))
@@ -1583,7 +1611,12 @@
     result$status <- "not_detected_sufficient_test"
   }
   if (!fit$method %in% c("MML", "JML") || !fit$model %in% c("RSM", "PCM", "GPCM")) return(result)
-  D <- .mfrm_structural_contrasts(fit)$contrasts
+  audit <- .mfrm_structural_contrasts(fit, boundary_only = TRUE)
+  if (is.null(audit)) {
+    result$status <- "not_detected_sufficient_test"
+    return(result)
+  }
+  D <- audit$contrasts
   q <- ncol(D)
   if (!nrow(D)) return(result)
   fit_lp <- lpSolve::lp("max", c(colSums(D), -colSums(D)), rbind(cbind(D, -D), diag(2L * q)),

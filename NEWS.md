@@ -2,6 +2,13 @@
 
 Unreleased.
 
+- MML reuses matching rating patterns while retaining each person's
+  likelihood contribution. Profile likelihoods and preliminary MML group
+  comparisons avoid computing unused person scores and covariance tables.
+- Classification and testlet fair scores process several ability values
+  together. Shared testlet effects are still integrated within each block.
+  The rating plan, quadrature orders and decision cutoffs are unchanged.
+
 - Conditional estimation now follows only partial totals that can reach
   an observed score. It stores the symmetric information matrix once per
   partial total and computes derivatives at accepted steps.

@@ -38,7 +38,7 @@ test_that("EAP comparisons require verified posterior scores on both sides", {
   expect_null(wf$testlet_comparison$classification)
   expect_equal(summary(unserialize(serialize(wf, NULL)))$testlet_comparison$score_summary$Comparable, 0)
 
-  good <- fit_mfrm(d, "Person", fs, "Score", method = "MML")
+  good <- make_core_mml()
   pair <- unserialize(serialize(compare(good, b), NULL))
   saved <- summary(pair)
   expect_equal(saved$classification$Comparable, 48)

@@ -168,3 +168,27 @@ test_that("a G-study before measurement checks the rubric on rows complete for i
   expect_equal(glance(coded)$phi_coef, mfrm_g_study(d[-1, ], "Score", facets = "Rater",
     method = "urgenova")$g_study_summary$Phi)
 })
+
+test_that("extracting a saved workflow leaves decisions to the current reporting or plot rule", {
+  d <- load_mfrmr_data("example_core")
+  w <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score", cut_scores = list(fair = 2.5))
+  w <- unserialize(serialize(w, NULL))
+  w$diagnostics$decisions$PassCount <- -1L
+  w$diagnostics$min_obs_for_decision <- 99L
+  w$diagnostics$report_statistics$reliability$ModelReliability <- -1
+  before <- serialize(w, NULL)
+  people <- tidy(w, "persons")
+  expect_equal(nrow(people), glance(w)$n_person)
+  pending <- plot(w, "persons", draw = FALSE)
+  expect_true(all(attr(pending, "person_decisions")$Decision == "Pending"))
+  override <- plot(w, "persons", draw = FALSE, min_obs_for_decision = 2L)
+  expect_equal(attr(override, "person_decisions")$Decision == "Pass", people$fair_m >= 2.5)
+  report <- summary(w)
+  tab <- report$report_tables[["Separation, strata, and fixed-effect homogeneity"]]
+  expect_true(any(is.finite(tab$ModelReliability)) && all(tab$ModelReliability >= 0, na.rm = TRUE))
+  expect_true(is.na(report$decisions$PassCount) && report$decisions$DecisionEligible == 0L)
+  expect_identical(serialize(w, NULL), before)
+  w$diagnostics$min_obs_for_decision <- -1
+  expect_error(tidy(w, "persons"), "min_obs_for_decision")
+  expect_error(glance(w), "min_obs_for_decision")
+})

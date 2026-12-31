@@ -59,10 +59,8 @@ test_that("two-facet category panels identify fitted pairs and retain their prob
 })
 
 test_that("diagnostic plots keep pending people without exposing provisional scores", {
-  d <- load_mfrmr_data("example_core")
   for (method in c("MML", "JML", "CML")) {
-    w <- suppressWarnings(mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score",
-      method = method, control = list(maxit = 1L), cut_scores = list(fair = 2.5)))
+    w <- make_unconverged_decisions(method)
     p <- plot(w, "persons", draw = FALSE)
     expect_equal(nrow(attr(p, "person_decisions")), 48L)
     expect_false(any(attr(p, "person_decisions")$Plotted))

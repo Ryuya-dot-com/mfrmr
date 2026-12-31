@@ -1,8 +1,6 @@
 test_that("unconverged optimizer endpoints cannot determine pass or fail", {
-  d <- load_mfrmr_data("example_core")
   for (method in c("MML", "JML", "CML")) {
-    w <- suppressWarnings(mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score",
-      method = method, control = list(maxit = 1L), cut_scores = list(fair = 2.5)))
+    w <- make_unconverged_decisions(method)
     expect_false(w$fit$converged)
     tab <- w$diagnostics$decisions
     expect_equal(tab$DecisionEligible, 0L)

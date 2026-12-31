@@ -380,6 +380,7 @@ vcov.mfrm_fit <- function(object, component = c("design", "facets", "steps", "sl
     }
 
     ctrl_p <- object$control
+    ctrl_p$likelihood_only <- TRUE
     ctrl_p$compute_diagnostics <- FALSE
     ctrl_p$compute_wle <- FALSE
     ctrl_p$bias_facet_a <- -1L

@@ -104,6 +104,10 @@ mfrm_cpp_row_predictions <- function(eta, steps, group, lower, upper, rating_min
   .Call(`_mfrmr_mfrm_cpp_row_predictions`, eta, steps, group, lower, upper, rating_min, alpha, theta, offset, ability_only)
 }
 
+mfrm_cpp_sum_distribution <- function(probs, ratings) {
+  .Call(`_mfrmr_mfrm_cpp_sum_distribution`, probs, ratings)
+}
+
 mfrm_cpp_expected_agreement <- function(groups, scores, probs) {
   .Call(`_mfrmr_mfrm_cpp_expected_agreement`, groups, scores, probs)
 }

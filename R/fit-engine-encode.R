@@ -924,23 +924,7 @@
       obs_mask <- obs_counts > 0L
 
       if (identical(interaction_policy, "observed_cells") && any(!obs_mask)) {
-        idx_obs <- which(obs_mask)
-        m_obs <- length(idx_obs)
-        M_obs <- matrix(0.0, m_obs, La + Lb)
-        M_obs[cbind(seq_len(m_obs), ((idx_obs - 1L) %/% Lb) + 1L)] <- 1.0
-        M_obs[cbind(seq_len(m_obs), La + ((idx_obs - 1L) %% Lb) + 1L)] <- 1.0
-        sv_m <- svd(M_obs, nu = m_obs, nv = 0L)
-        tol_m <- 1e-10 * max(1.0, if (length(sv_m$d)) sv_m$d[1L] else 0.0)
-        rnk_m <- sum(sv_m$d > tol_m)
-        if (m_obs > rnk_m) {
-          Q_obs <- sv_m$u[, (rnk_m + 1L):m_obs, drop = FALSE]
-          B_ab <- matrix(0.0, La * Lb, ncol(Q_obs))
-          B_ab[idx_obs, ] <- Q_obs
-        } else {
-          B_ab <- matrix(0.0, La * Lb, 0L)
-          warning(sprintf("No residual interaction degrees of freedom remain on observed cells of '%s' under interaction_policy = 'observed_cells'.", int_name),
-                  call. = FALSE)
-        }
+        B_ab <- .mfrm_observed_interaction_basis(La, Lb, obs_mask, int_name)
       } else {
         Ba <- sum_zero_basis(La)
         Bb <- sum_zero_basis(Lb)

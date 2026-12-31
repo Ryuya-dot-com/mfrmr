@@ -228,6 +228,7 @@ struct FastControl {
   int quad_points = 31;
   bool adaptive_quad = false;
   bool posterior_only = false;
+  bool likelihood_only = false;
   double xtreme = 0.0;
   bool whexact = false;
   bool compute_diagnostics = true;
@@ -1819,9 +1820,9 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   };
   constexpr int row_block = 4;
   std::vector<FixedRow> rows;
-  if (!has_slopes && can_use_cell_table && !ctrl.posterior_only && spec.pop_mode == 1 &&
-      n_free_obs == spec.n_obs && max_person_obs >= row_block &&
-      std::all_of(spec.weight.begin(), spec.weight.end(), [](double w) { return w == 1.0; })) {
+  const bool unit_rows = can_use_cell_table && !ctrl.posterior_only && n_free_obs == spec.n_obs &&
+      std::all_of(spec.weight.begin(), spec.weight.end(), [](double w) { return w == 1.0; });
+  if (unit_rows && !has_slopes && spec.pop_mode == 1 && max_person_obs >= row_block) {
     rows.reserve(spec.n_obs);
     for (int i : spec.p_obs_idx) {
       const int cid = obs_cell_id[i], y = spec.score[i];
@@ -1834,6 +1835,46 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
                       cell_mean.data() + base, y});
     }
   }
+  // Match full responses only when the order, cells (including population
+  // row), weights and scores all agree. Keep each person's contribution.
+  std::vector<int> response_rep, response_slot;
+  std::vector<double> saved_w, saved_grad, saved_sum, saved_log_marg;
+  constexpr size_t cache_doubles = 4 * 1024 * 1024 / sizeof(double);
+  if (unit_rows && P > M_cells) {
+    // The row index is immutable here. Compare the original slices so
+    // that distinct panels need no second copy of their observations.
+    auto panel_less = [&](int p, int r) {
+      const int a = spec.p_row_ptr[p], b = spec.p_row_ptr[r];
+      const int n = spec.p_row_ptr[p + 1] - a, m = spec.p_row_ptr[r + 1] - b;
+      if (n != m) return n < m;
+      for (int k = 0; k < n; ++k) {
+        const int i = spec.p_obs_idx[a + k], j = spec.p_obs_idx[b + k];
+        if (obs_cell_id[i] != obs_cell_id[j]) return obs_cell_id[i] < obs_cell_id[j];
+        if (spec.score[i] != spec.score[j]) return spec.score[i] < spec.score[j];
+      }
+      return false;
+    };
+    std::map<int, int, decltype(panel_less)> patterns(panel_less);
+    const size_t max_slots = cache_doubles / (2 + 2 * static_cast<size_t>(Q));
+    for (int p = 0; p < P; ++p) {
+      const int r = patterns.emplace(p, p).first->second;
+      if (r == p) continue;
+      if (response_rep.empty()) {
+        response_rep.resize(P);
+        std::iota(response_rep.begin(), response_rep.end(), 0);
+        response_slot.assign(P, -1);
+      }
+      response_rep[p] = r;
+      if (response_slot[r] < 0 && saved_sum.size() < max_slots) {
+        response_slot[r] = static_cast<int>(saved_sum.size());
+        saved_sum.push_back(0.0);
+      }
+      response_slot[p] = response_slot[r];
+    }
+    saved_log_marg.resize(saved_sum.size());
+    saved_w.resize(saved_sum.size() * Q);
+    if (spec.pop_mode == 1) saved_grad.resize(saved_w.size());
+  }
   // Central differences often perturb only a few cells. The existing tables
   // remain valid only for unchanged nodes, steps, locations and slopes.
   std::vector<double> last_steps;
@@ -1844,6 +1885,32 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   // identical ordered designs. One slot holds all rows for one person.
   const bool share_grids = ctrl.adaptive_quad && can_use_cell_table && !has_slopes && !ctrl.posterior_only;
   std::vector<int> grid_slot(share_grids ? P : 0);
+  // For repeated ratings in the same cell the normalizer, mean and
+  // step expectations coincide. Keep each rating's score, weight and order.
+  std::vector<int> first_row;
+  std::vector<double> repeat_log_z;
+  if (share_grids && n_free_obs == spec.n_obs && direct_size <= cache_doubles) {
+    std::vector<int> seen(M_cells, -1);
+    for (int p = 0; p < P; ++p) {
+      const int beg = spec.p_row_ptr[p];
+      for (int j = beg; j < spec.p_row_ptr[p + 1]; ++j) {
+        const int i = spec.p_obs_idx[j];
+        int& prev = seen[obs_cell_id[i]];
+        if (prev < beg) prev = j;
+        else {
+          if (first_row.empty()) {
+            first_row.resize(spec.n_obs);
+            std::iota(first_row.begin(), first_row.end(), 0);
+            repeat_log_z.resize(direct_size);
+          }
+          first_row[j] = prev;
+        }
+      }
+    }
+  }
+  auto row_source = [&](int beg, int loc) {
+    return first_row.empty() ? loc : first_row[beg + loc] - beg;
+  };
   std::vector<double> work_log_z;
   std::vector<double> work_cached_mean(direct_size, 0.0);
   std::vector<double> work_cached_step_ea(direct_size * stride_sc, 0.0);
@@ -1880,8 +1947,28 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     }
   };
 
+  // At most nine categories give logit differences below 34 * limit^2,
+  // including either slope formula. Larger inputs retain all finite checks.
+  const double limit = std::sqrt(std::numeric_limits<double>::max()) / 8;
+  auto bounded = [limit](double x) { return std::abs(x) <= limit; };
+  std::vector<bool> bounded_grid(G_pop);
+  auto row_offset = [&](int i) {
+    double e = 0.0;
+    for (int f = 0; f < F; ++f) {
+      int l = spec.facet_flat[static_cast<size_t>(i) * F + f];
+      e += spec.facet_signs[static_cast<size_t>(f)] * beta[static_cast<size_t>(f)][static_cast<size_t>(l)];
+    }
+    return e;
+  };
+  // At the population mean and within repeated cells the distribution
+  // is common. The residual and its weight still belong to each rating.
+  struct ModeMoments { double theta = kNaN, mean = 0, variance = 0; };
+  const bool reuse_mode = ctrl.adaptive_quad && can_use_cell_table &&
+      static_cast<size_t>(M_cells) <= cache_doubles / 6;
+  std::vector<ModeMoments> initial_moments(reuse_mode ? M_cells : 0);
+  std::vector<ModeMoments> repeat_moments(reuse_mode && !first_row.empty() ? M_cells : 0);
   bool adaptive_basis_valid = true;
-  auto refresh_adaptive_basis = [&](const std::vector<double>& phi) {
+  auto refresh_adaptive_basis = [&](const std::vector<double>& phi, double& sigma) {
     adaptive_basis_valid = false;
     if (all_fixed) {
       for (int p = 0; p < P; ++p) {
@@ -1891,20 +1978,27 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       adaptive_basis_valid = true;
       return;
     }
-    double sigma = 1.0;
     unpack_pop(phi, sigma);
     if (!std::isfinite(sigma) || sigma <= 0.0) return;
     smap.expand(spec, phi.data(), beta, tau_mat, step_cum_mat);
     if (!smap.expand_slopes(spec, phi.data(), log_slope_est, slope_est, alpha_obs)) return;
-    for (int i = 0; i < spec.n_obs; ++i) {
-      double e = 0.0;
-      for (int f = 0; f < F; ++f) {
-        int l = spec.facet_flat[static_cast<size_t>(i) * F + f];
-        e += spec.facet_signs[static_cast<size_t>(f)] * beta[static_cast<size_t>(f)][static_cast<size_t>(l)];
-      }
-      base_eta_obs[static_cast<size_t>(i)] = e;
-    }
+    for (int i = 0; i < spec.n_obs; ++i) base_eta_obs[i] = row_offset(i);
     double inv_sig2 = 1.0 / (sigma * sigma);
+    std::fill(initial_moments.begin(), initial_moments.end(), ModeMoments{});
+    std::fill(repeat_moments.begin(), repeat_moments.end(), ModeMoments{});
+    auto moments = [&](int i, double th, bool initial) {
+      auto& saved = initial ? initial_moments : repeat_moments;
+      const int cell = obs_cell_id[i];
+      ModeMoments* m = saved.empty() || cell < 0 ? nullptr : &saved[cell];
+      if (m && m->theta == th && std::signbit(m->theta) == std::signbit(th)) return *m;
+      const int sg = spec.step_group[i];
+      const CatMoments cm = eval_gpcm_probs_and_moments(
+          th, base_eta_obs[i], alpha_obs[i], sform, step_cum_mat.data() + static_cast<size_t>(sg) * C,
+          C, spec.score[i], probs.data(), smap.cat_min[sg], smap.cat_max[sg]);
+      ModeMoments value{th, cm.mean, cm.var};
+      if (m) *m = value;
+      return value;
+    };
     for (int p = 0; p < P; ++p) {
       if (is_fixed_p(p)) {
         adap_mode[static_cast<size_t>(p)] = spec.person_anchor[static_cast<size_t>(p)];
@@ -1918,6 +2012,14 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         adap_mode[static_cast<size_t>(p)] = th;
         adap_scale[static_cast<size_t>(p)] = sigma;
         continue;
+      }
+      if (!response_rep.empty() && response_rep[p] != p) {
+        const int r = response_rep[p];
+        if (th == mu_p[r] && std::signbit(th) == std::signbit(mu_p[r])) {
+          adap_mode[p] = adap_mode[r];
+          adap_scale[p] = adap_scale[r];
+          continue;
+        }
       }
       double lo = th, hi = th;
       for (int idx = beg; idx < end; ++idx) {
@@ -1937,15 +2039,10 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
           int i = spec.p_obs_idx[static_cast<size_t>(idx)];
           double w = spec.weight[static_cast<size_t>(i)];
           if (w <= 0.0) continue;
-          int sg = spec.step_group[static_cast<size_t>(i)];
-          double al = alpha_obs[static_cast<size_t>(i)];
-          CatMoments cm = eval_gpcm_probs_and_moments(
-              th, base_eta_obs[static_cast<size_t>(i)], al, sform,
-              step_cum_mat.data() + static_cast<size_t>(sg) * C, C,
-              spec.score[static_cast<size_t>(i)], probs.data(),
-              smap.cat_min[static_cast<size_t>(sg)], smap.cat_max[static_cast<size_t>(sg)]);
-          g += w * al * (static_cast<double>(spec.score[static_cast<size_t>(i)]) - cm.mean);
-          h += w * al * al * cm.var;
+          const double al = alpha_obs[i];
+          const auto cm = moments(i, th, it == 0);
+          g += w * al * (static_cast<double>(spec.score[i]) - cm.mean);
+          h += w * al * al * cm.variance;
         }
         if (!std::isfinite(g) || !std::isfinite(h) || h <= 0) return;
         if (std::abs(g / h) < 1e-13 && std::abs(g) < 1e-11) {
@@ -1979,13 +2076,8 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         int i = spec.p_obs_idx[static_cast<size_t>(idx)];
         double w = spec.weight[static_cast<size_t>(i)];
         if (w <= 0.0) continue;
-        int sg = spec.step_group[static_cast<size_t>(i)];
-        int ag = smap.cat_min[static_cast<size_t>(sg)], bg = smap.cat_max[static_cast<size_t>(sg)];
-        double al = alpha_obs[static_cast<size_t>(i)];
-        CatMoments cm = eval_gpcm_probs_and_moments(
-            th, base_eta_obs[static_cast<size_t>(i)], al, sform,
-            step_cum_mat.data() + static_cast<size_t>(sg) * C, C, ag, probs.data(), ag, bg);
-        h += w * al * al * cm.var;
+        const double al = alpha_obs[i];
+        h += w * al * al * moments(i, th, false).variance;
       }
       adap_mode[static_cast<size_t>(p)] = th;
       if (!std::isfinite(h) || h <= 0) return;
@@ -2004,8 +2096,9 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
                            std::vector<double>* eap_out,
                            std::vector<double>* psd_out) -> double {
     grad.assign(static_cast<size_t>(dim), 0.0);
+    double sigma = 1.0;
     if (adaptive_active) {
-      refresh_adaptive_basis(phi);
+      refresh_adaptive_basis(phi, sigma);
       if (!adaptive_basis_valid) {
         std::fill(grad.begin(), grad.end(), kNaN);
         if (person_scores_out) person_scores_out->assign(static_cast<size_t>(P) * dim, kNaN);
@@ -2015,11 +2108,12 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       }
     }
     if (person_scores_out) person_scores_out->assign(static_cast<size_t>(P) * dim, 0.0);
-    double sigma = 1.0;
-    unpack_pop(phi, sigma);
+    // Adaptive mode finding has already expanded this parameter vector.
+    const bool expanded = adaptive_active && !all_fixed;
+    if (!expanded) unpack_pop(phi, sigma);
     if (!all_fixed && (!std::isfinite(sigma) || sigma <= 1e-8)) return kInf;
-    smap.expand(spec, phi.data(), beta, tau_mat, step_cum_mat);
-    if (has_slopes) {
+    if (!expanded) smap.expand(spec, phi.data(), beta, tau_mat, step_cum_mat);
+    if (!expanded && has_slopes) {
       const auto first = phi.begin() + smap.slope_xi_start;
       if (adaptive_active || !slopes_valid || !std::equal(first, first + smap.slope_xi_len, last_slope_xi.begin())) {
         slopes_valid = false;
@@ -2037,11 +2131,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     const int count = compact ? M_cells : spec.n_obs;
     for (int r = 0; r < count; ++r) {
       const int i = compact ? mml_cells[r].rep_obs : r;
-      double e = 0.0;
-      for (int f = 0; f < F; ++f) {
-        int l = spec.facet_flat[static_cast<size_t>(i) * F + f];
-        e += spec.facet_signs[static_cast<size_t>(f)] * beta[static_cast<size_t>(f)][static_cast<size_t>(l)];
-      }
+      const double e = expanded ? base_eta_obs[i] : row_offset(i);
       if (!std::isfinite(e) || std::abs(e) > 40.0) return kInf;
       base_eta_obs[static_cast<size_t>(i)] = e;
     }
@@ -2116,6 +2206,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
           g_th[q] = theta;
         }
         same_grid[g] = same;
+        bounded_grid[g] = std::all_of(g_th, g_th + Q, bounded);
       }
       for (int sg = 0; sg < smap.n_step_groups; ++sg) {
         const size_t start = static_cast<size_t>(sg) * C;
@@ -2161,7 +2252,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
             double max_lp = -kInf;
             for (int k = ag; k <= bg; ++k) {
               double sck = sc[k];
-              if (!std::isfinite(sck)) {
+              if (!levels && !std::isfinite(sck)) {
                 u_k[k] = -kInf;
               } else {
                 double lp = (!has_slopes)
@@ -2173,7 +2264,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
                 if (lp > max_lp) max_lp = lp;
               }
             }
-            if (!std::isfinite(max_lp)) {
+            if (!levels && !std::isfinite(max_lp)) {
               for (int k = ag; k <= bg; ++k) {
                 cell_probs[(static_cast<size_t>(cid) * C + k) * Q + q] = 0.0;
                 cell_log_p[(static_cast<size_t>(cid) * C + k) * Q + q] = -kInf;
@@ -2184,7 +2275,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
             }
             double sum_exp = 0.0;
             for (int k = ag; k <= bg; ++k) {
-              if (std::isfinite(u_k[k])) {
+              if (levels || std::isfinite(u_k[k])) {
                 pk_q[k] = u_k[k] == max_lp ? 1.0 : std::exp(u_k[k] - max_lp);
                 sum_exp += pk_q[k];
               } else {
@@ -2199,7 +2290,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
               pk_q[k] = pk;
               cell_probs[(static_cast<size_t>(cid) * C + k) * Q + q] = pk;
               cell_log_p[(static_cast<size_t>(cid) * C + k) * Q + q] =
-                  std::isfinite(u_k[k]) ? (u_k[k] - log_z) : -kInf;
+                  (levels || std::isfinite(u_k[k])) ? (u_k[k] - log_z) : -kInf;
               mu_c += static_cast<double>(k) * pk;
             }
             cell_mean[static_cast<size_t>(cid) * Q + q] = mu_c;
@@ -2224,10 +2315,13 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
             }
           }
         };
-        if (mc.ag == 0 && mc.bg == 1) fill_cell(std::integral_constant<int, 2>{});
-        else if (mc.ag == 0 && mc.bg == 2) fill_cell(std::integral_constant<int, 3>{});
-        else if (mc.ag == 0 && mc.bg == 3) fill_cell(std::integral_constant<int, 4>{});
-        else if (mc.ag == 0 && mc.bg == 4) fill_cell(std::integral_constant<int, 5>{});
+        const bool simple = mc.ag == 0 && mc.bg >= 1 && mc.bg <= 4 &&
+            bounded_grid[mc.pop_grp] && bounded(al) && bounded(be) &&
+            std::all_of(sc, sc + mc.bg + 1, bounded);
+        if (simple && mc.bg == 1) fill_cell(std::integral_constant<int, 2>{});
+        else if (simple && mc.bg == 2) fill_cell(std::integral_constant<int, 3>{});
+        else if (simple && mc.bg == 3) fill_cell(std::integral_constant<int, 4>{});
+        else if (simple && mc.bg == 4) fill_cell(std::integral_constant<int, 5>{});
         else fill_cell(std::integral_constant<int, 0>{});
       }
       if (!person_scores_out) {
@@ -2248,70 +2342,87 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
           continue;
         }
         const double* g_th = grp_th_q.data() + static_cast<size_t>(person_pop_grp[static_cast<size_t>(p)]) * Q;
-        std::copy_n(log_w_nodes.data(), Q, log_post.data());
-        if (spec.pop_mode == 1) std::fill(dlogL_dth.begin(), dlogL_dth.end(), 0.0);
-
         const int m_obs_p = end - beg;
-        int loc = 0;
-        if (!rows.empty()) {
-          // Keep both running sums local for successive rows at one node.
-          // Each sum still visits the ratings in their original order.
-          for (; loc <= m_obs_p - row_block; loc += row_block) {
-            const auto* row = rows.data() + beg + loc;
-            for (int q = 0; q < Q; ++q) {
-              double lp = log_post[q], g = dlogL_dth[q];
-              for (int j = 0; j < row_block; ++j) {
-                lp += row[j].log_p[q];
-                g += row[j].y - row[j].mean[q];
+        const int slot = response_slot.empty() ? -1 : response_slot[p];
+        const size_t offset = slot < 0 ? 0 : static_cast<size_t>(slot) * Q;
+        double log_marg, sum_exp;
+        if (slot >= 0 && response_rep[p] != p) {
+          std::copy_n(saved_w.data() + offset, Q, W_q.data());
+          if (spec.pop_mode == 1) std::copy_n(saved_grad.data() + offset, Q, dlogL_dth.data());
+          log_marg = saved_log_marg[slot];
+          sum_exp = saved_sum[slot];
+        } else {
+          std::copy_n(log_w_nodes.data(), Q, log_post.data());
+          if (spec.pop_mode == 1) std::fill(dlogL_dth.begin(), dlogL_dth.end(), 0.0);
+
+          int loc = 0;
+          if (!rows.empty()) {
+            // Keep both running sums local for successive rows at one node.
+            // Each sum still visits the ratings in their original order.
+            for (; loc <= m_obs_p - row_block; loc += row_block) {
+              const auto* row = rows.data() + beg + loc;
+              for (int q = 0; q < Q; ++q) {
+                double lp = log_post[q], g = dlogL_dth[q];
+                for (int j = 0; j < row_block; ++j) {
+                  lp += row[j].log_p[q];
+                  g += row[j].y - row[j].mean[q];
+                }
+                log_post[q] = lp;
+                dlogL_dth[q] = g;
               }
-              log_post[q] = lp;
-              dlogL_dth[q] = g;
             }
           }
-        }
-        for (; loc < m_obs_p; ++loc) {
-          int i = spec.p_obs_idx[static_cast<size_t>(beg + loc)];
-          double w = spec.weight[static_cast<size_t>(i)];
-          if (w <= 0.0) continue;
-          int cid = obs_cell_id[static_cast<size_t>(i)];
-          int y = spec.score[static_cast<size_t>(i)];
-          int ag = mml_cells[static_cast<size_t>(cid)].ag;
-          int bg = mml_cells[static_cast<size_t>(cid)].bg;
-          if (y < ag || y > bg) return kInf;
-          const double* lp_cq = cell_log_p.data() + (static_cast<size_t>(cid) * C + y) * Q;
-          if (spec.pop_mode == 1 && !ctrl.posterior_only) {
-            const double* mu_cq = cell_mean.data() + static_cast<size_t>(cid) * Q;
-            const double wa = w * alpha_obs[static_cast<size_t>(i)];
-            const double yd = static_cast<double>(y);
-            if (w == 1.0 && wa == 1.0) {
-              for (int q = 0; q < Q; ++q) {
-                log_post[static_cast<size_t>(q)] += lp_cq[q];
-                dlogL_dth[static_cast<size_t>(q)] += yd - mu_cq[q];
+          for (; loc < m_obs_p; ++loc) {
+            int i = spec.p_obs_idx[static_cast<size_t>(beg + loc)];
+            double w = spec.weight[static_cast<size_t>(i)];
+            if (w <= 0.0) continue;
+            int cid = obs_cell_id[static_cast<size_t>(i)];
+            int y = spec.score[static_cast<size_t>(i)];
+            int ag = mml_cells[static_cast<size_t>(cid)].ag;
+            int bg = mml_cells[static_cast<size_t>(cid)].bg;
+            if (y < ag || y > bg) return kInf;
+            const double* lp_cq = cell_log_p.data() + (static_cast<size_t>(cid) * C + y) * Q;
+            if (spec.pop_mode == 1 && !ctrl.posterior_only) {
+              const double* mu_cq = cell_mean.data() + static_cast<size_t>(cid) * Q;
+              const double wa = w * alpha_obs[static_cast<size_t>(i)];
+              const double yd = static_cast<double>(y);
+              if (w == 1.0 && wa == 1.0) {
+                for (int q = 0; q < Q; ++q) {
+                  log_post[static_cast<size_t>(q)] += lp_cq[q];
+                  dlogL_dth[static_cast<size_t>(q)] += yd - mu_cq[q];
+                }
+              } else {
+                for (int q = 0; q < Q; ++q) {
+                  log_post[static_cast<size_t>(q)] += w * lp_cq[q];
+                  dlogL_dth[static_cast<size_t>(q)] += wa * (yd - mu_cq[q]);
+                }
               }
             } else {
               for (int q = 0; q < Q; ++q) {
                 log_post[static_cast<size_t>(q)] += w * lp_cq[q];
-                dlogL_dth[static_cast<size_t>(q)] += wa * (yd - mu_cq[q]);
               }
             }
-          } else {
-            for (int q = 0; q < Q; ++q) {
-              log_post[static_cast<size_t>(q)] += w * lp_cq[q];
-            }
+          }
+
+          double max_lp = log_post[0];
+          for (int q = 1; q < Q; ++q) if (log_post[static_cast<size_t>(q)] > max_lp) max_lp = log_post[static_cast<size_t>(q)];
+          if (!std::isfinite(max_lp)) return kInf;
+          sum_exp = 0.0;
+          for (int q = 0; q < Q; ++q) {
+            W_q[q] = log_post[q] == max_lp ? 1.0 : std::exp(log_post[q] - max_lp);
+            sum_exp += W_q[static_cast<size_t>(q)];
+          }
+          log_marg = max_lp + std::log(sum_exp);
+          const double inv_sum = 1.0 / sum_exp;
+          for (double& wq : W_q) wq *= inv_sum;
+          if (slot >= 0) {
+            std::copy_n(W_q.data(), Q, saved_w.data() + offset);
+            if (spec.pop_mode == 1) std::copy_n(dlogL_dth.data(), Q, saved_grad.data() + offset);
+            saved_log_marg[slot] = log_marg;
+            saved_sum[slot] = sum_exp;
           }
         }
-
-        double max_lp = log_post[0];
-        for (int q = 1; q < Q; ++q) if (log_post[static_cast<size_t>(q)] > max_lp) max_lp = log_post[static_cast<size_t>(q)];
-        if (!std::isfinite(max_lp)) return kInf;
-        double sum_exp = 0.0;
-        for (int q = 0; q < Q; ++q) {
-          W_q[q] = log_post[q] == max_lp ? 1.0 : std::exp(log_post[q] - max_lp);
-          sum_exp += W_q[static_cast<size_t>(q)];
-        }
-        total_nll -= (max_lp + std::log(sum_exp));
-        const double inv_sum = 1.0 / sum_exp;
-        for (double& wq : W_q) wq *= inv_sum;
+        total_nll -= log_marg;
         double eap = 0.0;
         if (eap_out || psd_out) {
           for (int q = 0; q < Q; ++q) eap += W_q[static_cast<size_t>(q)] * g_th[q];
@@ -2509,7 +2620,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     if (share_grids) {
       // Limit extra quadrature arrays to 4 MiB. All other grids use
       // the ordinary single-person scratch arrays (slot zero).
-      const size_t max_slots = (4 * 1024 * 1024 / sizeof(double)) / direct_size / (2u + stride_sc);
+      const size_t max_slots = cache_doubles / direct_size / (2u + stride_sc);
       size_t slots = 0;
       std::fill(grid_slot.begin(), grid_slot.end(), 0);
       std::map<std::pair<double, double>, int> first;
@@ -2565,16 +2676,12 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       }
 
       const int m_obs_p = end - beg;
-      // With at most five categories these bounds keep every logit and
-      // logit difference finite (at most 18 times the squared bound).
-      // Test once per grid and row instead of once per category and node.
-      const double limit = std::sqrt(std::numeric_limits<double>::max()) / 8;
-      auto bounded = [limit](double x) { return std::abs(x) <= limit; };
       const bool short_grid = !ctrl.posterior_only && !spec.has_custom_step_map &&
-          C >= 2 && C <= 5 && std::all_of(th_q.begin(), th_q.end(), bounded);
+          C >= 2 && C <= 9 && std::all_of(th_q.begin(), th_q.end(), bounded);
       const int slot = share_grids ? grid_slot[p] : 0;
       const size_t offset = std::abs(slot) * direct_size;
-      double* cached_log_z = slot ? work_log_z.data() + (offset - direct_size) : nullptr;
+      double* cached_log_z = slot ? work_log_z.data() + (offset - direct_size)
+                                  : (first_row.empty() ? nullptr : repeat_log_z.data());
       double* cached_mean = slot ? work_cached_mean.data() + offset : work_cached_mean.data();
       double* cached_step_ea = slot ? work_cached_step_ea.data() + offset * stride_sc : work_cached_step_ea.data();
       double* cached_logslope_g = has_slopes ? work_cached_logslope_g.data() : nullptr;
@@ -2592,10 +2699,11 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         double be = base_eta_obs[static_cast<size_t>(i)];
         double al = alpha_obs[static_cast<size_t>(i)];
 
-        const size_t row = static_cast<size_t>(loc) * Q;
+        const int source = row_source(beg, loc);
+        const size_t row = static_cast<size_t>(source) * Q;
         // The observed score and weight are person-specific even when
         // the normalization, mean and threshold expectations match.
-        if (slot < 0 && y >= ag && y <= bg && std::isfinite(sc[y])) {
+        if ((slot < 0 || source != loc) && y >= ag && y <= bg && std::isfinite(sc[y])) {
           for (int q = 0; q < Q; ++q) {
             const double eta = th_q[q] + be;
             const double log_z = cached_log_z[row + q];
@@ -2617,7 +2725,8 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
             for (int q = 0; q < Q; ++q) {
               const double tq = th_q[q];
               const double eta = al == 1 ? tq + be : sform == 1 ? al * tq + be : al * (tq + be);
-              double mass[levels], mx = -kInf;
+              double buf[levels], mx = -kInf;
+              double* mass = levels <= 5 ? buf : probs.data();
               for (int k = 0; k < levels; ++k) {
                 mass[k] = k * eta - scale * sc[k];
                 mx = std::max(mx, mass[k]);
@@ -2628,12 +2737,14 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
                 mass[k] = mass[k] == mx ? 1 : std::exp(mass[k] - mx);
                 sum += mass[k];
               }
-              double mean = 0, e_sc = 0;
-              const double inv = 1.0 / sum;
-              for (int k = 0; k < levels; ++k) {
-                mass[k] *= inv;
-                mean += k * mass[k];
-                if (has_slopes && sform == 0 && mass[k] > 0) e_sc += mass[k] * sc[k];
+              // Match category_moments: fixed bounds only through five levels.
+              // Unrolling the longer sums can change multiply-add contraction.
+              const double mean = normalize_category_mean(
+                  mass, 1.0 / sum, levels <= 5 ? 0 : ag, levels <= 5 ? levels - 1 : bg);
+              double e_sc = 0.0;
+              if (has_slopes && sform == 0) {
+                for (int k = 0; k < levels; ++k)
+                  if (mass[k] > 0) e_sc += mass[k] * sc[k];
               }
               const double log_z = mx + std::log(sum);
               if (cached_log_z) cached_log_z[row + q] = log_z;
@@ -2657,6 +2768,10 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
           case 3: accumulate(std::integral_constant<int, 3>{}); break;
           case 4: accumulate(std::integral_constant<int, 4>{}); break;
           case 5: accumulate(std::integral_constant<int, 5>{}); break;
+          case 6: accumulate(std::integral_constant<int, 6>{}); break;
+          case 7: accumulate(std::integral_constant<int, 7>{}); break;
+          case 8: accumulate(std::integral_constant<int, 8>{}); break;
+          case 9: accumulate(std::integral_constant<int, 9>{}); break;
           }
           continue;
         }
@@ -2756,12 +2871,13 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
           double eff_sc = (!has_slopes || sform == 1) ? 1.0 : al;
 
           double exp_mean = 0.0;
-          const double* cm_row = cached_mean + static_cast<size_t>(loc) * Q;
+          const int source = row_source(beg, loc);
+          const double* cm_row = cached_mean + static_cast<size_t>(source) * Q;
           for (int q = 0; q < Q; ++q) exp_mean += W_q[static_cast<size_t>(q)] * cm_row[q];
 
           if (n_sc == 2) {
             double a0 = 0.0, a1 = 0.0;
-            const double* ea = cached_step_ea + static_cast<size_t>(loc) * Q * stride_sc;
+            const double* ea = cached_step_ea + static_cast<size_t>(source) * Q * stride_sc;
             for (int q = 0; q < Q; ++q) {
               a0 += W_q[q] * ea[static_cast<size_t>(q) * stride_sc];
               a1 += W_q[q] * ea[static_cast<size_t>(q) * stride_sc + 1];
@@ -2772,7 +2888,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
             std::fill(step_ea_acc.begin(), step_ea_acc.begin() + n_sc, 0.0);
             for (int q = 0; q < Q; ++q) {
               double wq = W_q[static_cast<size_t>(q)];
-              const double* ea_ptr = cached_step_ea + (static_cast<size_t>(loc) * Q + q) * stride_sc;
+              const double* ea_ptr = cached_step_ea + (static_cast<size_t>(source) * Q + q) * stride_sc;
               for (int m_idx = 0; m_idx < n_sc; ++m_idx) step_ea_acc[static_cast<size_t>(m_idx)] += wq * ea_ptr[m_idx];
             }
           }
@@ -2982,7 +3098,8 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         for (double v : warm.x) if (!std::isfinite(v)) warm_ok = false;
       }
       if (warm_ok) {
-        refresh_adaptive_basis(warm.x);
+        double sigma;
+        refresh_adaptive_basis(warm.x, sigma);
         if (adaptive_basis_valid) {
           phi = warm.x;
         }
@@ -3027,7 +3144,8 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     if (ctrl.adaptive_quad) {
       // EAPs and posterior SDs were retained at x_at. Only the adaptive
       // basis has changed in the central differences above.
-      refresh_adaptive_basis(x_at);
+      double sigma;
+      refresh_adaptive_basis(x_at, sigma);
     }
     for (int j = 0; j < dim; ++j) {
       for (int k = j + 1; k < dim; ++k) {
@@ -3099,6 +3217,14 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     pen_fin = add_structural_l2_penalties(spec, smap, ctrl, out.facet_est, out.log_slope_est, dummy_pen_g);
   }
   out.loglik = -(nll_fin - pen_fin);
+
+  // A profile ordinate or the lower-order DFF fit needs only this
+  // optimized likelihood, convergence decision and warm start. The final
+  // fit still computes both covariance estimates and all diagnostics.
+  if (ctrl.likelihood_only) {
+    out.likelihood_only = true;
+    return;
+  }
 
   // Boundary guard: if free sigma collapses near 0, withhold Wald covariance
   std::vector<double> V_model, V_sw;
@@ -3177,7 +3303,8 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   }
   const std::vector<double>* alpha_ptr = has_slopes ? &out.alpha_obs : nullptr;
   if (ctrl.compute_wle) {
-    WleResult wle = score_wle_persons(spec, base_eta_obs, out.step_cum, alpha_ptr);
+    WleResult wle = score_wle_persons(spec, base_eta_obs, out.step_cum, alpha_ptr,
+                                      response_rep.empty() ? nullptr : &response_rep);
     out.person_wle = std::move(wle.theta);
     out.person_wle_se = std::move(wle.se);
     out.person_wle_status = std::move(wle.status);

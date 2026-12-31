@@ -1082,7 +1082,7 @@
   v_tot_testlet <- sum(pmax(0, object$testlet_variance))
   gh <- .testlet_gauss_hermite(gh_order)
   K <- pr$K
-  k_seq <- 0:K
+  k_seq <- as.double(0:K)
   s_vals <- .mfrm_rating_values(pr)
   n_sg <- nrow(object$step_mat)
 
@@ -1123,6 +1123,7 @@
   cum_list <- lapply(seq_len(n_sg), function(g) c(0.0, cumsum(object$step_mat[g, ])))
   ability_only <- identical(pr$slope_type, "ability_only")
 
+  n <- length(th_eap)
   eval_curve <- function(theta_vec) {
     n_t <- length(theta_vec)
     acc <- numeric(n_t)
@@ -1139,14 +1140,25 @@
         u_off <- if (v_tot_testlet > 0) sd_u * gh$nodes[qi] else 0.0
         if (ability_only) {
           eta <- aj * (theta_vec + u_off) - sh
-          logits <- outer(eta, k_seq) - cs_mat
+          logits <- tcrossprod(eta, k_seq) - cs_mat
         } else {
           eta <- (theta_vec + u_off) - sh
-          logits <- aj * (outer(eta, k_seq) - cs_mat)
+          logits <- aj * (tcrossprod(eta, k_seq) - cs_mat)
         }
-        mx <- do.call(pmax, as.data.frame(logits))
+        mx <- row_max_fast(logits)
         ex <- exp(logits - mx)
-        cell_acc <- cell_acc + w_use[qi] * as.double((ex / rowSums(ex)) %*% s_vals)
+        p <- ex / rowSums(ex)
+        # Preserve the size and row order of each per-node BLAS product.
+        if (n_t == n) {
+          e <- as.double(p %*% s_vals)
+        } else {
+          e <- numeric(n_t)
+          for (start in seq.int(1L, n_t, by = n)) {
+            rows <- start:(start + n - 1L)
+            e[rows] <- p[rows, , drop = FALSE] %*% s_vals
+          }
+        }
+        cell_acc <- cell_acc + w_use[qi] * e
       }
       acc <- acc + ref_w[j] * cell_acc
     }
@@ -1155,9 +1167,16 @@
 
   z_lv <- stats::qnorm((1 + ci_level) / 2)
   plugin_f <- eval_curve(th_eap)
-  post_f <- numeric(length(th_eap))
-  for (qi in seq_along(gh$nodes)) {
-    post_f <- post_f + gh$weights[qi] * eval_curve(th_eap + th_psd * gh$nodes[qi])
+  post_f <- numeric(n)
+  # Integrate independent ability nodes in columns. Limit extra storage
+  # for large rosters, keeping the same accumulation order within each row.
+  nodes <- gh$nodes
+  batch <- if (n) max(1L, floor(32768 / ((K + 1) * n))) else 1L
+  for (first in seq.int(1L, length(nodes), by = batch)) {
+    idx <- first:min(length(nodes), first + batch - 1L)
+    theta <- th_eap + tcrossprod(th_psd, nodes[idx])
+    scores <- matrix(eval_curve(as.double(theta)), nrow = n, ncol = length(idx))
+    for (j in seq_along(idx)) post_f <- post_f + gh$weights[idx[j]] * scores[, j]
   }
   lo_f <- eval_curve(th_eap - z_lv * th_psd)
   hi_f <- eval_curve(th_eap + z_lv * th_psd)

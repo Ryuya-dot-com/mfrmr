@@ -1469,6 +1469,7 @@
   base_ctrl$bias_facet_a <- base_ctrl$bias_facet_b <- -1L
   final_ctrl <- base_ctrl
   if (est_method == "MML") {
+    base_ctrl$likelihood_only <- TRUE
     chk_orders <- fit$quadrature_check$orders
     if (isTRUE(fit$quadrature_check$stable) && length(chk_orders) == 2L) {
       base_ctrl$quad_points <- as.integer(chk_orders[1L])

@@ -37,19 +37,22 @@
 
 .tidymfrm_cut_decisions <- function(fit, cuts, readiness = .mfrm_workflow_overview(fit)$readiness,
                                     min_obs_for_decision = 2L, by_person = FALSE,
-                                    planned_coverage = NULL) {
+                                    planned_coverage = NULL, settings_only = FALSE) {
   if (!is.numeric(cuts) || is.complex(cuts) || is.object(cuts) || !is.null(dim(cuts)) || any(!is.finite(cuts)))
     stop("`cut_scores` must contain finite numeric scores.", call. = FALSE)
   min_obs_for_decision <- .tidymfrm_min_obs_for_decision(min_obs_for_decision)
   lower_pass <- .mfrm_lower_pass(fit)
   .mfrm_require_step_prediction(fit)
+  cuts <- sort(unique(cuts))
+  if (settings_only) return(tibble::tibble(CutFairM = cuts))
   support <- .mfrm_score_support(fit)
   pt <- .mfrm_checked_persons(fit, support)
   hold <- .mfrm_person_record_hold(fit)
   records <- .mfrm_glance_person(fit, readiness)
   # Parameter intervals and cutoff tail probabilities have different denominators.
   ci <- .mfrm_parameter_table(fit, "persons", "model", .95)
-  n_intervals <- sum(is.finite(ci$Lower) & is.finite(ci$Upper))
+  interval_available <- is.finite(ci$Lower) & is.finite(ci$Upper)
+  n_intervals <- sum(interval_available)
   unverified <- .mfrm_person_quadrature_blocked(fit)
   blocked <- unverified | (support$blocked %||% rep(FALSE, nrow(pt)))
   enc <- fit$encoding
@@ -123,7 +126,10 @@
   }
 
   wle_fair <- .mfrm_restore_midpoint(wle_fair, midpoint)
-  out <- tibble::as_tibble(do.call(rbind, lapply(sort(unique(cuts)), function(ct) {
+  extreme <- .mfrm_extreme_person(fit)
+  n_finite <- sum(is.finite(pt$Estimate) & !blocked & !unobserved & !cal_blocked)
+  n_insuff <- sum(insufficient_exp)
+  out <- tibble::as_tibble(do.call(rbind, lapply(cuts, function(ct) {
     threshold <- if (cal_blocked) rep(NA_real_, nrow(pt)) else inverse(ct)
     prob_eligible <- !nzchar(hold) & !cal_blocked & readiness$ready & eligible &
       is.finite(threshold) & !anchored
@@ -166,10 +172,8 @@
     unresolved <- is.finite(eff_fair) & is.na(pass)
     n_elig <- sum(!is.na(pass))
     n_ext_resolved <- sum((monotone_resolved_max | monotone_resolved_min) & !is.na(pass))
-    n_ext_excl <- sum(.mfrm_extreme_person(fit) & is.na(pass))
-    n_finite <- sum(is.finite(pt$Estimate) & !blocked & !unobserved & !cal_blocked)
+    n_ext_excl <- sum(extreme & is.na(pass))
     n_pending <- nrow(pt) - n_elig
-    n_insuff <- sum(insufficient_exp)
     n_low_ev_ext <- if (any(is.finite(pm))) {
       sum((is_extreme_max | is_extreme_min) & pm > 0.05 & pm < 0.95, na.rm = TRUE)
     } else {
@@ -198,7 +202,7 @@
       if (records$status == "review") fit$person_intervals$reason_codes,
       if (any(unverified)) "person_quadrature_not_verified",
       if (any(support$blocked)) c("fair_score_not_verified", support$reason),
-      if (any(.mfrm_extreme_person(fit))) "extreme_person_score",
+      if (any(extreme)) "extreme_person_score",
       if (any(anchored)) "fixed_by_design",
       if (any(repeat_hold)) "repeated_rating_cells_require_review",
       if (any(insufficient_exp)) "insufficient_exposure",
@@ -209,7 +213,7 @@
       if (n_intervals < nrow(pt)) "some_person_intervals_unavailable",
       if (any(!is.finite(pm) | !is.finite(pr))) "some_cutoff_probabilities_unavailable"
     ))
-    row <- data.frame(
+    row <- list2DF(list(
       CutFairM = ct,
       CutLogit = if (length(finite_cut) == nrow(pt) && diff(range(finite_cut)) < 1e-8) finite_cut[1L] else NA_real_,
       CutLogitMin = if (length(finite_cut)) min(finite_cut) else NA_real_,
@@ -244,9 +248,8 @@
       CalibrationStatus = readiness$status %||% .mfrm_readiness(fit)$status,
       PersonIntervalStatus = records$status,
       PersonIntervalReason = records$reason,
-      DecisionRule = if (lower_pass) "Fair(M) <= CutFairM" else "Fair(M) >= CutFairM",
-      stringsAsFactors = FALSE
-    )
+      DecisionRule = if (lower_pass) "Fair(M) <= CutFairM" else "Fair(M) >= CutFairM"
+    ))
     # Individual plots and companion comparisons use the same eligibility.
     if (by_person) {
       reason <- rep("", nrow(pt))
@@ -262,7 +265,7 @@
         Decision = ifelse(is.na(pass), "Pending", ifelse(pass, "Pass", "Fail")),
         DecisionReason = reason, CutLogit = threshold, ProbabilityBasis = prob_basis,
         ModelScreenValue = pm, Borderline90_ModelSE = pm > .05 & pm < .95,
-        ModelIntervalAvailable = is.finite(ci$Lower) & is.finite(ci$Upper),
+        ModelIntervalAvailable = interval_available,
         stringsAsFactors = FALSE
       ))
     }
@@ -638,7 +641,7 @@
 }
 
 # Recheck saved workflows at every reporting entry without refitting the model.
-.tidymfrm_refresh <- function(wf, separate_dff = FALSE, response_id = NULL) {
+.tidymfrm_refresh <- function(wf, separate_dff = FALSE, response_id = NULL, report = TRUE) {
   wf <- .tidymfrm_check_diagnostics(wf)
   old_linkage <- wf$connectivity$rater_linkage
   legacy <- !is.null(wf$fit$encoding) && !"rater_panels" %in% names(wf$spec)
@@ -736,7 +739,9 @@
   calibration <- .mfrm_workflow_overview(wf$fit)$readiness
   r <- .mfrm_test_readiness(wf$fit, calibration)
   rs <- wf$diagnostics$report_statistics
-  if (!identical(wf$diagnostics$readiness, r) ||
+  if (!report) {
+    wf$diagnostics$report_statistics <- NULL
+  } else if (!identical(wf$diagnostics$readiness, r) ||
       !identical(rs$agreement_basis, "equal_unit_gwet_workflow_retained_v3") ||
       (!r$ready && (any(is.finite(rs$reliability$pValue)) ||
                     any(is.finite(rs$agreement$model_expected$ModelBasedKappa)) ||
@@ -821,8 +826,11 @@
       wf$diagnostics$decisions <- NULL
     } else {
       if (!.mfrm_standard_summary(wf$fit)) calibration <- .mfrm_readiness(wf$fit)
-      decisions <- .tidymfrm_cut_decisions(wf$fit, cuts, calibration, minimum, by_person = !is.null(wf[["testlet"]]),
-                                          planned_coverage = wf$planned_coverage)
+      # Plots recompute decisions for their own grid and exposure rule.
+      companion <- !is.null(wf[["testlet"]])
+      decisions <- .tidymfrm_cut_decisions(wf$fit, cuts, calibration, minimum, by_person = companion,
+                                          planned_coverage = wf$planned_coverage,
+                                          settings_only = !report && !companion)
       wf$diagnostics$decisions <- decisions
       attr(wf$diagnostics$decisions, "person_decisions") <- NULL
     }

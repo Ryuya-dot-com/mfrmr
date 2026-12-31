@@ -182,11 +182,12 @@
   .mfrm_measure_reliability(fit, readiness)$reliability
 }
 
-.mfrm_diagnostic_report_statistics <- function(wf, response_id = NULL) {
+.mfrm_diagnostic_report_statistics <- function(wf, response_id = NULL,
+                                                reliability = .mfrm_report_reliability(wf$fit)) {
   fit <- wf$fit
   if (is.null(fit)) return(NULL)
   ag <- .mfrm_workflow_report_agreement(wf, response_id)
-  list(reliability = .mfrm_report_reliability(fit),
+  list(reliability = reliability,
        agreement = ag$agreement,
        agreement_reason = ag$agreement_reason,
        agreement_basis = ag$agreement_basis,

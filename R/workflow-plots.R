@@ -404,7 +404,7 @@ plot.tidymfrm <- function(x,
                           base_size = 11,
                           draw = TRUE,
                           ..., newdata = NULL, interactive = FALSE, show_notes = FALSE) {
-  x <- .tidymfrm_refresh(x)
+  x <- .tidymfrm_refresh(x, report = FALSE)
   type <- match.arg(type)
   .mfrm_workflow_plot(x, type, if (!missing(palette)) match.arg(palette),
                       base_size, draw, ..., newdata = newdata,

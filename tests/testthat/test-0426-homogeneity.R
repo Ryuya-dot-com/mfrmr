@@ -33,7 +33,7 @@ test_that("equality accounts for fixed group means, order and covariance integri
   imposed <- h(fit(group_anchors = groups))
   expect_identical(imposed$InferenceReason, "equality_conflicts_with_constraints")
   expect_true(is.na(imposed$pValue))
-  regular <- fit()
+  regular <- make_core_mml()
   g <- regular
   g$covariance_model$Rater <- g$covariance_model$Rater[4:1, c(2, 3, 4, 1)]
   expect_equal(h(g), h(regular))
@@ -45,7 +45,7 @@ test_that("equality accounts for fixed group means, order and covariance integri
   g$covariance_model$Rater <- z
   expect_identical(h(g)$InferenceReason, "covariance_unverified")
   expect_true(is.na(h(fit(facet_shrinkage = "laplace"))$pValue))
-  held <- h(fit(rating_records = list(dependence = "halo")))
+  held <- h(make_halo_mml())
   expect_true(is.na(held$pValue) && held$InferenceReason == "local_dependence")
 })
 

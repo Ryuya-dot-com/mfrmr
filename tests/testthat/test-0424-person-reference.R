@@ -36,7 +36,7 @@ test_that("fixed and extreme people retain their own interval reasons on both sc
   d <- load_mfrmr_data("example_core")
   fs <- c("Rater","Criterion")
   plan <- unique(d[fs])
-  f <- fit_mfrm(d,"Person",fs,"Score")
+  f <- make_core_mml()
   anchors <- data.frame(Facet="Person",Level=f$person$Person,Anchor=f$person$Estimate)
   fixed <- fit_mfrm(d,"Person",fs,"Score",anchors=anchors)
   fa <- fair_average_table(fixed,reference_plan=plan,fair_se=TRUE)
@@ -61,7 +61,7 @@ test_that("fixed and extreme people retain their own interval reasons on both sc
 test_that("reference inputs cannot silently change intervals or weights", {
   d <- load_mfrmr_data("example_core")
   fs <- c("Rater","Criterion")
-  f <- fit_mfrm(d,"Person",fs,"Score")
+  f <- make_core_mml()
   plan <- unique(d[fs])
   for (flag in list(1, NA, "TRUE", c(TRUE,FALSE), matrix(TRUE)))
     expect_error(fair_average_table(f,reference_plan=plan,fair_se=flag),"fair_se")
@@ -74,7 +74,7 @@ test_that("reference inputs cannot silently change intervals or weights", {
 test_that("no person interval precision leaks through summary paths after failure or pseudo-replication", {
   d <- load_mfrmr_data("example_core")
   fs <- c("Rater","Criterion")
-  for (f in list(suppressWarnings(fit_mfrm(d,"Person",fs,"Score",control=list(maxit=1L))),
+  for (f in list(make_unconverged_mml(),
                  suppressWarnings(fit_mfrm(rbind(d,d),"Person",fs,"Score")),
                  suppressWarnings(fit_mfrm(transform(d,w=6),"Person",fs,"Score",weight="w")))) {
     expect_false(f$readiness$ready)
@@ -92,7 +92,7 @@ test_that("person eligibility follows the same IDs from integration to decisions
   d <- load_mfrmr_data("example_core")
   fs <- c("Rater","Criterion")
   ctl <- list(mml_integration="adaptive", quad_points=5L)
-  f <- fit_mfrm(d,"Person",fs,"Score",control=ctl)
+  f <- make_five_node_mml("adaptive")
   pending <- f$person_quadrature_check$blocked
   expect_true(any(pending) && any(!pending))
   tab <- fair_average_table(f,reference_plan=unique(d[fs]),fair_se=TRUE)
@@ -110,7 +110,7 @@ test_that("person eligibility follows the same IDs from integration to decisions
   pt <- as.data.frame(w,component="person")
   expect_true(all(is.finite(pt$ModelSE)))
   expect_identical(is.na(pt$PosteriorSD),w$person_quadrature_check$blocked)
-  bad <- fit_mfrm(d,"Person",fs,"Score",control=list(mml_integration="fixed",quad_points=5L))
+  bad <- make_five_node_mml("fixed")
   expect_true(all(plot(bad,"persons")$data$Pending))
   expect_match(.mfrm_quadrature_label(bad),"unverified")
 })
@@ -123,7 +123,7 @@ test_that("pooling never consumes withheld precision, including in the deprecate
   expect_true(all(is.na(bad$facets$ShrunkSE)))
   expect_warning(b <- apply_empirical_bayes_shrinkage(bad,shrink_person=TRUE),"deprecated")
   expect_true(all(is.na(b$person$ShrunkSE)))
-  p <- fit_mfrm(d,"Person",fs,"Score",control=list(mml_integration="adaptive",quad_points=5L))
+  p <- make_five_node_mml("adaptive")
   ok <- !p$person_quadrature_check$blocked
   expect_warning(a <- apply_empirical_bayes_shrinkage(p,facet_prior_sd=1,shrink_person=TRUE),"deprecated")
   expect_identical(is.finite(a$person$ShrunkSE),ok)

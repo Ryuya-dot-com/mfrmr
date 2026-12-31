@@ -86,6 +86,24 @@
   list(loglik = sum(p_ll), person_loglik = p_ll)
 }
 
+test_that("four-category testlet scores retain each rating across complete groups and tails", {
+  grid <- expand.grid(Criterion = 1:9, Rater = 1:2, Person = 1:3)
+  grid$Score <- with(grid, (Criterion + Rater + (Person == 3)) %% 4L)
+  grid <- subset(grid, Rater == 1 | Criterion <= 5 - (Person == 3) * 3)
+  prep <- .testlet_prepare_data(grid, testlet = "Rater", facets = c("Rater", "Criterion"))
+  lay <- .testlet_param_layout(prep)
+  rules <- lapply(list(q0 = 5L, q1 = 11L, q2 = 3L), .pure_r_gh)
+  par <- sin(seq_len(lay$n_par)) / 5
+  par[c(lay$idx_v1, lay$idx_vth)] <- c(.35, .9)
+  cpp <- .testlet_eval_objective(prep, lay, par, rules)
+  ll <- function(x) .pure_r_testlet_ll(prep, lay, x, rules$q0, rules$q1, rules$q2)$person_loglik
+  expect_equal(cpp$person_loglik, ll(par), tolerance = 1e-10)
+  direction <- cos(seq_along(par))
+  h <- 1e-5
+  fd <- (ll(par + h * direction) - ll(par - h * direction)) / (2 * h)
+  expect_lt(max(abs(drop(cpp$person_scores_free %*% direction) - fd)), 1e-7)
+})
+
 test_that("C++ GPCM testlet kernel matches independent pure-R likelihood, gradients, and boundary derivatives", {
   set.seed(20260931)
   P <- 12L

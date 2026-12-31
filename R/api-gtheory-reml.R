@@ -307,17 +307,21 @@
   ZtZ <- Matrix::forceSymmetric(ZtZ_raw + Matrix::Diagonal(q, 1.0), uplo = "U")
   ZtZ_col <- rep.int(seq_len(q), diff(ZtZ@p))
   ZtZ_row <- ZtZ@i + 1L
-  ZtZ_diag <- ZtZ_row == ZtZ_col
+  ZtZ_diag <- which(ZtZ_row == ZtZ_col)
   ZtZ_x <- ZtZ@x
   ZtZ_x[ZtZ_diag] <- ZtZ_x[ZtZ_diag] - 1.0
   ZtX <- as.matrix(Matrix::crossprod(Z, X))
   chol0 <- Matrix::Cholesky(ZtZ, LDL = FALSE, perm = TRUE)
-  list(N = N, p = p, R = R, q = q, q_sizes = q_sizes, Z = Z, ZtZ = ZtZ,
-       ZtZ_x = ZtZ_x, ZtZ_row = ZtZ_row, ZtZ_col = ZtZ_col, ZtZ_diag = ZtZ_diag,
+  # Updating the numeric factor preserves its symbolic ordering.
+  block <- rep.int(seq_len(R), q_sizes)
+  perm_block <- as.integer(Matrix::solve(chol0, block, system = "P"))
+  list(N = N, p = p, R = R, q = q, Z = Z, ZtZ = ZtZ,
+       ZtZ_x = ZtZ_x, ZtZ_row = block[ZtZ_row], ZtZ_col = block[ZtZ_col],
+       ZtZ_diag = ZtZ_diag, perm_block = perm_block,
        ZtX = ZtX, XtX = XtX, X = X, chol0 = chol0)
 }
 
-.mfrm_reml_eval <- function(cache, Zty, Xty, yty, lambda, sigma2_e = NULL) {
+.mfrm_reml_eval <- function(cache, ZtXY, Xty, yty, lambda, sigma2_e = NULL) {
   N <- cache$N
   p <- cache$p
   R <- cache$R
@@ -339,18 +343,17 @@
     ll <- -0.5 * (dof * log(2 * pi) + dof * log(sigma2_e) + logdet_Rx2 + r2 / sigma2_e)
     return(list(ok = TRUE, loglik = ll, dev = -2.0 * ll, s2e = sigma2_e, s2u = numeric(0), beta = beta))
   }
-  lam <- pmax(0.0, as.numeric(lambda))
-  d_vec <- rep.int(lam, cache$q_sizes)
-  x_sc <- cache$ZtZ_x * d_vec[cache$ZtZ_row] * d_vec[cache$ZtZ_col]
+  lam <- pmax.int(0.0, as.numeric(lambda))
+  x_sc <- cache$ZtZ_x * lam[cache$ZtZ_row] * lam[cache$ZtZ_col]
   x_sc[cache$ZtZ_diag] <- x_sc[cache$ZtZ_diag] + 1.0
   A <- cache$ZtZ
   A@x <- x_sc
   L <- tryCatch(Matrix::update(cache$chol0, A), error = function(e) NULL)
   if (is.null(L)) return(list(ok = FALSE))
   logdet_A <- 2.0 * as.numeric(Matrix::determinant(L, logarithm = TRUE, sqrt = TRUE)$modulus)
-  # Apply the same permutation and triangular solve to X and y together.
-  ZtXY <- d_vec * cbind(cache$ZtX, Zty)
-  solved <- as.matrix(Matrix::solve(L, Matrix::solve(L, ZtXY, system = "P"), system = "L"))
+  # Scale the already permuted Z'[X, y] in the same component order.
+  ZtXY@x <- ZtXY@x * lam[cache$perm_block]
+  solved <- matrix(Matrix::solve(L, ZtXY, system = "L")@x, nrow = cache$q)
   RZX <- solved[, seq_len(p), drop = FALSE]
   cu <- as.numeric(solved[, p + 1L])
   XtVX <- cache$XtX - crossprod(RZX)
@@ -358,7 +361,7 @@
   if (is.null(Rx)) return(list(ok = FALSE))
   logdet_Rx2 <- 2.0 * sum(log(diag(Rx)))
   rhs_b <- Xty - as.numeric(crossprod(RZX, cu))
-  beta <- backsolve(Rx, forwardsolve(t(Rx), rhs_b))
+  beta <- as.numeric(backsolve(Rx, forwardsolve(t(Rx), matrix(rhs_b))))
   r2 <- yty - sum(cu * cu) - sum(rhs_b * beta)
   if (!is.finite(r2)) return(list(ok = FALSE))
   r2 <- max(r2, 1e-16)
@@ -414,16 +417,17 @@
                 df = rep(NA_real_, M_tot)))
   }
   Zty <- if (R > 0L) as.numeric(Matrix::crossprod(cache$Z, y)) else numeric(0)
+  ZtXY <- if (R > 0L) Matrix::solve(cache$chol0, cbind(cache$ZtX, Zty), system = "P")
   # In SD coordinates the derivative at zero vanishes even when
   # increasing a variance would improve the likelihood.
   obj <- function(par) {
     if (any(par > log(.Machine$double.xmax))) return(1e30)
-    ev <- .mfrm_reml_eval(cache, Zty, Xty, yty, sqrt(expm1(par)))
+    ev <- .mfrm_reml_eval(cache, ZtXY, Xty, yty, sqrt(expm1(par)))
     if (!isTRUE(ev$ok) || !is.finite(ev$dev)) return(1e30)
     ev$dev
   }
   if (R == 0L) {
-    ev <- .mfrm_reml_eval(cache, Zty, Xty, yty, numeric(0))
+    ev <- .mfrm_reml_eval(cache, ZtXY, Xty, yty, numeric(0))
     vc <- ev$s2e
     dof <- cache$N - cache$p
     V <- matrix(2 * vc^2 / max(1, dof), 1L, 1L)
@@ -499,7 +503,7 @@
       }
     }
   }
-  ev <- .mfrm_reml_eval(cache, Zty, Xty, yty, sqrt(expm1(best$par)))
+  ev <- .mfrm_reml_eval(cache, ZtXY, Xty, yty, sqrt(expm1(best$par)))
   vc <- c(ev$s2u, ev$s2e)
   tot_v <- sum(vc)
   tol_b <- 1e-10 * max(1.0, tot_v)
@@ -516,7 +520,7 @@
         s2e <- th_full[M_tot]
         if (!is.finite(s2e) || s2e <= 0.0) return(NA_real_)
         lam <- sqrt(pmax(0.0, th_full[seq_len(R)]) / s2e)
-        e_i <- .mfrm_reml_eval(cache, Zty, Xty, yty, lam, sigma2_e = s2e)
+        e_i <- .mfrm_reml_eval(cache, ZtXY, Xty, yty, lam, sigma2_e = s2e)
         if (!isTRUE(e_i$ok) || !is.finite(e_i$loglik)) return(NA_real_)
         e_i$loglik
       }
@@ -953,6 +957,7 @@
     Xty <- as.numeric(crossprod(des$X, y_comp))
     yty <- sum(y_comp * y_comp)
     Zty <- if (R > 0L) as.numeric(Matrix::crossprod(cache$Z, y_comp)) else numeric(0)
+    ZtXY <- if (R > 0L) Matrix::solve(cache$chol0, cbind(cache$ZtX, Zty), system = "P")
     ll_max <- object$reml_loglik + (cache$N - cache$p) * log(zscore$scale)
     cutoff <- 0.5 * stats::qchisq(level, df = 1)
     vc_hat <- vc$Estimate / zscore$scale^2
@@ -979,13 +984,13 @@
       if (idx == M_tot) {
         if (val <= 0) return(-Inf)
         if (R == 0L) {
-          ev <- .mfrm_reml_eval(cache, Zty, Xty, yty, numeric(0), sigma2_e = val)
+          ev <- .mfrm_reml_eval(cache, ZtXY, Xty, yty, numeric(0), sigma2_e = val)
           return(if (isTRUE(ev$ok)) ev$loglik else -Inf)
         }
         start_u <- if (!is.null(env_ws$par)) env_ws$par else pmax(0.0, vc_hat[seq_len(R)])
         obj_u <- function(s2u) {
-          lam <- sqrt(pmax(0.0, s2u) / val)
-          ev <- .mfrm_reml_eval(cache, Zty, Xty, yty, lam, sigma2_e = val)
+          lam <- sqrt(pmax.int(0.0, s2u) / val)
+          ev <- .mfrm_reml_eval(cache, ZtXY, Xty, yty, lam, sigma2_e = val)
           if (!isTRUE(ev$ok) || !is.finite(ev$loglik)) return(1e30)
           -ev$loglik
         }
@@ -1000,9 +1005,9 @@
         if (!is.finite(s2e) || s2e <= 0) return(1e30)
         s2u <- numeric(R)
         s2u[idx] <- val
-        if (length(other_r) > 0L) s2u[other_r] <- pmax(0.0, par[seq_along(other_r)])
-        lam <- sqrt(pmax(0.0, s2u) / s2e)
-        ev <- .mfrm_reml_eval(cache, Zty, Xty, yty, lam, sigma2_e = s2e)
+        if (length(other_r) > 0L) s2u[other_r] <- pmax.int(0.0, par[seq_along(other_r)])
+        lam <- sqrt(pmax.int(0.0, s2u) / s2e)
+        ev <- .mfrm_reml_eval(cache, ZtXY, Xty, yty, lam, sigma2_e = s2e)
         if (!isTRUE(ev$ok) || !is.finite(ev$loglik)) return(1e30)
         -ev$loglik
       }

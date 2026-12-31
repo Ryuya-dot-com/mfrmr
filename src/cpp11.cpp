@@ -188,6 +188,13 @@ extern "C" SEXP _mfrmr_mfrm_cpp_row_predictions(SEXP eta, SEXP steps, SEXP group
   END_CPP11
 }
 // reporting.cpp
+writable::doubles_matrix<> mfrm_cpp_sum_distribution(doubles_matrix<> probs, int ratings);
+extern "C" SEXP _mfrmr_mfrm_cpp_sum_distribution(SEXP probs, SEXP ratings) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(mfrm_cpp_sum_distribution(cpp11::as_cpp<cpp11::decay_t<doubles_matrix<>>>(probs), cpp11::as_cpp<cpp11::decay_t<int>>(ratings)));
+  END_CPP11
+}
+// reporting.cpp
 writable::doubles mfrm_cpp_expected_agreement(list groups, doubles scores, doubles_matrix<> probs);
 extern "C" SEXP _mfrmr_mfrm_cpp_expected_agreement(SEXP groups, SEXP scores, SEXP probs) {
   BEGIN_CPP11
@@ -231,6 +238,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_mfrmr_mfrm_cpp_raju_welch_df",                  (DL_FUNC) &_mfrmr_mfrm_cpp_raju_welch_df,                   5},
     {"_mfrmr_mfrm_cpp_row_predictions",                (DL_FUNC) &_mfrmr_mfrm_cpp_row_predictions,                10},
     {"_mfrmr_mfrm_cpp_rsm_logprob_bundle",             (DL_FUNC) &_mfrmr_mfrm_cpp_rsm_logprob_bundle,              7},
+    {"_mfrmr_mfrm_cpp_sum_distribution",               (DL_FUNC) &_mfrmr_mfrm_cpp_sum_distribution,                2},
     {"_mfrmr_mfrm_cpp_testlet_kernel",                 (DL_FUNC) &_mfrmr_mfrm_cpp_testlet_kernel,                 12},
     {NULL, NULL, 0}
 };

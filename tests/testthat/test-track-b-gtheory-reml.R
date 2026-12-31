@@ -239,3 +239,27 @@ test_that("Workflow g_method = 'auto' selects REML for incomplete/nested fixed f
     expect_identical(ana$gtheory$method_code, "reml")
   }
 })
+
+test_that("repeated REML updates match dense GLS at zero and positive variances", {
+  d <- expand.grid(Person = 1:6, Rater = 1:4)[-c(2, 7, 16), ]
+  X <- cbind(1, seq_len(nrow(d)) %% 3 == 0)
+  y <- with(d, sin(Person * Rater) + Rater / 3)
+  Z <- lapply(d, function(id) Matrix::sparseMatrix(i = seq_along(id), j = id, x = 1))
+  cache <- .mfrm_reml_cache(X, Z)
+  rhs <- Matrix::solve(cache$chol0, cbind(cache$ZtX, as.numeric(Matrix::crossprod(cache$Z, y))),
+                       system = "P")
+  for (v in list(c(.2, 0, .7), c(0, 1.1, .4), c(.5, .3, .9))) {
+    fit <- .mfrm_reml_eval(cache, rhs, crossprod(X, y)[, 1L], sum(y^2),
+                           sqrt(v[1:2] / v[3]), sigma2_e = v[3])
+    V <- v[3] * diag(nrow(d)) + v[1] * outer(d$Person, d$Person, "==") +
+      v[2] * outer(d$Rater, d$Rater, "==")
+    W <- solve(V)
+    H <- crossprod(X, W %*% X)
+    beta <- solve(H, crossprod(X, W %*% y))
+    r <- y - X %*% beta
+    dev <- (nrow(d) - ncol(X)) * log(2 * pi) + determinant(V)$modulus +
+      determinant(H)$modulus + drop(crossprod(r, W %*% r))
+    expect_equal(fit$beta, as.numeric(beta), tolerance = 1e-12)
+    expect_equal(fit$dev, as.numeric(dev), tolerance = 1e-12)
+  }
+})

@@ -1,7 +1,7 @@
 test_that("saved diagnostics and reports recheck precision even if calibration is ready", {
   d <- load_mfrmr_data("example_core")
   fs <- c("Rater", "Criterion")
-  f <- fit_mfrm(d, "Person", fs, "Score", control = list(mml_integration = "fixed", quad_points = 5L))
+  f <- make_five_node_mml("fixed")
   f$person_quadrature_check <- f$person_intervals <- NULL
   expect_true(f$readiness$ready)
   dg <- diagnose_mfrm(f, fit_method = "plugin", mnsq_range = c(.95, 1.05))
@@ -38,7 +38,7 @@ test_that("saved Fair Average tables preserve verified rows, level and transform
   fs <- c("Rater", "Criterion")
   plan <- unique(d[fs])
   plan$Weight <- seq_len(nrow(plan))
-  f <- fit_mfrm(d, "Person", fs, "Score", control = list(mml_integration = "adaptive", quad_points = 5L))
+  f <- make_five_node_mml("adaptive")
   pending <- f$person_quadrature_check$blocked
   expect_true(any(pending) && any(!pending))
   current <- fair_average_table(f, reference_plan = plan, fair_se = TRUE, level = .9,

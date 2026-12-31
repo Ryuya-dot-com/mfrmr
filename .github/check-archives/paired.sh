@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
 # Each period starts a fresh R process and uses the same empty check path.
 set -euo pipefail
-# Both packages are 0.4.27. Use the previous validation commit, verify it
-# before the first period and keep identical archive names in every check.
+# Both versions are 0.4.27. Pin both archives so all runners use the same inputs.
 base=.github/check-archives/baseline/mfrmr_0.4.27.tar.gz
-mkdir -p "$(dirname "$base")"
-git show 9f5bd5740e58fc48c3da9f0b2784829fd66bfe39:.github/check-archives/mfrmr_0.4.27.tar.gz > "$base"
 candidate=$MFRMR_CHECK_ARCHIVE
 out=validation-results/release-check
 series=validation-results/paired
 mkdir -p "$series"
-echo "8ee7ac47ae106c37a7c8f9c1a68c14bbae9256787697538bd5bf450680b605ef  $base" | sha256sum -c -
+echo "febaad68297fc4fff9109d41f9026b0c87a033d976172a1237aae467fad4ec2a  $base" | sha256sum -c -
 echo 'Pair,Period,Role,Exit' > "$series/order.csv"
 check_one() {
   local period=$1 role=$2 archive=$3 code=0

@@ -383,6 +383,8 @@ mfrm_fast::FastControl parse_control_list(const ListFields& ctrl_r, bool single_
     doubles wi(ctrl_r["warm_init"]);
     ctrl.warm_init.assign(wi.begin(), wi.end());
   }
+  ctrl.likelihood_only = ctrl.method_code == 2 && ctrl_r.has("likelihood_only") &&
+      as_cpp<bool>(ctrl_r["likelihood_only"]);
   ctrl.posterior_only = single_fit && ctrl.method_code == 2 && ctrl_r.has("posterior_only") &&
       as_cpp<bool>(ctrl_r["posterior_only"]);
   return ctrl;
@@ -402,6 +404,11 @@ mfrm_fast::FastControl parse_batch_control_list(const ListFields& ctrl_r,
 writable::list pack_fit_output(const mfrm_fast::FastDesignSpec& spec,
                                const mfrm_fast::FastFitOutput& res) {
   using namespace cpp11::literals;
+  if (res.likelihood_only) {
+    return writable::list({"converged"_nm = res.converged,
+                           "loglik"_nm = to_r_double(res.loglik),
+                           "xi_est"_nm = vec_to_r(res.xi_est)});
+  }
   const int F = spec.n_facets;
   const int K = spec.n_cat - 1;
   const int G = spec.n_step_groups;

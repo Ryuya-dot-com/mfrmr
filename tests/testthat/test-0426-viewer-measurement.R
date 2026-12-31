@@ -80,8 +80,7 @@ test_that("viewer shows a hold when steps or conditional probabilities are unava
 test_that("viewer respects calibration failure before showing predictions and residuals", {
   d <- mfrmr_example_core
   facets <- c("Rater", "Criterion")
-  f <- suppressWarnings(fit_mfrm(d, "Person", facets, "Score", method = "MML",
-                                 control = list(maxit = 1L)))
+  f <- make_unconverged_mml()
   expect_error(measurement_viewer$viewer_measurement(f, "category_curves", d[1, facets]),
                "failed calibration")
   qq <- measurement_viewer$viewer_measurement(f, "residual_qq")
