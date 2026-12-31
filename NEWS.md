@@ -2,6 +2,12 @@
 
 Unreleased.
 
+- Testlet models reuse an integral when the design, rating order, scores
+  and weights agree. Each person still contributes to the likelihood.
+- Classification bootstrap refits avoid unused fit diagnostics. The
+  number of replications, quadrature checks and rules for withholding
+  intervals are unchanged.
+
 - MML reuses matching rating patterns while retaining each person's
   likelihood contribution. Profile likelihoods and preliminary MML group
   comparisons avoid computing unused person scores and covariance tables.

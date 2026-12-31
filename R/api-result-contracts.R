@@ -1000,7 +1000,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   fit
 }
 
-.mfrm_eval_quad_step <- function(fit, fine, q, next_q, adaptive_flag, previous = NULL, fresh = FALSE) {
+.mfrm_eval_quad_step <- function(fit, fine, q, next_q, adaptive_flag, previous = NULL, fresh = FALSE, deferred = NULL) {
   coarse_cov <- fit$xi_covariance_model
   fine_cov <- fine$xi_covariance_model
   parameter_delta <- covariance_delta <- standard_error_delta <- Inf
@@ -1054,6 +1054,8 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   # Only an adjacent comparison in this same sequence can reuse the fine
   # predictions. A withheld comparison clears the vector.
   if (!is.null(previous)) previous$expected <- if (!stable) exp_fine
+  if (!is.null(deferred) && stable)
+    fine <- .mfrm_finish_result(fine, deferred, refinement = TRUE)
   fine$quadrature_check <- list(
     orders = c(as.integer(q), as.integer(next_q)),
     selected_order = as.integer(next_q),
@@ -1064,6 +1066,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
     stable = stable,
     status = if (stable) "stable_at_checked_orders" else "quadrature_review_required"
   )
+  if (!is.null(deferred) && !stable) return(fine)
   # Only a just-formatted fit has a current audit. Stable integration
   # adds no hold. Recheck unstable, withheld and externally supplied fits.
   if (fresh && stable && isTRUE(fine$readiness$ready)) {
@@ -1095,7 +1098,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   history <- list()
   previous <- new.env(parent = emptyenv())
   while (2 * as.double(cur$control$quad_points) + 1 <= limit) {
-    cur <- .mfrm_refine_quadrature_once(cur, previous)
+    cur <- .mfrm_refine_quadrature_once(cur, previous, limit)
     history[[length(history) + 1L]] <- cur$quadrature_check
     if (isTRUE(cur$quadrature_check$stable)) break
     if (!isTRUE(adaptive) && !isTRUE(cur$converged)) break
@@ -1163,7 +1166,7 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
 }
 
 # A local quadrature sensitivity check, not a bound on integration error or coverage.
-.mfrm_refine_quadrature_once <- function(fit, previous = NULL) {
+.mfrm_refine_quadrature_once <- function(fit, previous = NULL, limit = 0) {
   q <- fit$control$quad_points
   if (!is.finite(q) || q < 5L || q > (.Machine$integer.max - 1)/2)
     stop("Automatic quadrature requires a valid initial order of at least five.", call. = FALSE)
@@ -1172,10 +1175,17 @@ plot.mfrm_gtheory <- function(x, type = NULL, palette = c("okabe_ito", "viridis"
   control$warm_init <- if (isTRUE(fit$converged) && all(is.finite(fit$xi))) as.double(fit$xi) else numeric(0)
   t0 <- proc.time()[[3L]]
   raw <- mfrm_cpp_fast_fit_spec(fit$encoding, control)
+  # An unstable interior order is immediately superseded. Its predictions,
+  # covariance and posterior moments still enter every adjacent comparison.
+  # A step design needs the full audit before predictions are available.
+  defer <- !is.null(previous) && 2 * as.double(control$quad_points) + 1 <= limit &&
+    isTRUE(raw$converged) && fit$model %in% c("RSM", "PCM") &&
+    is.null(fit$encoding$step_design) && !length(fit$encoding$interaction_meta)
   fine <- .mfrm_format_result(fit$encoding, raw, fit$method, fit$score_method,
     control$xtreme, control, fit$elapsed_sec + proc.time()[[3L]] - t0,
-    refinement = TRUE, cached_audits = .mfrm_quad_cached_audits(fit))
-  .mfrm_eval_quad_step(fit, fine, q, control$quad_points, control$adaptive_quad, previous, fresh = TRUE)
+    refinement = TRUE, cached_audits = .mfrm_quad_cached_audits(fit), defer_inference = defer)
+  .mfrm_eval_quad_step(fit, fine, q, control$quad_points, control$adaptive_quad, previous,
+    fresh = TRUE, deferred = if (defer) raw)
 }
 
 .mfrm_run_quad_sequence_batch <- function(fits_sub, adaptive, limits, initials, threads = 1L) {

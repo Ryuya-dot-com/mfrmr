@@ -1,6 +1,6 @@
 test_that("a point decision, a model screen and a plotted ability interval answer three questions", {
   d <- load_mfrmr_data("example_core")
-  wf <- mfrm_analysis(d, "Person", c("Rater","Criterion"), "Score", cut_scores=list(fair=2.5))
+  wf <- make_core_cut_analysis()
   a <- summary(wf)$decisions
   p <- plot(wf, "persons", draw=FALSE)
   z <- attr(p, "person_decisions")

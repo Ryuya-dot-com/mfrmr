@@ -1105,10 +1105,13 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     extra_mass <- pmf(if (is_testlet) tpars_extra else pars, sums, shift[["additional"]])
     for (i in seq_len(nrow(pop))) {
         p <- extra_mass[, i]
-        wrong <- old_cat != truth[i]
-        wrong_after <- next_cat != truth[i]
-        corrected <- wrong & !wrong_after
-        worsened <- !wrong & wrong_after
+        # Adjacent points in the same true category share both error masks.
+        if (i == 1L || truth[i] != truth[i - 1L]) {
+            wrong <- old_cat != truth[i]
+            wrong_after <- next_cat != truth[i]
+            corrected <- wrong & !wrong_after
+            worsened <- !wrong & wrong_after
+        }
         conditional <- cbind(corrected %*% p, worsened %*% p)
         if (!reduction_only)
             conditional <- cbind(wrong, wrong_after %*% p, conditional, up %*% p, down %*% p,
@@ -1193,14 +1196,21 @@ mfrm_classification_point <- function(theta, offsets, cumulative, score_cuts, op
     if (!is.finite(tab$ErrorReduction))
         return(output("The original expected error reduction is unavailable."))
 
+    # Keep the primary scores for the integration check. Both decision rules
+    # are frozen, so the refits need neither posterior fit indices nor secondary WLEs.
+    refit <- fit
+    refit$control$compute_diagnostics <- FALSE
+    if (identical(fit$score_method, "EAP") && !isTRUE(fit$control$wle_primary))
+        refit$control$compute_wle <- FALSE
+
     # Keep joint draws so a fixed allocation across initial scores can be evaluated.
     one <- function(scores, i) {
-        x <- data.frame(Replicate = i, Converged = FALSE, Ready = FALSE,
-                        ErrorReduction = NA_real_, Reason = "")
+        x <- list2DF(list(Replicate = i, Converged = FALSE, Ready = FALSE,
+                          ErrorReduction = NA_real_, Reason = ""))
         x$Conditional <- I(matrix(NA_real_, 1L, nrow(a$by_score)))
         warnings <- character()
         value <- tryCatch(withCallingHandlers({
-            f <- .mfrm_refit_scores(fit, scores)
+            f <- .mfrm_refit_scores(refit, scores)
             x$Converged <- isTRUE(f$converged)
             x$Ready <- isTRUE(f$readiness$ready)
             if (x$Ready) {

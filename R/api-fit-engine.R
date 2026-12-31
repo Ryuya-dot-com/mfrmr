@@ -119,7 +119,7 @@
          PostOutfitZSTD = d$post_outfit_zstd %||% rep(NA_real_, length(n)))
 }
 
-.mfrm_format_result <- function(enc, raw, method_label, person_score, xtreme, ctrl_list, elapsed_sec = NA_real_, cached_audits = NULL, refinement = FALSE) {
+.mfrm_format_result <- function(enc, raw, method_label, person_score, xtreme, ctrl_list, elapsed_sec = NA_real_, cached_audits = NULL, refinement = FALSE, defer_inference = FALSE) {
     use_wle_primary <- (identical(method_label, "MML") && identical(toupper(person_score), "WLE"))
     p_est <- if (use_wle_primary)
         raw$person_wle
@@ -410,6 +410,15 @@
     } else {
         .mfrm_conditional_location_rank(out)
     }
+    if (defer_inference) return(out)
+    .mfrm_finish_result(out, raw, refinement)
+}
+
+.mfrm_finish_result <- function(out, raw, refinement) {
+    enc <- out$encoding
+    method_label <- out$method
+    ctrl_list <- out$control
+    bias_df <- out$local_bias
     if (identical(method_label, "MML"))
         out$population <- c(out$population, .mfrm_zero_sd_loglik(out))
     out$readiness <- .mfrm_readiness(out)

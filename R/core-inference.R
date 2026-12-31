@@ -673,7 +673,7 @@
 
 .mfrm_readiness <- function(fit) {
   .mfrm_validate_fit(fit)
-  reasons <- .mfrm_calibration_hold(fit)
+  reasons <- held <- .mfrm_calibration_hold(fit)
   if (!is.null(fit$error) && nzchar(fit$error))
     reasons <- c(reasons, "solver_error")
   if (!is.null(fit$quadrature_check) && !isTRUE(fit$quadrature_check$stable))
@@ -724,7 +724,7 @@
   V <- fit$xi_covariance_model
   # Selection withholding removes the inverse after checking the original
   # information. Retain the numerical verdict when re-reading that fit.
-  if ((length(.mfrm_calibration_hold(fit)) || nzchar(.mfrm_record_reason(fit))) &&
+  if ((length(held) || nzchar(.mfrm_record_reason(fit))) &&
       !is.null(fit[["readiness"]]) && all(is.na(V))) {
     reasons <- c(reasons, intersect(fit$readiness$reason_codes, c("structural_information_unavailable",
       "scale_weakly_identified", "population_variance_not_resolved")))
@@ -866,16 +866,9 @@
             med_d <- if (any(!is_sep_lv)) stats::median(delta_f[!is_sep_lv]) else stats::median(delta_f)
             tol_d <- 1e-5 * max(1.0, max(abs(delta_f)))
             off <- abs(delta_f - med_d) > tol_d
-            if (any(off)) {
-              for (k in seq_along(idx_f)) {
-                ii <- idx_f[k]
-                lv <- lvl_pos[k]
-                if (!is.na(lv) && !fixed_rows[ii] && !is_unobs[ii] && isTRUE(off[lv])) {
-                  is_sep[ii] <- TRUE
-                  if (!nzchar(el_reason[ii])) el_reason[ii] <- "boundary_recession_support"
-                }
-              }
-            }
+            hit <- idx_f[!fixed_rows[idx_f] & !unobserved & off[lvl_pos] %in% TRUE]
+            is_sep[hit] <- TRUE
+            el_reason[hit[!nzchar(el_reason[hit])]] <- "boundary_recession_support"
           }
         }
       }
@@ -905,12 +898,9 @@
           centered <- sweep(sub_mat, 2L, med_col, "-")
           bad_ci <- apply(abs(centered), 1L, max) > 1e-6
           hit <- idx_f[ci[ok_ci][bad_ci]]
-          for (ii in hit) {
-            if (!fixed_rows[ii] && !is_unobs[ii]) {
-              is_unid[ii] <- TRUE
-              if (!nzchar(el_reason[ii])) el_reason[ii] <- "rank_unidentified"
-            }
-          }
+          hit <- hit[!fixed_rows[hit] & !is_unobs[hit]]
+          is_unid[hit] <- TRUE
+          el_reason[hit[!nzchar(el_reason[hit])]] <- "rank_unidentified"
         }
       }
     }
@@ -922,27 +912,20 @@
     (!boundary_explained && any(codes %in% boundary_secondary_codes))
   connected <- isTRUE(fit$connectivity$connected)
   step_def <- isTRUE(step_audit$step_rank_deficient)
-  el_status <- character(n_f)
-  for (i in seq_len(n_f)) {
-    if (fixed_rows[i]) {
-      el_status[i] <- "fixed_by_design"
-      if (!nzchar(el_reason[i])) el_reason[i] <- "fixed_by_design"
-    } else if (is_unobs[i]) {
-      el_status[i] <- "unobserved"
-    } else if (is_sep[i]) {
-      el_status[i] <- "boundary_separated"
-    } else if (is_unid[i]) {
-      el_status[i] <- "rank_unidentified"
-    } else if (has_fatal || step_def) {
-      el_status[i] <- "review_required"
-      if (!nzchar(el_reason[i])) el_reason[i] <- if (has_fatal) "global_review_required" else "unobserved_step_category"
-    } else if (isTRUE(readiness$ready)) {
-      el_status[i] <- "ready"
-    } else if (!connected) {
-      el_status[i] <- "within_component_ready"
-    } else {
-      el_status[i] <- "locally_identified"
-    }
+  # Apply the more specific statuses last. Keep the first reason
+  # established by the support, separation and rank checks.
+  review <- has_fatal || step_def
+  default <- if (review) "review_required" else if (isTRUE(readiness$ready)) "ready" else
+    if (connected) "locally_identified" else "within_component_ready"
+  el_status <- rep(default, n_f)
+  el_status[is_unid] <- "rank_unidentified"
+  el_status[is_sep] <- "boundary_separated"
+  el_status[is_unobs] <- "unobserved"
+  el_status[fixed_rows] <- "fixed_by_design"
+  el_reason[fixed_rows & !nzchar(el_reason)] <- "fixed_by_design"
+  if (review) {
+    review_reason <- if (has_fatal) "global_review_required" else "unobserved_step_category"
+    el_reason[el_status == "review_required" & !nzchar(el_reason)] <- review_reason
   }
 
   n_sub <- max(1L, as.integer(fit$connectivity$n_subsets %||% 1L))
@@ -993,9 +976,9 @@
   mstate <- if ("MeasureState" %in% names(pt)) pt$MeasureState else rep("interior", n_p)
   p_status <- rep(if (isTRUE(readiness$ready)) "ready" else "locally_identified", n_p)
   p_reason <- rep("", n_p)
-  if (has_fatal || step_def) {
+  if (review) {
     p_status[] <- "review_required"
-    p_reason[] <- if (has_fatal) "global_review_required" else "unobserved_step_category"
+    p_reason[] <- review_reason
   } else {
     p_status[p_iso_only] <- "exposed_only_to_isolated_elements"
     p_reason[p_iso_only] <- "exposed_only_to_isolated_elements"

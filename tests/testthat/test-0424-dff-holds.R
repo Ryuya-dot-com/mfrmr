@@ -29,12 +29,10 @@ test_that("DFF withholds group precision with its test, including on a saved res
 })
 
 test_that("a repeated-rating hold precedes purification for both split estimators", {
-  d <- load_mfrmr_data("example_core")
-  d$Form <- LETTERS[1L + as.integer(sub("P", "", d$Person)) %% 3L]
-  i <- d$Rater == "R01" & d$Form == "A"
-  d$Score[i] <- pmin(4L, d$Score[i] + 1L)
+  setup <- make_shifted_dff_setup()
+  d <- setup$data
+  f <- setup$fit
   fs <- c("Rater", "Criterion")
-  f <- fit_mfrm(d, "Person", fs, "Score")
   for (method in c("cml_lrt", "mml_lrt")) for (ng in 2:3) {
     run <- function(repeated, purify) analyze_dff(f, "Rater", "Form", method = method,
       reference = if (ng == 2L) "A", focal = if (ng == 2L) "B", repeated = repeated, purify = purify)

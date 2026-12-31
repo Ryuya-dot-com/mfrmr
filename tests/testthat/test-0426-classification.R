@@ -119,3 +119,45 @@ test_that("known halo blocks independent calibration resampling but retains the 
   expect_identical(x$additional$marginal$SourceRecordHold, "local_dependence")
   expect_identical(y$additional$marginal$SourceRecordHold, "")
 })
+
+test_that("automatic refinement preserves checks across fixed and adaptive orders", {
+  d <- load_mfrmr_data("example_core")
+  run <- function(rule) suppressWarnings(fit_mfrm(d, "Person", c("Rater", "Criterion"),
+    "Score", population_sd = 2, mml_integration = rule, quad_points = 5L))
+  auto <- run("auto")
+  expect_true(length(auto$quadrature_check$fixed_history) > 1L)
+  expect_true(auto$quadrature_check$stable)
+  # Recompute every intermediate result with full inference, even if discarded.
+  manual <- run("fixed")
+  for (step in auto$quadrature_check$fixed_history) {
+    manual <- .mfrm_refine_quadrature_once(manual)
+    expect_identical(step, manual$quadrature_check)
+  }
+  expect_false(manual$quadrature_check$stable)
+  expect_false(manual$readiness$ready)
+  reference <- .mfrm_run_quad_sequence(manual, adaptive = TRUE, limit = 255, initial = 5L)
+  expect_identical(auto$quadrature_check$history, reference$quadrature_check$history)
+  for (k in c("population", "person", "facets", "steps", "readiness", "xi_covariance_model"))
+    expect_identical(auto[[k]], reference[[k]])
+})
+
+test_that("a WLE pilot keeps primary scores and full diagnostics across bootstrap draws", {
+  d <- load_mfrmr_data("example_core")
+  facets <- c("Rater", "Criterion")
+  fit <- fit_mfrm(d, "Person", facets, "Score", person_score = "WLE")
+  pilot <- unserialize(serialize(fit, NULL))
+  a <- unique(d[d$Rater == "R01", facets])
+  b <- transform(a, Rater = "R02")
+  run <- function(f, reps = 0L) classification_table(f, a, additional_plan = b,
+    score_cuts = 6, combined_score_cuts = 12,
+    theta = c(-1, -.5, .5, -1), theta_weights = rep(.25, 4),
+    calibration_reps = reps, calibration_seed = 41L)$additional
+  expect_warning(x <- run(fit, 2L), "4000 usable")
+  expect_identical(fit, pilot)
+  d$Score <- simulate(fit, ability = "population", seed = 41L)[[1L]]
+  full <- fit_mfrm(d, "Person", facets, "Score", person_score = "WLE",
+                   rating_min = 1, rating_max = 4)
+  expected <- run(full)
+  expect_equal(x$calibration$replicates$ErrorReduction[1], expected$marginal$ErrorReduction)
+  expect_equal(unname(x$calibration$by_score[1, ]), expected$by_score$ErrorReduction)
+})

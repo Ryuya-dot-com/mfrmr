@@ -320,3 +320,30 @@ test_that("testlet gradients retain the design of every weighted rating after ro
   )
   expect_identical(evaluate(1:5), evaluate(c(5L, 3L, 2L, 1L, 4L)))
 })
+
+test_that("repeated testlets share likelihoods and scores only for matching rating weights", {
+  grid <- expand.grid(Criterion = 1:3, Rater = 1:2, Person = 1:4)
+  rules <- lapply(list(q0 = 7L, q1 = 11L, q2 = 3L), .testlet_gauss_hermite)
+  for (k in c(1L, 2L, 4L, 8L)) {
+    grid$Score <- with(grid, (Criterion + 3L * Rater + 6L * (Person %% 2L)) %% (k + 1L))
+    prep <- .testlet_prepare_data(grid, testlet = "Rater", facets = c("Rater", "Criterion"),
+                                 rating_min = 0L, rating_max = k)
+    # The first and third persons have equal scores but one different weight.
+    prep$csr$entry_weight <- rep(c(.5, 1.25, 1), length.out = nrow(grid))
+    prep$csr$entry_weight[1L] <- .75
+    lay <- .testlet_param_layout(prep)
+    par <- sin(seq_len(lay$n_par)) / 5
+    par[c(lay$idx_v1, lay$idx_vth)] <- c(.35, .9)
+    # Distinct row indices force independent integration of the same ratings.
+    single <- prep
+    i <- prep$csr$entry_design + 1L
+    single$design_X <- prep$design_X[i, , drop = FALSE]
+    single$design_offset <- prep$design_offset[i]
+    single$design_step_group <- prep$design_step_group[i]
+    single$csr$entry_design <- seq_along(i) - 1L
+    for (gradient in c(FALSE, TRUE)) {
+      expect_identical(.testlet_eval_objective(prep, lay, par, rules, gradient),
+                       .testlet_eval_objective(single, lay, par, rules, gradient))
+    }
+  }
+})

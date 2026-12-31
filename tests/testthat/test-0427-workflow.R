@@ -170,8 +170,7 @@ test_that("a G-study before measurement checks the rubric on rows complete for i
 })
 
 test_that("extracting a saved workflow leaves decisions to the current reporting or plot rule", {
-  d <- load_mfrmr_data("example_core")
-  w <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score", cut_scores = list(fair = 2.5))
+  w <- make_core_cut_analysis()
   w <- unserialize(serialize(w, NULL))
   w$diagnostics$decisions$PassCount <- -1L
   w$diagnostics$min_obs_for_decision <- 99L

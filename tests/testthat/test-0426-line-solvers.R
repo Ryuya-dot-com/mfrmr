@@ -352,3 +352,26 @@ test_that("adaptive posterior means agree with direct weighted integration", {
   expect_true(fit$converged)
   expect_equal(fit$person_eap[c(2, 7, 12)], ref, tolerance = 1e-10)
 })
+
+test_that("shared posterior totals retain repeated ratings and the full covariance", {
+  d <- expand.grid(Person = 1:24, Task = 1:3, Occasion = 1:2)
+  d <- subset(d, !(Task == 2 & Person %% 3 == 0))
+  d$Score <- with(d, (Person * Task + Occasion + Person %/% 4L) %% 4L)
+  e <- .mfrm_encode_dataset(d, "Person", "Task", "Score",
+    repeated_ratings = "independent", method_in = "MML")
+  ctrl <- list(method_code = 2L, quad_points = 15L)
+  a <- mfrm_cpp_fast_fit_spec(e, ctrl)
+  expect_true(a$converged)
+  # A zero-weight rating forces the general weighted accumulation.
+  for (key in c("person0", "score0", "step_group0")) e[[key]] <- c(e[[key]], e[[key]][1L])
+  e$facet_mat0 <- rbind(e$facet_mat0, e$facet_mat0[1L, , drop = FALSE])
+  e$weight <- c(e$weight, 0)
+  e$n_obs <- e$n_obs + 1L
+  b <- mfrm_cpp_fast_fit_spec(e, ctrl)
+  fields <- c("iterations", "converged", "loglik", "max_abs_grad", "xi_est",
+              "person_eap", "person_psd", "xi_info", "xi_cov_model", "xi_cov_sandwich")
+  expect_true(all(fields %in% names(a)) && all(fields %in% names(b)))
+  expect_identical(a[fields], b[fields])
+  ctrl$compute_diagnostics <- FALSE
+  expect_identical(b[fields], mfrm_cpp_fast_fit_spec(e, ctrl)[fields])
+})

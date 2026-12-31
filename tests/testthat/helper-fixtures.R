@@ -203,6 +203,32 @@ make_core_analysis <- function() {
   .mfrmr_test_cache$core_analysis
 }
 
+make_core_cut_analysis <- function() {
+  if (is.null(.mfrmr_test_cache$core_cut_analysis)) {
+    .mfrmr_test_cache$core_cut_analysis <- mfrm_analysis(load_mfrmr_data("example_core"),
+      "Person", c("Rater", "Criterion"), "Score", cut_scores = list(fair = 2.5))
+  }
+  .mfrmr_test_cache$core_cut_analysis
+}
+
+shifted_dff_data <- function() {
+  d <- load_mfrmr_data("example_core")
+  d$Form <- LETTERS[1L + as.integer(sub("P", "", d$Person)) %% 3L]
+  i <- d$Rater == "R01" & d$Form == "A"
+  d$Score[i] <- pmin(4L, d$Score[i] + 1L)
+  d
+}
+
+# Only the unsplit calibration is shared. Each group comparison fits its own splits.
+make_shifted_dff_setup <- function() {
+  if (is.null(.mfrmr_test_cache$shifted_dff)) {
+    d <- shifted_dff_data()
+    .mfrmr_test_cache$shifted_dff <- list(data = d,
+      fit = fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score"))
+  }
+  .mfrmr_test_cache$shifted_dff
+}
+
 # Share the loaded code only. testServer creates a fresh session each time.
 # Tests that instrument the server environment must build a separate app.
 make_viewer_server <- function() {

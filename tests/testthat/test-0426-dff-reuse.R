@@ -1,11 +1,3 @@
-shifted_dff_data <- function() {
-  d <- load_mfrmr_data("example_core")
-  d$Form <- LETTERS[1L + as.integer(sub("P", "", d$Person)) %% 3L]
-  i <- d$Rater == "R01" & d$Form == "A"
-  d$Score[i] <- pmin(4L, d$Score[i] + 1L)
-  d
-}
-
 # Each quadrature order needs the common fit and one fit per distinct split.
 counted_dff <- function(fit, ..., splits) {
   single <- mfrmr:::mfrm_cpp_fast_fit_spec
@@ -32,8 +24,9 @@ counted_dff <- function(fit, ..., splits) {
 }
 
 test_that("CML reuses two successive splits only within the selected group assignment", {
-  d <- shifted_dff_data()
-  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  setup <- make_shifted_dff_setup()
+  d <- setup$data
+  f <- setup$fit
   # Four single splits, three pairs containing R01 and two triples containing R01 and R04.
   run <- function(data) counted_dff(f, data = data, method = "cml_lrt", reference = "A",
                                     focal = "B", purify = TRUE, splits = 9L)

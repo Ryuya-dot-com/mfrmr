@@ -31,40 +31,26 @@ simulate_drift_panel <- function(seed = 20261122L, J_per_wave = 25L, K = 4L,
   steps_true <- steps_true - mean(steps_true)
   crit_true <- c(C1 = -0.45, C2 = 0.05, C3 = 0.40)
 
-  rows <- list()
-  idx <- 0L
-  for (w in seq_len(Tn)) {
-    p_wave <- persons[((w - 1L) * J_per_wave + 1L):(w * J_per_wave)]
-    if (bridge_n > 0L && w > 1L) {
-      p_wave <- unique(c(persons[seq_len(bridge_n)], p_wave))
-    }
-    for (p in p_wave) {
-      # Assign 4 raters per person-wave in balanced cyclic blocks
-      p_num <- match(p, persons)
-      r_sel <- ((p_num + w + 0:3) %% R) + 1L
-      for (r in r_sel) {
-        idx <- idx + 1L
-        cr <- names(crit_true)[((idx - 1L) %% length(crit_true)) + 1L]
-        f_off <- if (with_facets) crit_true[[cr]] else 0
-        eta <- theta[[p]] - beta_true[r, w] - f_off
-        g_vec <- c(0, cumsum(steps_true))
-        lp <- D * ((0:(K - 1L)) * eta - g_vec)
-        pr <- exp(lp - max(lp))
-        pr <- pr / sum(pr)
-        sc <- sample.int(K, size = 1L, prob = pr)
-        rows[[idx]] <- data.frame(
-          Person = p,
-          Rater = raters[r],
-          Wave = waves[w],
-          Criterion = cr,
-          Score = sc,
-          stringsAsFactors = FALSE
-        )
-      }
-    }
-  }
+  # Preserve wave, person and rater order, including one draw per rating.
+  by_wave <- lapply(seq_len(Tn), function(w) {
+    p <- ((w - 1L) * J_per_wave + 1L):(w * J_per_wave)
+    if (bridge_n > 0L && w > 1L) p <- unique(c(seq_len(bridge_n), p))
+    rep(p, each = 4L)
+  })
+  p <- unlist(by_wave, use.names = FALSE)
+  w <- rep.int(seq_len(Tn), lengths(by_wave))
+  r <- ((p + w + 0:3) %% R) + 1L
+  cr <- rep_len(names(crit_true), length(p))
+  eta <- theta[p] - beta_true[cbind(r, w)] - if (with_facets) crit_true[cr] else 0
+  g_vec <- c(0, cumsum(steps_true))
+  score <- vapply(eta, function(x) {
+    lp <- D * ((0:(K - 1L)) * x - g_vec)
+    pr <- exp(lp - max(lp))
+    sample.int(K, size = 1L, prob = pr / sum(pr))
+  }, integer(1), USE.NAMES = FALSE)
   list(
-    data = do.call(rbind, rows),
+    data = data.frame(Person = persons[p], Rater = raters[r], Wave = waves[w],
+                      Criterion = cr, Score = score, stringsAsFactors = FALSE),
     theta = theta,
     beta_true = beta_true,
     steps_true = steps_true,

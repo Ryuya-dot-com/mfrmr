@@ -1835,6 +1835,20 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
                       cell_mean.data() + base, y});
     }
   }
+  // Only the first cell with a given panel and weights needs a
+  // posterior total. Keep repeated observations in their original order.
+  std::vector<int> post_start, post_cells;
+  if (unit_rows && !has_slopes && n_xi > 0) {
+    post_start.reserve(P + 1);
+    post_start.push_back(0);
+    for (int p = 0; p < P; ++p) {
+      for (int j = spec.p_row_ptr[p]; j < spec.p_row_ptr[p + 1]; ++j) {
+        const int cid = obs_cell_id[spec.p_obs_idx[j]];
+        if (weight_rep[cid] == cid) post_cells.push_back(cid);
+      }
+      post_start.push_back(static_cast<int>(post_cells.size()));
+    }
+  }
   // Match full responses only when the order, cells (including population
   // row), weights and scores all agree. Keep each person's contribution.
   std::vector<int> response_rep, response_slot;
@@ -2439,7 +2453,12 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
 
         if (ctrl.posterior_only) continue;
         if (!person_scores_out) {
-          if (n_xi > 0) {
+          if (!post_start.empty()) {
+            for (int j = post_start[p]; j < post_start[p + 1]; ++j) {
+              double* cw = cell_w_post.data() + static_cast<size_t>(post_cells[j]) * Q;
+              for (int q = 0; q < Q; ++q) cw[q] += W_q[q];
+            }
+          } else if (n_xi > 0) {
             for (int loc = 0; loc < m_obs_p; ++loc) {
               int i = spec.p_obs_idx[static_cast<size_t>(beg + loc)];
               double w = spec.weight[static_cast<size_t>(i)];
@@ -3352,7 +3371,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       ctrl.whexact, out.person_diag, out.facet_diag, alpha_ptr);
 
   // Posterior-integrated MML fit indices (TAM::msq.itemfit quadrature expectation over P(theta | y_p))
-  {
+  if (ctrl.compute_diagnostics) {
     std::vector<double> mu_fin(static_cast<size_t>(P), 0.0);
     if (dX > 0 && static_cast<int>(out.pop_beta.size()) == dX) {
       for (int p = 0; p < P; ++p) {
