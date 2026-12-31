@@ -4728,14 +4728,16 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
           }
           double sum_exp = 0.0;
           for (int k = 0; k < categories; ++k) {
-            const double ev = std::exp(logw_buf[static_cast<size_t>(k)] - rmax);
+            const double centered = logw_buf[k] - rmax;
+            logw_buf[k] = centered;
+            const double ev = centered == 0.0 ? 1.0 : std::exp(centered);
             prob_buf[static_cast<size_t>(k)] = ev;
             sum_exp += ev;
           }
           const double lsum = std::log(sum_exp);
           for (int k = 0; k < categories; ++k) {
             cell_logp[(static_cast<size_t>(d) * categories + k) * n_mr + imr] =
-              (logw_buf[static_cast<size_t>(k)] - rmax) - lsum;
+              logw_buf[k] - lsum;
           }
           if (gradient) {
             double mn = 0.0;
@@ -5074,18 +5076,27 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
 
               double r_bar = 0.0;
               if (ns == 3) {
-                // Accumulate independent scores together, in the original
-                // node order for each score. Share weights in pairs.
+                // Keep the paired reductions for complete groups of eight nodes.
+                // Fusing the long loops can change multiply-add rounding.
                 const double* pg = cell_pgeq.data() + static_cast<size_t>(d) * ns * n_mr;
                 const double i0 = y >= 1, i1 = y >= 2, i2 = y >= 3;
                 double s0 = 0.0, s1 = 0.0, s2 = 0.0;
-                for (size_t imr = 0; imr < n_mr; ++imr) {
+                const size_t full = n_mr - n_mr % 8;
+                for (size_t imr = 0; imr < full; ++imr) {
                   const double wt = w_mr[imr];
                   r_bar += wt * (yd - mn_src[imr]);
                   s0 += wt * (pg[imr] - i0);
                 }
-                for (size_t imr = 0; imr < n_mr; ++imr) {
+                for (size_t imr = 0; imr < full; ++imr) {
                   const double wt = w_mr[imr];
+                  s1 += wt * (pg[n_mr + imr] - i1);
+                  s2 += wt * (pg[2 * n_mr + imr] - i2);
+                }
+                // Finish short grids and any partial group in one pass.
+                for (size_t imr = full; imr < n_mr; ++imr) {
+                  const double wt = w_mr[imr];
+                  r_bar += wt * (yd - mn_src[imr]);
+                  s0 += wt * (pg[imr] - i0);
                   s1 += wt * (pg[n_mr + imr] - i1);
                   s2 += wt * (pg[2 * n_mr + imr] - i2);
                 }

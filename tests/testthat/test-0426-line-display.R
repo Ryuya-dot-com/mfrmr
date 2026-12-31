@@ -67,11 +67,7 @@ test_that("DFF row and axis labels reflect the same matched-score subtraction", 
 })
 
 test_that("reference ladders cannot expose withheld GMFRM slopes", {
-  d <- load_mfrmr_data("example_core")
-  d$Score[d$Rater == "R01" & d$Score == 1] <- 2
-  f <- suppressWarnings(fit_mfrm(d, "Person", c("Rater","Criterion"), "Score",
-    model = "GMFRM", step_facet = "Rater", slope_facet = "Rater",
-    rating_min = 1, rating_max = 4))
+  f <- make_unidentified_slopes()
   expect_true(any(f$steps$Identified))
   labels <- format_mfrm_table(f, "slopes", engine = "data.frame")
   expect_true(all(grepl("Fitted discrimination", labels$Scale)))

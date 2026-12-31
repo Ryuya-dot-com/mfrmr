@@ -35,8 +35,7 @@ test_that("rater and pathway plots hide absolute locations when one level moves 
 })
 
 test_that("paired fit segments use the same endpoints as the plotted symbols", {
-  d <- load_mfrmr_data("example_core")
-  w <- mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score")
+  w <- make_core_analysis()
   r <- subset(w$fit$facets, Facet == "Rater")
   expect_true(any(abs(r$PostInfitMnSq - r$InfitMnSq) > .01))
   for (t in c("raters", "pathway")) {
@@ -50,9 +49,7 @@ test_that("paired fit segments use the same endpoints as the plotted symbols", {
 })
 
 test_that("both-basis displays retain the calibration hold without optional notes", {
-  d <- load_mfrmr_data("example_core")
-  f <- suppressWarnings(fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
-                                 control = list(maxit = 1L)))
+  f <- make_unconverged_mml()
   expect_false(f$converged)
   p <- plot(f, "pathway", fit_method = "both")
   expect_match(p$labels$caption, "Calibration failed")

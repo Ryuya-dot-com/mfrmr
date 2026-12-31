@@ -18,9 +18,7 @@ test_that("Wright map points and annotations respect the reportable origin", {
 })
 
 test_that("failed calibration cannot screen raters on the Wright map", {
-  d <- load_mfrmr_data("example_core")
-  f <- suppressWarnings(fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
-                                 control = list(maxit = 1L)))
+  f <- make_unconverged_mml()
   expect_false(f$converged)
   expect_warning(p <- plot(f, "wright", rater_display = "infit"), "screening withheld")
   expect_match(p$labels$caption, "Calibration failed")
@@ -31,8 +29,7 @@ test_that("failed calibration cannot screen raters on the Wright map", {
 })
 
 test_that("Wright overlays reject lost settings before printing and preserve a shared ruler", {
-  d <- load_mfrmr_data("example_core")
-  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  f <- make_core_mml()
   expect_error(plot(f, "wright", person_group = "Group", person_display = "dots"), "person_group")
   expect_error(plot(f, "wright", person_group = "Group", person_fill = "fair_average"), "constant")
   expect_error(plot(f, "wright", density_overlay = TRUE, person_fill = "fair_average"), "constant")

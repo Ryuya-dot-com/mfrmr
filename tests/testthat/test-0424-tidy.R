@@ -1,7 +1,7 @@
 test_that("all calibration facets are returned with or without a workflow", {
   d <- load_mfrmr_data("example_core")
   fs <- c("Rater", "Criterion")
-  w <- mfrm_analysis(d, "Person", fs, "Score")
+  w <- make_core_analysis()
   expect_message(all <- tidy(w), "all facets")
   expect_identical(all, tidy(w$fit))
   expect_equal(nrow(all), 8)

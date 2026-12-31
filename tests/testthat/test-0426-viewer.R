@@ -135,8 +135,7 @@ test_that("the viewer separates shared work and saves only the current contrast"
   x <- mfrmr_example_core
   x$Take <- ifelse(x$Rater %in% c("R01", "R02"), "a", "b")
   utils::write.csv(x, path, row.names = FALSE)
-  app <- mfrmr_viewer(run = FALSE)
-  shiny::testServer(app$serverFuncSource(), {
+  shiny::testServer(make_viewer_server(), {
     session$setInputs(source = "csv", file = data.frame(datapath = path),
                       person = "Person", score = "Score", facets = c("Rater", "Criterion"),
                       lo = 1, hi = 4, model = "RSM", method = "MML", judge = "Rater", work = "Take")
@@ -169,8 +168,7 @@ test_that("the viewer separates shared work and saves only the current contrast"
 
 test_that("design, plots and a selected bias analysis travel together", {
   skip_if_not_installed("shiny", minimum_version = "1.7.0")
-  app <- mfrmr_viewer(run = FALSE)
-  shiny::testServer(app$serverFuncSource(), {
+  shiny::testServer(make_viewer_server(), {
     session$setInputs(source = "sample", person = "Person", score = "Score",
                       facets = c("Rater", "Criterion"), lo = 1, hi = 4,
                       model = "RSM", method = "MML")
@@ -227,9 +225,8 @@ test_that("facet choices show input variation and preserve literal column names"
 
 test_that("listed grades retain missingness and unused categories without inferring a scale", {
   skip_if_not_installed("shiny", minimum_version = "1.7.0")
-  app <- mfrmr_viewer(run = FALSE)
   local({
-    plan <- environment(app$serverFuncSource())$plan
+    plan <- environment(make_viewer_server())$plan
     x <- data.frame(unit = c("01","1","1","2","2"), marker = "a",
                     grade = c("0.30","0.30000000000000004","1.5","99.0",""))
     prep <- function(grades = "0.3, 1, 1.5", missing = "99") {
@@ -256,8 +253,7 @@ test_that("a decimal CSV, its displays and the replay use the same ordered rubri
   d$Score <- (d$Score + 1) / 2
   path <- tempfile(fileext = ".csv")
   utils::write.csv(d, path, row.names = FALSE)
-  app <- mfrmr_viewer(run = FALSE)
-  shiny::testServer(app$serverFuncSource(), {
+  shiny::testServer(make_viewer_server(), {
     session$setInputs(source="csv", file=data.frame(datapath=path), person="Person",
                       score="Score", facets=c("Rater","Criterion"), model="RSM", method="MML",
                       scale="integers", lo=1, hi=4)
@@ -293,8 +289,7 @@ test_that("a decimal CSV, its displays and the replay use the same ordered rubri
 
 test_that("practice data, guidance and downloads follow the selected example", {
   skip_if_not_installed("shiny", minimum_version = "1.7.0")
-  app <- mfrmr_viewer(run = FALSE)
-  shiny::testServer(app$serverFuncSource(), {
+  shiny::testServer(make_viewer_server(), {
     session$setInputs(source = "sample", person = "Person", score = "Score",
                       facets = c("Rater", "Criterion"), model = "RSM", method = "MML",
                       lo = 1, hi = 4)

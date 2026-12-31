@@ -16,8 +16,7 @@ test_that("an optional reference weight never matches a facet name by prefix", {
 })
 
 test_that("a failed calibration cannot leak Fair scores through fitted-person prediction", {
-  d <- load_mfrmr_data("example_core")
-  f <- suppressWarnings(fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", control = list(maxit = 1L)))
+  f <- make_unconverged_mml()
   expect_false(f$converged)
   expect_true(all(is.na(format_mfrm_table(f, "fit", engine = "data.frame")$FairM)))
   expect_warning(y <- predict(f, type = "fair"), "Calibration failed")

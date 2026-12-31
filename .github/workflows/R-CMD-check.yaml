@@ -67,3 +67,4 @@ jobs:
       cell-id: windows-cran-timing-${{ matrix.pair }}
       cran-timing: true
       manual-only: ${{ inputs.manual_only }}
+      pair: ${{ matrix.pair }}

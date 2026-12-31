@@ -22,9 +22,7 @@ test_that("agreement follows the scorer across fitted and saved objects", {
 })
 
 test_that("failed calibrations retain observations but withhold adjusted scores in every table", {
-  d <- load_mfrmr_data("example_core")
-  f <- suppressWarnings(fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
-                                 control = list(maxit = 1L)))
+  f <- make_unconverged_mml()
   expect_false(f$converged)
   expect_warning(a <- fair_average_table(f), "Calibration failed")
   for (s in c(list(a$stacked), a$raw_by_facet)) {
@@ -34,7 +32,7 @@ test_that("failed calibrations retain observations but withhold adjusted scores 
   }
   expect_output(print(a), "Calibration requires review")
   expect_true(all(is.na(format_mfrm_table(a, engine = "data.frame")$FairM)))
-  b <- fair_average_table(fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score"))
+  b <- fair_average_table(make_core_mml())
   expect_true(all(is.finite(b$stacked$FairM)))
   b$readiness <- NULL
   b$stacked$InferenceReason <- NULL

@@ -1,7 +1,7 @@
 test_that("unknown facet names cannot silently shrink a set of requested anchors or tables", {
   d <- load_mfrmr_data("example_core")
   facets <- c("Rater", "Criterion")
-  f <- fit_mfrm(d, "Person", facets, "Score")
+  f <- make_core_mml()
   typo <- c("Rtaer", "Criterion", "Taks")
   expect_error(make_anchor_table(f, typo, include_person = TRUE), "Rtaer.*Taks")
   for (policy in c("error", "warn", "silent"))
@@ -49,7 +49,7 @@ test_that("baseline missing marks propagate independently of the rubric represen
 test_that("linking resolves model settings before matching and preserves explicit scoring controls", {
   d <- load_mfrmr_data("example_core")
   facets <- c("Rater", "Criterion")
-  base <- fit_mfrm(d, "Person", facets, "Score")
+  base <- make_core_mml()
   d$wt <- as.numeric(seq_len(nrow(d)) > 12)
   link <- function(...) anchor_to_baseline(d, base, "Person", facets, "Score", "Rater", ...)$fit
   expect_warning(direct <- link(method = "CML", model = "PCM", step_facet = "Criterion",

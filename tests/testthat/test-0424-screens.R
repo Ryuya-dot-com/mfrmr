@@ -57,8 +57,7 @@ test_that("either mean square and the joint fit rule retain distinct denominator
 })
 
 test_that("person fit distinguishes a failed calculation from a requested omission", {
-  d <- load_mfrmr_data("example_core")
-  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  f <- make_core_mml()
   expect_identical(diagnose_mfrm(f)$person_fit_status, "computed")
   skip <- diagnose_mfrm(f, include_person_fit = FALSE)
   expect_identical(summary(skip)$person_fit_status, "not_requested")

@@ -45,17 +45,17 @@
     if (is.numeric(v)) return(.mfrm_report_number(v, digits))
     ifelse(is.na(v), "NA", as.character(v))
   }
-  escape_cell <- function(x) vapply(x, function(value) {
-    value <- gsub("[\r\n]+", " ", value)
-    chars <- strsplit(value, "", fixed = TRUE)[[1L]]
-    paste(ifelse(chars %in% c("\\", "|"), paste0("\\", chars), chars), collapse = "")
-  }, character(1), USE.NAMES = FALSE)
-  cols <- lapply(d, function(x) escape_cell(fmt_col(x)))
+  escape_cell <- function(x) {
+    x <- gsub("[\r\n]+", " ", x)
+    x <- gsub("\\", "\\\\", x, fixed = TRUE)
+    gsub("|", "\\|", x, fixed = TRUE)
+  }
+  cols <- lapply(d, function(x) escape_cell(fmt_col(x)[seq_len(nrow(d))]))
   hdr <- paste0("| ", paste(escape_cell(names(d)), collapse = " | "), " |")
   sep <- paste0("| ", paste(rep("---", ncol(d)), collapse = " | "), " |")
-  rows <- vapply(seq_len(nrow(d)), function(i) {
-    paste0("| ", paste(vapply(cols, `[`, character(1), i), collapse = " | "), " |")
-  }, character(1))
+  rows <- if (length(cols)) {
+    paste0("| ", do.call(paste, c(unname(cols), list(sep = " | "))), " |")
+  } else rep("|  |", nrow(d))
   paste(c(hdr, sep, rows), collapse = "\n")
 }
 
@@ -77,7 +77,6 @@
 .tidymfrm_escape_markdown_html <- function(x) {
   esc <- function(s) gsub("<", "&lt;", gsub("&", "&amp;", s, fixed = TRUE), fixed = TRUE)
   escape_line <- function(ln) {
-    if (grepl("^\\|", ln)) return(esc(ln))
     m <- gregexpr("(?<!`)(`+)(?!`)[^\n]*?(?<!`)\\1(?!`)", ln, perl = TRUE)
     s <- regmatches(ln, m)[[1L]]
     if (!length(s)) return(esc(ln))
@@ -87,7 +86,10 @@
   vapply(x, function(doc) {
     lines <- strsplit(doc, "\n", fixed = TRUE)[[1L]]
     if (!length(lines)) return("")
-    paste(vapply(lines, escape_line, character(1), USE.NAMES = FALSE), collapse = "\n")
+    code <- !startsWith(lines, "|") & grepl("`", lines, fixed = TRUE)
+    lines[!code] <- esc(lines[!code])
+    lines[code] <- vapply(lines[code], escape_line, character(1), USE.NAMES = FALSE)
+    paste(lines, collapse = "\n")
   }, character(1), USE.NAMES = FALSE)
 }
 
@@ -132,6 +134,7 @@
     paste0("<code>", .tidymfrm_escape_html(inner), "</code>")
   }
   inline_fmt <- function(s) {
+    if (!grepl("`", s, fixed = TRUE)) return(fmt_text(s))
     m <- gregexpr("(?<!`)(`+)(?!`)[^\n]*?(?<!`)\\1(?!`)", s, perl = TRUE)
     codes <- regmatches(s, m)[[1L]]
     if (!length(codes)) return(fmt_text(s))
@@ -148,11 +151,11 @@
       flush_list()
       cells <- .tidymfrm_md_table_cells(ln)
       if (!in_table) {
-        out <- c(out, "<table><thead><tr>", paste0("<th>", vapply(cells, .tidymfrm_escape_html, character(1)), "</th>", collapse = ""), "</tr></thead><tbody>")
+        out <- c(out, "<table><thead><tr>", paste0("<th>", .tidymfrm_escape_html(cells), "</th>", collapse = ""), "</tr></thead><tbody>")
         in_table <- TRUE
         if (i + 1L <= n && grepl("^\\|\\s*---", lines[i + 1L])) i <- i + 1L
       } else {
-        out <- c(out, "<tr>", paste0("<td>", vapply(cells, .tidymfrm_escape_html, character(1)), "</td>", collapse = ""), "</tr>")
+        out <- c(out, "<tr>", paste0("<td>", .tidymfrm_escape_html(cells), "</td>", collapse = ""), "</tr>")
       }
     } else {
       flush_table()

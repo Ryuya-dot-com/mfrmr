@@ -61,10 +61,10 @@ jobs:
           # This branch tests one source archive on every platform.
           paths=(. ':(exclude).github' ':(exclude).gitignore')
           source_id=$(git ls-files --stage -z -- "${paths[@]}" | git hash-object --stdin)
-          test "$source_id" = 67974279f8ecbc9173ec71914591876715eeec7f
+          test "$source_id" = 1962b97c2f73d1297d759e0536460a4157d24f87
           git diff --quiet HEAD -- "${paths[@]}"
           archive=.github/check-archives/mfrmr_0.4.27.tar.gz
-          expected=8ee7ac47ae106c37a7c8f9c1a68c14bbae9256787697538bd5bf450680b605ef
+          expected=64a5bc38d1ac7bbe53940df6cffb547d72ada4d7f712ba14139419465b361714
           if command -v sha256sum >/dev/null; then
             echo "$expected  $archive" | sha256sum -c -
           else
@@ -276,7 +276,6 @@ jobs:
           out=validation-results/release-check
           mkdir -p "$out/profile"
           base="$out/paired/1"
-          if (( PAIR % 2 == 0 )); then base="$out/paired/2"; fi
           order="baseline candidate"
           if (( PAIR % 2 == 0 )); then order="candidate baseline"; fi
           for role in $order; do
@@ -288,7 +287,7 @@ jobs:
 
           scratch=$(mktemp -d)
           Rscript --vanilla .github/check-archives/profile-engines.R "$PAIR" prepare \
-            "$base/check/mfrmr.Rcheck" "$base/mfrmr_0.4.26.tar.gz" "$out/profile" "$scratch"
+            "$base/check/mfrmr.Rcheck" "$base/mfrmr_0.4.27.tar.gz" "$out/profile" "$scratch"
           for role in $order; do
             dir="$out"
             if [[ $role == baseline ]]; then dir="$base"; fi
@@ -357,9 +356,7 @@ jobs:
           root <- "validation-results/release-check"
           series <- file.path(root, "paired")
           runs <- read.csv(file.path(series, "order.csv"))
-          odd <- as.integer(Sys.getenv("PAIR")) %% 2L == 1L
-          roles <- if (odd) c("baseline", "candidate", "candidate", "baseline") else
-            c("candidate", "baseline", "baseline", "candidate")
+          roles <- c("baseline", "candidate", "candidate", "baseline")
           stopifnot(identical(runs$Period, 1:4), all(runs$Pair == as.integer(Sys.getenv("PAIR"))),
                     identical(runs$Role, roles))
           sha <- function(f) digest::digest(file = f, algo = "sha256", serialize = FALSE)
@@ -367,11 +364,11 @@ jobs:
           for (i in 1:4) {
             path <- if (i == match("candidate", roles)) root else file.path(series, i)
             old <- runs$Role[i] == "baseline"
-            id <- if (old) "cdb16316e62dcf186338eb1878a0a13481bf52fda203d9aa1ffcf34dbfac98c9" else Sys.getenv("EXPECTED_ARCHIVE_SHA256")
+            id <- if (old) "8ee7ac47ae106c37a7c8f9c1a68c14bbae9256787697538bd5bf450680b605ef" else Sys.getenv("EXPECTED_ARCHIVE_SHA256")
             r <- readRDS(file.path(path, "release-check-receipt.rds"))
             t <- readRDS(file.path(path, "check-timing.rds"))
             stopifnot(r$SourceTarballSHA256 == id, t$TarballSHA256 == id,
-                      r$PackageVersion == (if (old) "0.4.26" else "0.4.27"),
+                      r$PackageVersion == "0.4.27",
                       sha(file.path(path, paste0("mfrmr_", r$PackageVersion, ".tar.gz"))) == id,
                       sha(file.path(path, "check/mfrmr.Rcheck/00check.log")) == r$CheckLogSHA256,
                       r$CandidateGitCommit == Sys.getenv("GITHUB_SHA"), t$Commit == r$CandidateGitCommit,
@@ -383,4 +380,10 @@ jobs:
             cat("Period", i, runs$Role[i], "exit", runs$Exit[i], "notes", r$Notes,
                 "upper", t$Timing$CheckElapsedUpper, "passed", passed[i], "\n")
           }
-          stopifnot(all(passed))
+          # Keep the existing clean-check gate and also require every
+          # candidate period to finish below the requested threshold.
+          upper <- vapply(c(root, file.path(series, "3")), function(path)
+            readRDS(file.path(path, "check-timing.rds"))$Timing$CheckElapsedUpper, 0)
+          cat("Candidate upper seconds:", upper, "at most 420:", upper <= 420,
+              "under 480:", upper < 480, "\n")
+          stopifnot(all(passed), all(upper < 480))

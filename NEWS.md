@@ -2,6 +2,14 @@
 
 Unreleased.
 
+- Conditional estimation now follows only partial totals that can reach
+  an observed score. It stores the symmetric information matrix once per
+  partial total and computes derivatives at accepted steps.
+- Repeated MML fits reuse standard normal quadrature rules. Testlet
+  estimation, generalizability studies, person fit and report tables
+  also avoid repeated work. Scoring rules and quadrature orders are
+  unchanged.
+
 - CML group screens check how many people inform the comparison before
   testing or purifying. Missing numeric group labels are excluded. CML
   comparisons show how BIC rankings depend on the sample size used.

@@ -138,6 +138,43 @@ make_core_mml <- function() {
   .mfrmr_test_cache$core_mml
 }
 
+make_unconverged_mml <- function() {
+  if (is.null(.mfrmr_test_cache$unconverged_mml)) {
+    .mfrmr_test_cache$unconverged_mml <- suppressWarnings(fit_mfrm(
+      load_mfrmr_data("example_core"), "Person", c("Rater", "Criterion"), "Score",
+      control = list(maxit = 1L)))
+  }
+  .mfrmr_test_cache$unconverged_mml
+}
+
+make_unidentified_slopes <- function() {
+  if (is.null(.mfrmr_test_cache$unidentified_slopes)) {
+    d <- load_mfrmr_data("example_core")
+    d$Score[d$Rater == "R01" & d$Score == 1] <- 2
+    .mfrmr_test_cache$unidentified_slopes <- suppressWarnings(fit_mfrm(
+      d, "Person", c("Rater", "Criterion"), "Score", model = "GMFRM",
+      step_facet = "Rater", slope_facet = "Rater", rating_min = 1, rating_max = 4))
+  }
+  .mfrmr_test_cache$unidentified_slopes
+}
+
+make_core_analysis <- function() {
+  if (is.null(.mfrmr_test_cache$core_analysis)) {
+    .mfrmr_test_cache$core_analysis <- mfrm_analysis(load_mfrmr_data("example_core"),
+      "Person", c("Rater", "Criterion"), "Score")
+  }
+  .mfrmr_test_cache$core_analysis
+}
+
+# Share the loaded code only. testServer creates a fresh session each time.
+# Tests that instrument the server environment must build a separate app.
+make_viewer_server <- function() {
+  if (is.null(.mfrmr_test_cache$viewer_server)) {
+    .mfrmr_test_cache$viewer_server <- mfrmr_viewer(run = FALSE)$serverFuncSource()
+  }
+  .mfrmr_test_cache$viewer_server
+}
+
 make_rater_testlet <- function(dataset) {
   key <- paste0("rater_testlet_", dataset)
   if (is.null(.mfrmr_test_cache[[key]])) {

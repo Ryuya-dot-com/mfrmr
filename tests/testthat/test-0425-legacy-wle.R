@@ -12,8 +12,7 @@ test_that("a missing WLE status cannot restore uncertainty after a weight review
 })
 
 test_that("recorded WLEs without convergence flags differ from uncomputed scores", {
-  d <- load_mfrmr_data("example_core")
-  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  f <- make_core_mml()
   f$person$WLEStatus[1:2] <- NA_character_
   f$person[2, c("WLE", "WLE_SE")] <- NA_real_
   p <- predict(f, type = "wle")

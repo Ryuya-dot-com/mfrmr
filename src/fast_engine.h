@@ -243,9 +243,11 @@ inline void mml_normal_grid(int order, std::vector<double>& nodes,
   struct Rule {
     std::vector<double> nodes, log_weights;
   };
-  // Keep the coarse and refined orders across fits on this thread. Larger
-  // user-specified rules still work without retaining their storage.
-  static thread_local Rule recent[2];
+  // Automatic refinement visits 31, 63, 127 and 255 nodes in succession,
+  // then may switch to adaptive integration. Keep two such sequences per
+  // thread. At most 8 * 511 pairs of doubles, with no data from any fit.
+  constexpr int capacity = 8;
+  static thread_local Rule recent[capacity];
   static thread_local int next = 0;
   for (const auto& rule : recent) {
     if (static_cast<int>(rule.nodes.size()) == order) {
@@ -258,7 +260,7 @@ inline void mml_normal_grid(int order, std::vector<double>& nodes,
   gauss_hermite_normal(order, nodes, weights, log_weights);
   if (order <= 511) {
     recent[next] = {nodes, log_weights};
-    next = 1 - next;
+    next = (next + 1) % capacity;
   }
 }
 

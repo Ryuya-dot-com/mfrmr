@@ -28,7 +28,7 @@ test_that("deferred workflow updates dispatch on the original workflow expressio
 test_that("refitting keeps fixed anchors but clears their separate benchmark comparison", {
   d <- load_mfrmr_data("example_core")
   facets <- c("Rater", "Criterion")
-  baseline <- fit_mfrm(d, "Person", facets, "Score")
+  baseline <- make_core_mml()
   linked <- anchor_to_baseline(d, baseline, "Person", facets, "Score", anchor_facets = "Rater",
                                drift_reference = data.frame(Facet = "Rater", Level = "R01"))
   wf <- mfrm_workflow(d, "Person", facets, "Score", fit = linked)

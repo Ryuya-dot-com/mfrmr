@@ -1,6 +1,6 @@
 test_that("Reading an old workflow preserves the recorded version or its absence", {
   d <- load_mfrmr_data("example_core")
-  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  f <- make_core_mml()
   wf <- mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score", fit = f)
   wf$fit$provenance$manifest["calibration_mfrmr"] <- wf$fit$package_version <- "0.4.15"
   wf <- unserialize(serialize(wf, NULL))

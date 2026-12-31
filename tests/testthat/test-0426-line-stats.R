@@ -137,7 +137,7 @@ test_that("task-only designs and non-syntactic plan labels preserve G and Phi", 
 
 test_that("simulation checks duplicate IDs and ability columns before extracting rows", {
   d <- load_mfrmr_data("example_core")
-  f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score")
+  f <- make_core_mml()
   copy <- function(name) {
     x <- d
     x$theta <- 0

@@ -2,7 +2,7 @@ test_that("G-study constraints and projection rules cannot be silently ignored",
   d <- load_mfrmr_data("example_core")
   fs <- c("Rater", "Criterion")
   grid <- data.frame(Rater = 2L, Criterion = 4L)
-  w <- mfrm_analysis(d, "Person", fs, "Score")
+  w <- make_core_analysis()
   g <- function(method, ...) mfrm_g_study(d, score = "Score", facets = fs, method = method, ...)
   for (m in c("anova", "minque0", "urgenova", "reml"))
     expect_error(g(m, rater = "Typo"), "either")

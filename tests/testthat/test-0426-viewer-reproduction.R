@@ -8,7 +8,7 @@ test_that("the report and reruns preserve the entire input, plan and sequence", 
   d$Unused <- "002 <A&B>"
   utils::write.csv(d, ratings_path, row.names = FALSE, na = "")
   utils::write.csv(mfrmr_example_operational_design, plan_path, row.names = FALSE)
-  shiny::testServer(mfrmr_viewer(run = FALSE)$serverFuncSource(), {
+  shiny::testServer(make_viewer_server(), {
     session$setInputs(source = "csv", file = data.frame(datapath = ratings_path),
       person = "Person", score = "Score", facets = c("Rater", "Criterion"), missing = "99",
       lo = 1, hi = 4, model = "RSM", method = "MML", use_plan = TRUE)
@@ -54,7 +54,7 @@ test_that("the report and reruns preserve the entire input, plan and sequence", 
 
 test_that("kept contrasts preserve supported and withheld results without stale selections", {
   skip_if_not_installed("shiny", minimum_version = "1.7.0")
-  shiny::testServer(mfrmr_viewer(run = FALSE)$serverFuncSource(), {
+  shiny::testServer(make_viewer_server(), {
     session$setInputs(source = "sample", example = "split", person = "Person", score = "Score",
       facets = c("Rater", "Criterion"), lo = 1, hi = 4, model = "RSM", method = "MML")
     session$setInputs(fit_example = 1L)

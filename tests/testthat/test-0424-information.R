@@ -51,8 +51,7 @@ test_that("two-facet category panels identify fitted pairs and retain their prob
   z <- subset(fig$data, Theta == 0)
   expect_equal(z$Probability, unname(pred[cbind(match(z$ScaleLevel, labels),
                                                 match(z$Category, colnames(pred)))]))
-  bad <- suppressWarnings(fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
-                                    control = list(maxit = 1L)))
+  bad <- make_unconverged_mml()
   expect_false(bad$converged)
   expect_error(plot(bad, "steps"), "failed calibration")
   expect_error(plot(bad, "category_curves", newdata = cells), "failed calibration")

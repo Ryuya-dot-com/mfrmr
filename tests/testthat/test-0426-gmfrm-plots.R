@@ -46,11 +46,7 @@ test_that("GMFRM plots compare slopes within facets and show only available inte
 })
 
 test_that("unidentified discrimination has a visible hold in static and HTML plots", {
-  d <- load_mfrmr_data("example_core")
-  d$Score[d$Rater == "R01" & d$Score == 1] <- 2
-  f <- suppressWarnings(fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
-    model = "GMFRM", step_facet = "Rater", slope_facet = "Rater",
-    rating_min = 1, rating_max = 4))
+  f <- make_unidentified_slopes()
   p <- plot(f, "slopes")
   expect_match(p$labels$caption, "unobserved_step_category")
   expect_false(any(grepl("95%", c(p$labels$x, p$labels$caption))))

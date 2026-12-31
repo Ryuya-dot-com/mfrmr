@@ -64,43 +64,33 @@ compute_person_fit_indices <- function(diagnostics, fit = NULL) {
     valid_probability <- is.finite(obs$PrObserved) & obs$PrObserved > 0 & obs$PrObserved <= 1
     log_p <- rep(NA_real_, nrow(obs))
     log_p[valid_probability] <- log(obs$PrObserved[valid_probability])
-    agg <- by(data.frame(log_p = log_p, e_logp = obs$ItemEntropy, var_logp = obs$ItemVarLogP, stringsAsFactors = FALSE),
-        obs$Person, function(d) {
-            ok <- is.finite(d$log_p) & is.finite(d$e_logp) & is.finite(d$var_logp) & d$var_logp >= 0
-            total <- nrow(d)
-            n <- sum(ok)
-            if (n < total) {
-                return(c(TotalN = total, N = n, UnavailableN = total - n, LogLik = NA_real_, lz = NA_real_))
-            }
-            ll <- sum(d$log_p)
-            e_ll <- sum(d$e_logp)
-            var_ll <- sum(d$var_logp)
-            lz_val <- if (is.finite(var_ll) && var_ll > 0)
-                (ll - e_ll)/sqrt(var_ll)
-            else NA_real_
-            c(TotalN = total, N = n, UnavailableN = 0, LogLik = ll, lz = lz_val)
-        })
-    out <- do.call(rbind, lapply(agg, function(x) as.data.frame(t(x))))
-    out$Person <- rownames(out)
-    rownames(out) <- NULL
-    out <- out[, c("Person", "TotalN", "N", "UnavailableN", "LogLik", "lz"), drop = FALSE]
-    out$N <- as.integer(out$N)
-    out$TotalN <- as.integer(out$TotalN)
-    out$UnavailableN <- as.integer(out$UnavailableN)
+    # Keep sum() in observation order, without materializing a data frame per person.
+    rows <- split(seq_len(nrow(obs)), obs$Person)
+    entropy <- obs$ItemEntropy
+    variance <- obs$ItemVarLogP
+    ok <- is.finite(log_p) & is.finite(entropy) & is.finite(variance) & variance >= 0
+    total <- lengths(rows, use.names = FALSE)
+    n <- vapply(rows, function(i) sum(ok[i]), integer(1), USE.NAMES = FALSE)
+    ll <- lz <- rep(NA_real_, length(rows))
+    for (k in which(n == total)) {
+        i <- rows[[k]]
+        ll[k] <- sum(log_p[i])
+        var_ll <- sum(variance[i])
+        if (is.finite(var_ll) && var_ll > 0)
+            lz[k] <- (ll[k] - sum(entropy[i]))/sqrt(var_ll)
+    }
+    out <- data.frame(Person = names(rows), TotalN = total, N = n, UnavailableN = total - n,
+                      LogLik = ll, lz = lz, stringsAsFactors = FALSE)
     out$lz_status <- ifelse(out$UnavailableN > 0L, "incomplete_observation_terms", ifelse(is.finite(out$lz),
         "computed", "insufficient_variance"))
     hold <- .mfrm_person_fit_hold(fit)
     numerical_ready <- is.null(fit) || isTRUE(fit$converged)
-    lz_star_tbl <- compute_snijders_lz_star(obs, out$Person, fit = if (numerical_ready && !length(hold))
+    lz_star_tbl <- compute_snijders_lz_star(obs, rows, log_p, fit = if (numerical_ready && !length(hold))
         fit
     else NULL)
     if (!numerical_ready)
         lz_star_tbl$lz_star_status[] <- "fit_not_converged"
-    lz_idx <- match(out$Person, lz_star_tbl$Person)
-    out$lz_star <- lz_star_tbl$lz_star[lz_idx]
-    out$lz_star_status <- lz_star_tbl$lz_star_status[lz_idx]
-    out$lz_star_c <- lz_star_tbl$lz_star_c[lz_idx]
-    out$lz_star_variance <- lz_star_tbl$lz_star_variance[lz_idx]
+    out <- cbind(out, lz_star_tbl)
     out <- add_person_fit_reporting_columns(out, hold)
     out <- out[, c("Person", "TotalN", "N", "UnavailableN", "LogLik", "lz", "lz_status", "lz_star", "lz_star_status",
         "lz_star_c", "lz_star_variance", "lz_flag_5pct", "lz_flag_1pct", "lz_star_flag_5pct", "lz_star_flag_1pct",
@@ -333,8 +323,8 @@ print.mfrm_person_fit_indices <- function(x, ...) {
     invisible(x)
 }
 
-compute_snijders_lz_star <- function(obs, persons, fit = NULL) {
-    empty <- data.frame(Person = as.character(persons), lz_star = NA_real_, lz_star_status = "fit_required",
+compute_snijders_lz_star <- function(obs, rows, log_p, fit = NULL) {
+    empty <- data.frame(lz_star = rep(NA_real_, length(rows)), lz_star_status = "fit_required",
         lz_star_c = NA_real_, lz_star_variance = NA_real_, stringsAsFactors = FALSE)
     if (is.null(fit)) {
         return(empty)
@@ -375,56 +365,45 @@ compute_snijders_lz_star <- function(obs, persons, fit = NULL) {
         empty$lz_star_status <- "diagnostics_missing_snijders_terms"
         return(empty)
     }
-    valid_probability <- is.finite(obs$PrObserved) & obs$PrObserved > 0 & obs$PrObserved <= 1
-    log_p <- rep(NA_real_, nrow(obs))
-    log_p[valid_probability] <- log(obs$PrObserved[valid_probability])
-    obs$.WCentered <- log_p - obs$ItemEntropy
-    obs$Person <- as.character(obs$Person)
-    rows <- split(obs, obs$Person)
-    out <- empty
-    fixed <- .mfrm_person_fit_fixed(fit, persons)
-    out$lz_star_status[fixed] <- "not_applicable_fixed_anchor"
+    centered <- log_p - obs$ItemEntropy
+    ok <- is.finite(centered) & is.finite(obs$ItemVarLogP) & obs$ItemVarLogP >= 0 &
+        is.finite(obs$ItemLogPScoreCov) & is.finite(obs$ScoreInformation) & obs$ScoreInformation >= 0 &
+        is.finite(obs$ObservedScoreDerivative)
+    status <- empty$lz_star_status
+    statistic <- correction <- variance <- empty$lz_star
+    fixed <- .mfrm_person_fit_fixed(fit, names(rows))
+    status[fixed] <- "not_applicable_fixed_anchor"
     for (i in which(!fixed)) {
-        person <- as.character(persons[i])
-        d <- rows[[person]]
-        if (is.null(d) || nrow(d) == 0L) {
-            out$lz_star_status[i] <- "insufficient_information"
+        ix <- rows[[i]]
+        if (!all(ok[ix])) {
+            status[i] <- "incomplete_observation_terms"
             next
         }
-        ok <- is.finite(d$.WCentered) & is.finite(d$ItemVarLogP) & d$ItemVarLogP >= 0 & is.finite(d$ItemLogPScoreCov) &
-            is.finite(d$ScoreInformation) & d$ScoreInformation >= 0 & is.finite(d$ObservedScoreDerivative)
-        if (any(!ok)) {
-            out$lz_star_status[i] <- "incomplete_observation_terms"
+        if ("PersonMeasure" %in% names(obs) && any(!is.finite(obs$PersonMeasure[ix]))) {
+            status[i] <- "nonfinite_person_estimate"
             next
         }
-        if ("PersonMeasure" %in% names(d) && any(!is.finite(d$PersonMeasure))) {
-            out$lz_star_status[i] <- "nonfinite_person_estimate"
-            next
-        }
-        info_total <- sum(d$ScoreInformation)
-        cov_total <- sum(d$ItemLogPScoreCov)
-        var_logp_total <- sum(d$ItemVarLogP)
+        info_total <- sum(obs$ScoreInformation[ix])
+        cov_total <- sum(obs$ItemLogPScoreCov[ix])
+        var_logp_total <- sum(obs$ItemVarLogP[ix])
         if (!is.finite(info_total) || info_total <= 0 || !is.finite(var_logp_total) || var_logp_total <=
             0) {
-            out$lz_star_status[i] <- "insufficient_information"
+            status[i] <- "insufficient_information"
             next
         }
-        c_n <- cov_total/info_total
-        corrected_var <- var_logp_total - (cov_total^2/info_total)
-        if (!is.finite(corrected_var) || corrected_var <= sqrt(.Machine$double.eps)) {
-            out$lz_star_status[i] <- "insufficient_information"
-            out$lz_star_c[i] <- c_n
-            out$lz_star_variance[i] <- corrected_var
+        correction[i] <- cov_total/info_total
+        variance[i] <- var_logp_total - (cov_total^2/info_total)
+        if (!is.finite(variance[i]) || variance[i] <= sqrt(.Machine$double.eps)) {
+            status[i] <- "insufficient_information"
             next
         }
-        centered_loglik <- sum(d$.WCentered)
-        score_sum <- sum(d$ObservedScoreDerivative)
-        out$lz_star[i] <- (centered_loglik - c_n * score_sum)/sqrt(corrected_var)
-        out$lz_star_status[i] <- "computed_jml_conditional_calibration"
-        out$lz_star_c[i] <- c_n
-        out$lz_star_variance[i] <- corrected_var
+        centered_loglik <- sum(centered[ix])
+        score_sum <- sum(obs$ObservedScoreDerivative[ix])
+        statistic[i] <- (centered_loglik - correction[i] * score_sum)/sqrt(variance[i])
+        status[i] <- "computed_jml_conditional_calibration"
     }
-    out
+    data.frame(lz_star = statistic, lz_star_status = status, lz_star_c = correction,
+               lz_star_variance = variance, stringsAsFactors = FALSE)
 }
 
 # Both engines return a data frame; keep the earlier $table accessor for callers.

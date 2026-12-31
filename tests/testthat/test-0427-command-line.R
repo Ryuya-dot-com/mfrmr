@@ -53,7 +53,7 @@ test_that("R compares nested models on the same ratings and checks estimator sen
 
 test_that("the downloaded R script supplies the baseline and ratings for follow-up fits", {
   skip_if_not_installed("shiny", minimum_version = "1.7.0")
-  shiny::testServer(mfrmr_viewer(run = FALSE)$serverFuncSource(), {
+  shiny::testServer(make_viewer_server(), {
     session$setInputs(source = "sample", example = "core", person = "Person", score = "Score",
                       facets = c("Rater", "Criterion"), lo = 1, hi = 4, model = "RSM", method = "MML")
     session$setInputs(fit_example = 1L)

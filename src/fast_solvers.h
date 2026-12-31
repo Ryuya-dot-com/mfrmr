@@ -945,7 +945,8 @@ inline void solve_jml(const FastDesignSpec& spec, const StructuralMap& smap,
   std::vector<int> act_xi_cols;
   act_xi_cols.reserve(64);
 
-  double cur_nll = eval_nll_only(theta_act, xi);
+  // The first Newton pass also computes the likelihood at the initial point.
+  double cur_nll = ctrl.maxit > 0 ? 0.0 : eval_nll_only(theta_act, xi);
   double max_grad = 1.0;
   int iter_used = 0;
 
@@ -3660,6 +3661,7 @@ inline void solve_cml(const FastDesignSpec& spec, const StructuralMap& smap,
   }
 
   struct CmlRosterGroup {
+    int lowest, highest;
     std::vector<int> roster;
     std::vector<double> s_counts;
   };
@@ -3698,12 +3700,14 @@ inline void solve_cml(const FastDesignSpec& spec, const StructuralMap& smap,
     if (it == roster_map.end()) {
       gid = static_cast<int>(groups.size());
       roster_map[roster] = gid;
-      CmlRosterGroup grp;
+      CmlRosterGroup grp{total_s, total_s, {}, {}};
       grp.roster = roster;
       grp.s_counts.assign(static_cast<size_t>(max_s + 1), 0.0);
       groups.push_back(std::move(grp));
     } else {
       gid = it->second;
+      groups[gid].lowest = std::min(groups[gid].lowest, total_s);
+      groups[gid].highest = std::max(groups[gid].highest, total_s);
     }
     groups[static_cast<size_t>(gid)].s_counts[static_cast<size_t>(total_s)] += 1.0;
   }
@@ -3711,9 +3715,14 @@ inline void solve_cml(const FastDesignSpec& spec, const StructuralMap& smap,
   auto eval_cml = [&](const std::vector<double>& xi_v,
                       std::vector<double>& grad,
                       std::vector<double>* H_out) -> double {
-    grad.assign(static_cast<size_t>(n_xi), 0.0);
-    for (int j = 0; j < n_xi; ++j) grad[static_cast<size_t>(j)] = -t_obs[static_cast<size_t>(j)];
-    if (H_out) H_out->assign(static_cast<size_t>(n_xi) * n_xi, 0.0);
+    // The line search only needs log normalizers. Derivatives are
+    // evaluated once the step is accepted.
+    const size_t triangle = static_cast<size_t>(n_xi) * (n_xi + 1) / 2;
+    if (H_out) {
+      grad.resize(n_xi);
+      for (int j = 0; j < n_xi; ++j) grad[j] = -t_obs[j];
+      H_out->assign(static_cast<size_t>(n_xi) * n_xi, 0.0);
+    }
     double nll = -const_obs_offset;
     for (int j = 0; j < n_xi; ++j) nll -= t_obs[static_cast<size_t>(j)] * xi_v[static_cast<size_t>(j)];
 
@@ -3739,19 +3748,23 @@ inline void solve_cml(const FastDesignSpec& spec, const StructuralMap& smap,
 
     for (const auto& grp : groups) {
       logz.assign(1, 0.0);
-      means.assign(static_cast<size_t>(std::max(1, n_xi)), 0.0);
-      if (H_out) covs.assign(static_cast<size_t>(std::max(1, n_xi)) * std::max(1, n_xi), 0.0);
+      if (H_out) means.assign(n_xi, 0.0);
+      if (H_out) covs.assign(triangle, 0.0);
+      int remaining = static_cast<int>(grp.s_counts.size()) - 1;
 
       for (int cid : grp.roster) {
         const auto& cf = cells[static_cast<size_t>(cid)];
         const auto& eta_c = cell_eta[static_cast<size_t>(cid)];
         int prev_nz = static_cast<int>(logz.size());
-        int nz = prev_nz + cf.K_g;
+        // Partial sums can only increase by 0..remaining. Gaps in
+        // category support are still handled by the log-scale recurrence.
+        remaining -= cf.K_g;
+        int nz = std::min(prev_nz + cf.K_g, grp.highest + 1);
         next_logz.assign(static_cast<size_t>(nz), -kInf);
-        next_means.assign(static_cast<size_t>(nz) * std::max(1, n_xi), 0.0);
-        if (H_out) next_covs.assign(static_cast<size_t>(nz) * std::max(1, n_xi) * std::max(1, n_xi), 0.0);
+        if (H_out) next_means.assign(static_cast<size_t>(nz) * n_xi, 0.0);
+        if (H_out) next_covs.assign(static_cast<size_t>(nz) * triangle, 0.0);
 
-        for (int s = 0; s < nz; ++s) {
+        for (int s = std::max(0, grp.lowest - remaining); s < nz; ++s) {
           int k_min = std::max(0, s - prev_nz + 1);
           int k_max = std::min(cf.K_g, s);
           int len_k = k_max - k_min + 1;
@@ -3774,39 +3787,37 @@ inline void solve_cml(const FastDesignSpec& spec, const StructuralMap& smap,
             sw += w_k[static_cast<size_t>(h)];
           }
           next_logz[static_cast<size_t>(s)] = peak + std::log(sw);
+          if (!H_out || n_xi == 0) continue;
           double inv_sw = 1.0 / sw;
           for (int h = 0; h < len_k; ++h) w_k[static_cast<size_t>(h)] *= inv_sw;
 
-          if (n_xi > 0) {
-            double* mu_s = next_means.data() + static_cast<size_t>(s) * n_xi;
-            for (int h = 0; h < len_k; ++h) {
-              int ks = k_min + h;
-              int from = s - ks;
-              const double* m_from = means.data() + static_cast<size_t>(from) * n_xi;
-              const double* x_row = cf.X.data() + static_cast<size_t>(ks) * n_xi;
-              double* cm_row = cand_mu.data() + static_cast<size_t>(h) * n_xi;
-              double wh = w_k[static_cast<size_t>(h)];
-              for (int j = 0; j < n_xi; ++j) {
-                double cval = m_from[j] + x_row[j];
-                cm_row[j] = cval;
-                mu_s[j] += wh * cval;
-              }
+          double* mu_s = next_means.data() + static_cast<size_t>(s) * n_xi;
+          for (int h = 0; h < len_k; ++h) {
+            int ks = k_min + h;
+            int from = s - ks;
+            const double* m_from = means.data() + static_cast<size_t>(from) * n_xi;
+            const double* x_row = cf.X.data() + static_cast<size_t>(ks) * n_xi;
+            double* cm_row = cand_mu.data() + static_cast<size_t>(h) * n_xi;
+            double wh = w_k[static_cast<size_t>(h)];
+            for (int j = 0; j < n_xi; ++j) {
+              double cval = m_from[j] + x_row[j];
+              cm_row[j] = cval;
+              mu_s[j] += wh * cval;
             }
-            if (H_out) {
-              double* cov_s = next_covs.data() + static_cast<size_t>(s) * n_xi * n_xi;
-              for (int h = 0; h < len_k; ++h) {
-                double wh = w_k[static_cast<size_t>(h)];
-                if (wh <= 0.0) continue;
-                int ks = k_min + h;
-                int from = s - ks;
-                const double* cm_row = cand_mu.data() + static_cast<size_t>(h) * n_xi;
-                const double* cov_from = covs.data() + static_cast<size_t>(from) * n_xi * n_xi;
-                for (int a = 0; a < n_xi; ++a) {
-                  double da = cm_row[a] - mu_s[a];
-                  for (int b = 0; b <= a; ++b) {
-                    cov_s[a * n_xi + b] += wh * (da * (cm_row[b] - mu_s[b]) + cov_from[a * n_xi + b]);
-                  }
-                }
+          }
+          double* cov_s = next_covs.data() + static_cast<size_t>(s) * triangle;
+          for (int h = 0; h < len_k; ++h) {
+            double wh = w_k[static_cast<size_t>(h)];
+            if (wh <= 0.0) continue;
+            int ks = k_min + h;
+            int from = s - ks;
+            const double* cm_row = cand_mu.data() + static_cast<size_t>(h) * n_xi;
+            const double* cov_from = covs.data() + static_cast<size_t>(from) * triangle;
+            for (int a = 0; a < n_xi; ++a) {
+              double da = cm_row[a] - mu_s[a];
+              const size_t row = static_cast<size_t>(a) * (a + 1) / 2;
+              for (int b = 0; b <= a; ++b) {
+                cov_s[row + b] += wh * (da * (cm_row[b] - mu_s[b]) + cov_from[row + b]);
               }
             }
           }
@@ -3816,18 +3827,18 @@ inline void solve_cml(const FastDesignSpec& spec, const StructuralMap& smap,
         if (H_out) covs.swap(next_covs);
       }
 
-      for (size_t s = 0; s < grp.s_counts.size(); ++s) {
+      for (int s = grp.lowest; s <= grp.highest; ++s) {
         double cnt = grp.s_counts[s];
         if (cnt <= 0.0) continue;
         if (!std::isfinite(logz[s])) return kInf;
         nll += cnt * logz[s];
-        for (int j = 0; j < n_xi; ++j) grad[static_cast<size_t>(j)] += cnt * means[s * n_xi + j];
-        if (H_out) {
-          const double* cov_s = covs.data() + s * n_xi * n_xi;
-          for (int a = 0; a < n_xi; ++a) {
-            for (int b = 0; b <= a; ++b) {
-              (*H_out)[static_cast<size_t>(a) * n_xi + b] += cnt * cov_s[a * n_xi + b];
-            }
+        if (!H_out || n_xi == 0) continue;
+        for (int j = 0; j < n_xi; ++j) grad[static_cast<size_t>(j)] += cnt * means[static_cast<size_t>(s) * n_xi + j];
+        const double* cov_s = covs.data() + s * triangle;
+        for (int a = 0; a < n_xi; ++a) {
+          const size_t row = static_cast<size_t>(a) * (a + 1) / 2;
+          for (int b = 0; b <= a; ++b) {
+            (*H_out)[static_cast<size_t>(a) * n_xi + b] += cnt * cov_s[row + b];
           }
         }
       }

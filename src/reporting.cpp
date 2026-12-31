@@ -164,26 +164,47 @@ writable::doubles_matrix<> mfrm_cpp_centered_trace(
       cpp11::stop("Empty Henderson group.");
   }
   writable::doubles_matrix<> out(k, k);
-  std::vector<double> first, cells;
   const double* v = REAL(V);
   const double* m = REAL(means);
+  // Centre once, in the same subtraction order even when V is symmetric.
+  std::vector<double> centered(n * n);
+  for (int col = 0; col < n; ++col)
+    for (int row = 0; row < n; ++row)
+      centered[col * n + row] = v[col * n + row] - m[row] - m[col] + grand;
+
+  std::vector<double> first, cells;
+  constexpr int block = 16;
   for (int s = 0; s < k; ++s) {
     cpp11::check_user_interrupt();
     const int levels = sizes[s].size();
-    first.assign(n * levels, 0.0);
-    for (int col = 0; col < n; ++col) {
-      double* dest = first.data() + col * levels;
-      for (int row = 0; row < n; ++row)
-        dest[ids[s][row]] += v[col * n + row] - m[row] - m[col] + grand;
+    const bool identity = levels == n && std::is_sorted(ids[s].begin(), ids[s].end());
+    if (!identity) {
+      first.assign(n * levels, 0.0);
+      for (int col = 0; col < n; ++col) {
+        double* dest = first.data() + col * levels;
+        for (int row = 0; row < n; ++row)
+          dest[ids[s][row]] += centered[col * n + row];
+      }
     }
+    const double* sums = identity ? centered.data() : first.data();
     for (int j = 0; j <= s; ++j) {
       long double total = 0.0;
-      for (int a = 0; a < levels; ++a) {
-        cells.assign(sizes[j].size(), 0.0);
-        for (int col = 0; col < n; ++col)
-          cells[ids[j][col]] += first[col * levels + a];
-        for (size_t b = 0; b < cells.size(); ++b)
-          total += cells[b] * cells[b] / (sizes[s][a] * sizes[j][b]);
+      const int width = sizes[j].size();
+      // Read adjacent levels together, retaining column order within
+      // each cell and row-major order in the final trace.
+      for (int start = 0; start < levels; start += block) {
+        const int count = std::min(block, levels - start);
+        cells.assign(width * count, 0.0);
+        for (int col = 0; col < n; ++col) {
+          double* dest = cells.data() + ids[j][col] * count;
+          const double* src = sums + col * levels + start;
+          for (int a = 0; a < count; ++a) dest[a] += src[a];
+        }
+        for (int a = 0; a < count; ++a)
+          for (int b = 0; b < width; ++b) {
+            const double x = cells[b * count + a];
+            total += x * x / (sizes[s][start + a] * sizes[j][b]);
+          }
       }
       out(s, j) = out(j, s) = 2.0 * static_cast<double>(total);
     }

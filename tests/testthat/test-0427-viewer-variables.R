@@ -1,6 +1,6 @@
 test_that("role review treats other rubric columns as candidates, never as inferred roles", {
   skip_if_not_installed("shiny", minimum_version = "1.7.0")
-  v <- environment(mfrmr_viewer(run = FALSE)$serverFuncSource())
+  v <- environment(make_viewer_server())
   x <- data.frame(ID = c("01", "02", "03", "04"), Rater = c("01", "02"),
                   Accuracy = c("1", "1.5", "2", "2"), Fluency = c("1.5", "99.0", "", "2"),
                   Group = c("control", "test"), Total = c("3", "2", "4", "2"),
@@ -27,7 +27,7 @@ test_that("a single fit requires review of possible extra ratings and expires on
   d <- mfrmr_example_core
   d$Another <- 5 - d$Score
   utils::write.csv(d, path, row.names = FALSE)
-  shiny::testServer(mfrmr_viewer(run = FALSE)$serverFuncSource(), {
+  shiny::testServer(make_viewer_server(), {
     session$setInputs(source = "csv", file = data.frame(datapath = path),
                        person = "Person", score = "Score", facets = c("Rater", "Criterion"),
                        lo = 1, hi = 4, missing = "", model = "RSM", method = "MML")
@@ -61,7 +61,7 @@ test_that("a single fit requires review of possible extra ratings and expires on
 
 test_that("an early layout hint identifies possible separate scores without assigning roles", {
   skip_if_not_installed("shiny", minimum_version = "1.7.0")
-  v <- environment(mfrmr_viewer(run = FALSE)$serverFuncSource())
+  v <- environment(make_viewer_server())
   x <- data.frame(Unit = letters[1:6], Rater = c("01", "02"),
                   Accuracy = c(1, 1.5, 2), Content = c(2, 1, 1.5),
                   Other = c("NA", ""), Task = "A")
@@ -84,7 +84,7 @@ test_that("First Read distinguishes unavailable, zero and positive shared respon
   x <- mfrmr_example_core
   x$Take <- ifelse(x$Rater %in% c("R01", "R02"), "a", "b")
   utils::write.csv(x, path, row.names = FALSE)
-  shiny::testServer(mfrmr_viewer(run = FALSE)$serverFuncSource(), {
+  shiny::testServer(make_viewer_server(), {
     session$setInputs(source = "csv", file = data.frame(datapath = path),
       person = "Person", score = "Score", facets = c("Rater", "Criterion"),
       lo = 1, hi = 4, model = "RSM", method = "MML")
@@ -110,7 +110,7 @@ test_that("First Read distinguishes unavailable, zero and positive shared respon
 
 test_that("large rater networks open on overlap by connected group and replay the plot", {
   skip_if_not_installed("shiny", minimum_version = "1.7.0")
-  v <- environment(mfrmr_viewer(run = FALSE)$serverFuncSource())
+  v <- environment(make_viewer_server())
   x <- expand.grid(Person = paste0("P", 1:4), Rater = paste0("R", 1:26))
   x$Take <- ifelse(as.integer(x$Rater) <= 13, "a", "b")
   x$Score <- rep(1:4, 26)
@@ -132,7 +132,7 @@ test_that("large rater networks open on overlap by connected group and replay th
 
 test_that("the selected rater survives the audit, plan, fitted diagnostics and replay", {
   skip_if_not_installed("shiny", minimum_version = "1.7.0")
-  v <- environment(mfrmr_viewer(run = FALSE)$serverFuncSource())
+  v <- environment(make_viewer_server())
   d <- mfrmr_example_core
   x <- data.frame(Person = d$Person, Score = d$Score, Teacher = d$Rater,
                   Examiner = paste0("E", match(d$Criterion, unique(d$Criterion))))
@@ -165,7 +165,7 @@ test_that("the selected rater survives the audit, plan, fitted diagnostics and r
 
 test_that("viewer guidance distinguishes location contrasts from crossing rating curves", {
   skip_if_not_installed("shiny", minimum_version = "1.7.0")
-  v <- environment(mfrmr_viewer(run = FALSE)$serverFuncSource())
+  v <- environment(make_viewer_server())
   x <- mfrmr_example_operational
   roster <- mfrmr_example_operational_design
   nd <- data.frame(Rater = rep(c("R04", "R05"), 2), Criterion = "Language")
