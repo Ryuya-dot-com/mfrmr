@@ -3,6 +3,7 @@
 # tests with NOT_CRAN=true. Other cells retain the CRAN selection.
 on:
   push:
+    paths-ignore: ['.github/workflows/zero-control.yaml', '.github/workflows/R-CMD-check.yaml']
     branches: [main, master, 'dev/**', 'development/**']
   pull_request:
   workflow_dispatch:
