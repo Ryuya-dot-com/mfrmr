@@ -1808,16 +1808,17 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
   std::vector<double> cell_w_post(!weight_rep.empty() ? (static_cast<size_t>(M_cells) * Q) : 0, 0.0);
   std::vector<double> cell_wy_post((!weight_rep.empty() && has_slopes) ? (static_cast<size_t>(M_cells) * Q) : 0, 0.0);
   std::vector<double> grp_th_q(can_use_cell_table ? (static_cast<size_t>(G_pop) * Q) : 0, 0.0);
-  // For unit weights, prepare pointers in the exact per-person scoring
-  // order. The cell arrays keep their addresses throughout optimization.
+  // Group only unit-weight rows with unit discrimination. With estimated
+  // slopes, contraction of the multiply-add can differ between a block
+  // and a single row. Keep the same scoring loop for all such ratings.
   struct FixedRow {
     const double* log_p;
     const double* mean;
-    int y, cid;
+    int y;
   };
   constexpr int row_block = 4;
   std::vector<FixedRow> rows;
-  if (can_use_cell_table && !ctrl.posterior_only && spec.pop_mode == 1 &&
+  if (!has_slopes && can_use_cell_table && !ctrl.posterior_only && spec.pop_mode == 1 &&
       n_free_obs == spec.n_obs && max_person_obs >= row_block &&
       std::all_of(spec.weight.begin(), spec.weight.end(), [](double w) { return w == 1.0; })) {
     rows.reserve(spec.n_obs);
@@ -1829,7 +1830,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       }
       const size_t base = static_cast<size_t>(cid) * Q;
       rows.push_back({cell_log_p.data() + base * C + static_cast<size_t>(y) * Q,
-                      cell_mean.data() + base, y, cid});
+                      cell_mean.data() + base, y});
     }
   }
   // Central differences often perturb only a few cells. The existing tables
@@ -2256,13 +2257,11 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
           // Each sum still visits the ratings in their original order.
           for (; loc <= m_obs_p - row_block; loc += row_block) {
             const auto* row = rows.data() + beg + loc;
-            double alpha[row_block];
-            for (int j = 0; j < row_block; ++j) alpha[j] = mml_cells[row[j].cid].last_alpha;
             for (int q = 0; q < Q; ++q) {
               double lp = log_post[q], g = dlogL_dth[q];
               for (int j = 0; j < row_block; ++j) {
                 lp += row[j].log_p[q];
-                g += alpha[j] * (row[j].y - row[j].mean[q]);
+                g += row[j].y - row[j].mean[q];
               }
               log_post[q] = lp;
               dlogL_dth[q] = g;

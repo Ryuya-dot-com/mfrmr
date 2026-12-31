@@ -214,23 +214,27 @@ test_that("matching testlet ratings share only the same ordered design and score
                    .testlet_eval_objective(b, lay, x, rules))
 })
 
-test_that("a zero-weight duplicate preserves fixed GPCM scores, gradients and information", {
+test_that("a zero-weight duplicate preserves fixed RSM, PCM and GPCM scores, gradients and information", {
   d <- load_mfrmr_data("example_core")[-1L, ]
-  fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
-                  model = "GPCM", step_facet = "Criterion", slope_facet = "Criterion",
-                  control = list(mml_integration = "fixed", quad_points = 31L))
-  e <- fit$encoding
-  a <- mfrm_cpp_fast_fit_spec(e, fit$control)
-  expect_true(a$converged)
-  # The extra row takes the ordinary weighted path without changing the likelihood.
-  for (v in c("score0", "person0", "step_group0")) e[[v]] <- c(e[[v]], e[[v]][1L])
-  e$facet_mat0 <- rbind(e$facet_mat0, e$facet_mat0[1L, , drop = FALSE])
-  e$weight <- c(e$weight, 0)
-  e$n_obs <- e$n_obs + 1L
-  b <- mfrm_cpp_fast_fit_spec(e, fit$control)
-  fields <- c("converged", "iterations", "loglik", "max_abs_grad", "person_eap",
-              "person_psd", "xi_est", "xi_info", "xi_cov_model", "xi_cov_sandwich")
-  expect_true(identical(a[fields], b[fields], num.eq = FALSE, single.NA = FALSE))
+  for (model in c("RSM", "PCM", "GPCM")) {
+    fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score",
+                    model = model, step_facet = if (model != "RSM") "Criterion",
+                    slope_facet = if (model == "GPCM") "Criterion",
+                    control = list(mml_integration = "fixed", quad_points = 31L))
+    e <- fit$encoding
+    a <- mfrm_cpp_fast_fit_spec(e, fit$control)
+    expect_true(a$converged)
+    # The extra row forces single-row accumulation for unit slopes.
+    for (v in c("score0", "person0", "step_group0")) e[[v]] <- c(e[[v]], e[[v]][1L])
+    e$facet_mat0 <- rbind(e$facet_mat0, e$facet_mat0[1L, , drop = FALSE])
+    e$weight <- c(e$weight, 0)
+    e$n_obs <- e$n_obs + 1L
+    b <- mfrm_cpp_fast_fit_spec(e, fit$control)
+    fields <- c("converged", "iterations", "loglik", "max_abs_grad", "person_eap",
+                "person_psd", "xi_est", "xi_info", "xi_cov_model", "xi_cov_sandwich")
+    expect_true(all(fields %in% names(a)) && all(fields %in% names(b)) &&
+                  identical(a[fields], b[fields], num.eq = FALSE, single.NA = FALSE), info = model)
+  }
 })
 
 test_that("short adaptive scales agree with the general step map for both slope formulas", {
