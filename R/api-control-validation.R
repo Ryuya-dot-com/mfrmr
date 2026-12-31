@@ -539,6 +539,11 @@
   if (rmax <= rmin || as.double(rmax) - as.double(rmin) >= .Machine$integer.max) {
     stop("`rating_min` and `rating_max` must define a supported integer span with `rating_max > rating_min`.", call. = FALSE)
   }
+  # With only one supplied bound, retained grades establish a minimum
+  # supported span. The undeclared tail remains unknown.
+  if (is.null(rating_levels) && xor(is.null(rating_min), is.null(rating_max)) &&
+      !is.null(missing_codes) && !isFALSE(missing_codes))
+    .mfrm_rating_scale(NULL, rmin, rmax, missing_codes)
   outside <- which(raw_y < rmin | raw_y > rmax)
   if (length(outside)) {
     stop("Observed scores fall outside [`rating_min`, `rating_max`]: ", raw_y[outside[1L]],

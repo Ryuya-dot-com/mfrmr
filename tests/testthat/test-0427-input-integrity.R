@@ -79,6 +79,12 @@ test_that("a declared grade cannot be recoded as missing by changing the scale s
     expect_error(fn(d,"Person",fc,"Score",rating_min=0,rating_max=3,missing_codes=0), "overlaps")
     expect_error(fn(d,"Person",fc,"Score",rating_levels=0:3,missing_codes=list(score="0.0")), "overlaps")
   }
+  for (endpoint in list(list(rating_min = 0), list(rating_max = 3))) {
+    args <- c(list(d, "Person", fc, "Score"), endpoint)
+    expect_error(do.call(fit_mfrm, c(args, list(missing_codes = list(score = 1)))), "overlaps")
+    ok <- do.call(fit_mfrm, c(args, list(missing_codes = list(score = 99))))
+    expect_equal(ok$n_obs, nrow(d))
+  }
   expect_error(mfrm_batch_fit(list(d),"Person",fc,"Score",rating_min=0,rating_max=3,
                               missing_codes=list(score=c(-9,2))), "overlaps")
   expect_error(fit_mfrm(d,"Person",fc,"Score",rating_min=-1,rating_max=3,missing_codes=TRUE), "overlaps")

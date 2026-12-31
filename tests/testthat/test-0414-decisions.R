@@ -83,16 +83,31 @@ test_that("designated anchors stay fixed when a nuisance level falls below min_o
   for (dat in list(d, three)) {
     fit <- fit_mfrm(dat, "Person", "Item", "Score", method = "CML", rating_min = 0, rating_max = 1)
     for (method in c("cml_lrt", "mml_lrt")) {
-      check <- function(n) {
-        tab <- analyze_dff(fit, "Item", "Group", method = method, anchor_levels = "A", min_obs = n)$table
+      check <- function(n, calibration = fit, hold = FALSE) {
+        tab <- analyze_dff(calibration, "Item", "Group", method = method, anchor_levels = "A", min_obs = n)$table
         expect_equal("C" %in% tab$Level, n == 99)
         target <- tab[tab$Level == "B", ]
-        expect_identical(target$InferenceStatus, "ready")
-        expect_false(target$Flagged)
-        expect_gt(target$pValue, .999)
+        if (hold) {
+          expect_identical(target$InferenceReason, "below_informative_min_obs")
+          expect_identical(target$InferenceStatus, "review_required")
+          expect_true(is.na(target$Flagged) && is.na(target$pValue))
+        } else {
+          expect_identical(target$InferenceStatus, "ready")
+          expect_false(target$Flagged)
+          expect_gt(target$pValue, .999)
+        }
         if ("Contrast" %in% names(target)) target$Contrast else target$MaxAbsContrast
       }
-      expect_equal(check(99), check(100), tolerance = 1e-7)
+      # Among the original 100 people per group only 60 have non-extreme totals.
+      hold <- method == "cml_lrt"
+      expect_equal(check(99, hold = hold), check(100, hold = hold), tolerance = 1e-7)
+      if (hold) {
+        # D makes every total informative without changing A, B or C.
+        all_info <- rbind(dat, transform(subset(dat, Item == "A"), Item = "D", Score = 1 - Score))
+        control <- fit_mfrm(all_info, "Person", "Item", "Score", method = "CML",
+                            rating_min = 0, rating_max = 1)
+        expect_equal(check(99, control), check(100, control), tolerance = 1e-7)
+      }
     }
   }
 })

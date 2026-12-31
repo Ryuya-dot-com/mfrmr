@@ -129,7 +129,9 @@ Posterior-integrated ZSTD always includes this term.}
   \item{...}{Additional supported specification or control arguments, supplied by name. Use \code{missing_codes = list(score = c(99, 999))} to recode only scores before row selection.
     A plain vector also removes matching person and facet IDs, with a warning naming affected columns and IDs.
     \code{TRUE} or \code{"default"} applies the default codes (99, 999, -1, N, NA, n/a, period, blank) to scores only.
-    A missing code must fall outside the declared grades, whether you list them or specify integer endpoints.}
+    A missing code must fall outside the declared grades, including grades defined through \code{category_support}.
+    With one integer bound, the check extends through the opposite observed endpoint after recoding.
+    A code may hide an unobserved endpoint. Supply both limits or all \code{rating_levels} for a complete check.}
 }
 \value{
 An object of class \code{"mfrm_fit"} containing:
