@@ -33,6 +33,8 @@
     i <- match(d$Level, tb$Level)
     d$GrpTxt <- sprintf("%d/%d", eligibility$GroupsObserved[at], eligibility$GroupsTotal[at])
     d$MinObsTxt <- as.character(eligibility$ObsMin[at])
+    if ("InformativeObsMin" %in% names(eligibility))
+      d$MinObsTxt <- as.character(eligibility$InformativeObsMin[at])
     max_abs <- if ("MaxAbsContrast" %in% names(tb)) tb$MaxAbsContrast[i] else rep(NA_real_, nrow(d))
     max_pair <- if ("MaxPair" %in% names(tb)) tb$MaxPair[i] else rep(NA_character_, nrow(d))
     d$Value <- ifelse(is.finite(max_abs),
@@ -55,6 +57,7 @@
     cols <- c(1, 2, 3.6, 5.1, 6.2)
     headers <- c("Groups", "Min n", "Max |Diff| (Pair)",
                  if (identical(ov$Adjustment, "none")) "p" else "Adj. p", "Decision")
+    if ("InformativeObsMin" %in% names(eligibility)) headers[2L] <- "Min CML ratings"
     text_size <- base_size / 3.5
     colours <- if (palette == "viridis") grDevices::hcl.colors(9, "viridis")[c(4, 1, 3, 3, 3)] else
       .mfrm_cvd_palette(3, palette)[c(1, 2, 3, 3, 3)]
@@ -92,9 +95,11 @@
   if (show_matching && !identical(ov$Method, "mh"))
     stop("show_matching requires an MH result.", call. = FALSE)
   show_used <- NROW(mh) > 0L && any(is.finite(mh$UsablePersons))
+  show_cml <- all(c("InformativePersonsRef", "InformativePersonsFocal") %in% names(eligibility))
   for (side in c("Ref", "Focal")) {
     rated <- d[[paste0("Persons", side)]]
     label <- as.character(rated)
+    if (show_cml) label <- paste0(eligibility[[paste0("InformativePersons", side)]][at], "/", rated)
     if (show_matching || show_used) {
       group <- if (side == "Ref") ov$Reference else ov$Focal
       g <- mh[mh$Group %in% group, , drop = FALSE]
@@ -191,6 +196,7 @@
                      "\nA dash in a count column means matching was not assessed.",
                      if (any(is.finite(d$Low))) paste("", minimum))
   } else if (show_used) detail <- paste0(detail, "\nGroup n = contributing / rated. A dash means matching was not assessed.")
+  if (show_cml) detail <- paste0(detail, "\nGroup n = people informing the CML split / people rated.")
   if (any(correction)) detail <- paste0(detail, "\n* Check the endpoint correction.")
   text_size <- base_size / 3.5
   colours <- if (palette == "viridis") grDevices::hcl.colors(9, "viridis")[c(4, 1, 3, 3, 3)] else

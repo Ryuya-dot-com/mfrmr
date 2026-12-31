@@ -126,7 +126,10 @@ before interpreting tests or intervals.
 Set \code{control = list(whexact = TRUE)} to include the Wilson-Hilferty
 \eqn{q/3} term in plug-in ZSTD. Its default is \code{FALSE}.
 Posterior-integrated ZSTD always includes this term.}
-  \item{...}{Additional supported specification or control arguments, supplied by name. In particular, \code{missing_codes} recodes specified values before retaining complete rating rows: an explicit vector applies to the score and identifier columns; \code{TRUE} or \code{"default"} applies the default codes (99, 999, -1, N, NA, n/a, period, blank) to scores only.}
+  \item{...}{Additional supported specification or control arguments, supplied by name. Use \code{missing_codes = list(score = c(99, 999))} to recode only scores before row selection.
+    A plain vector also removes matching person and facet IDs, with a warning naming affected columns and IDs.
+    \code{TRUE} or \code{"default"} applies the default codes (99, 999, -1, N, NA, n/a, period, blank) to scores only.
+    A missing code must fall outside the declared grades, whether you list them or specify integer endpoints.}
 }
 \value{
 An object of class \code{"mfrm_fit"} containing:

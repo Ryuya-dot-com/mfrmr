@@ -58,8 +58,8 @@ comparison_reading <- function(cmp) {
   direction <- if (identical(z$Status, "provided") && is.finite(z$Estimate) && z$Estimate != 0) {
     higher <- if (z$Estimate > 0) cmp$first else cmp$second
     paste(higher, if (isTRUE(cmp$varying))
-      "has the higher location. Thresholds vary too, so inspect category curves before interpreting expected scores."
-      else if (tolower(z$Facet) == "rater") "is estimated to be stricter."
+      "has the higher location. Thresholds can vary between these levels. Compare expected ratings at the same ability and the same levels of all other facets."
+      else if (isTRUE(cmp$rater)) "is estimated to be stricter."
       else "has the higher location and predicts lower scores under comparable conditions.",
       if (isTRUE(z$Lower <= 0 && z$Upper >= 0))
         "The interval includes zero. A difference is unresolved." else "Check the interval before interpreting the direction.")

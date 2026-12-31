@@ -24,6 +24,26 @@ different models. Report the likelihood, retained rows, \code{BICUnit},
 \code{BIC_N}, and the restrictions tested. Check \code{comparison_basis}
 for the reason behind a missing delta or test.
 
+For CML, \code{BIC_N} counts all retained ratings. A person with a
+minimum or maximum possible total, or a single rating, has only one
+possible rating pattern conditional on that total. Such rows can change
+the BIC penalty without changing the conditional likelihood. For a
+comparison of CML fits, \code{InformativePersons} and
+\code{InformativeRatings} count people and ratings with more than one
+possible pattern. \code{ExcludedPersons} and \code{ExcludedRatings}
+count the remainder. These are counts of possible variation, not a
+guarantee that every parameter is identified.
+
+\code{BICInformativeRatings} and \code{BICInformativePersons} use those
+alternative counts as \eqn{n} in \eqn{-2\log L + k\log n}, with the same
+conditional likelihood and \eqn{k} free parameters. Check
+\code{DeltaBICInformativeRatings} and \code{DeltaBICInformativePersons}
+alongside \code{DeltaBIC}. Differences require comparable fits.
+If the ordering changes, \code{comparison_basis$cml_bic_note} describes
+the sensitivity. Report the dependence on the penalty before choosing
+a model, especially when the values are close. The sensitivity check
+does not determine which sample unit is appropriate for a given design.
+
 For ordinary models, restrictions are matched by facet and level labels,
 including the owner of each step and both labels of a facet pair.
 Changing the factor order does not change the restrictions. The entire
@@ -87,7 +107,7 @@ compare_mfrm(
   options described in Details. \code{reference} is the baseline row of
   the design grid (default 1).}
   \item{labels}{Optional character vector of model labels.}
-  \item{warn_constraints}{Logical; whether to warn when compared models lack comparable likelihoods (for example differing in estimation method, retained observations, weights, integration settings, or numerical readiness) or when \code{nested = TRUE} finds non-nested parameter subspaces.}
+  \item{warn_constraints}{Logical. Warn when likelihoods differ in method, retained observations, weights, integration settings or numerical readiness, when the CML BIC ordering changes with the penalty count, or when \code{nested = TRUE} finds non-nested parameter subspaces.}
   \item{cut_scores}{Testlet comparisons require an additive fit without individual person anchors. Use \code{list(logit = 0)} to specify ability units explicitly. A fair-score list is rejected. For an additive and testlet pair only, optional strictly
   increasing finite cut scores in logits. Names can identify the cuts.}
   \item{facet_contrasts}{For the same pair, a named list of zero-sum

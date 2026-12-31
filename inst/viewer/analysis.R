@@ -7,7 +7,7 @@ examples <- list(
     question = "Which rater is stricter, R01 or R04?",
     before = "All four raters scored the same 48 people on four criteria. Keep the settings and select Fit model.",
     tab = "Measures",
-    after = "Compare R01 and R04 under Facet locations. A higher estimate means stricter scoring. To check uncertainty, try Compare two levels."),
+    after = "Compare R01 and R04 under Facet locations. In this RSM, a higher rater location predicts lower marks on the same work. To check uncertainty, try Compare two levels."),
   operational = list(
     label = "Incomplete assignments", source = quote(mfrmr::mfrmr_example_operational),
     question = "Can raters be linked without scoring everyone?",
@@ -196,6 +196,14 @@ plan <- function(data, sample, person, score, facets, lo, hi, missing, model, me
        grades = grades, unused = setdiff(grades, ratings[[score]]))
 }
 
+# The plan can be restricted to the audit. The chosen rater still applies to the fit.
+fit_args <- function(p, assignment_plan) {
+  args <- p$params
+  if (length(p$overlap)) args$rating_records$rater <- p$overlap$rater_facet
+  if (isTRUE(p$use_plan)) args$rating_records$plan <- assignment_plan
+  args
+}
+
 replay <- function(p) {
   show_source <- function(name, fn) paste0(name, " <- ", paste(deparse(fn), collapse = "\n"))
   show_call <- function(expr) paste(deparse(expr, control = c("keepInteger", "niceNames", "digits17")), collapse = "\n")
@@ -204,8 +212,7 @@ replay <- function(p) {
                a$rating_min, a$rating_max, p$missing, p$overlap$response_id, a$rating_levels)
   args <- if (length(p$overlap)) p$overlap else design_args(a)
   audit <- as.call(c(list(quote(mfrmr::check_mfrm_connectivity), quote(ratings)), args))
-  fit <- as.call(c(list(quote(mfrmr::fit_mfrm), quote(ratings)), a))
-  if (isTRUE(p$use_plan)) fit$rating_records <- quote(list(plan = roster[assignment_keys]))
+  fit <- as.call(c(list(quote(mfrmr::fit_mfrm), quote(ratings)), fit_args(p, quote(roster[assignment_keys]))))
   paste(c(
     paste("# Analysis created with mfrmr", engine),
     paste("#", R.version.string),
@@ -294,13 +301,13 @@ inspect_design <- function(p) {
 estimate <- function(p, design = inspect_design(p)) {
   warnings <- design$warnings
   result <- withCallingHandlers({
-    args <- c(list(data = p$ratings), p$params)
-    if (isTRUE(p$use_plan)) args$rating_records <- list(plan = p$roster[c(p$params$person, p$params$facets)])
+    args <- c(list(data = p$ratings), fit_args(p, p$roster[c(p$params$person, p$params$facets)]))
     fit <- do.call(mfrmr::fit_mfrm, args)
     s <- summary(fit)
     list(fit = fit, info = mfrmr::glance(fit), review = s$inference_guide, reasons = s$readiness$reason_codes,
          design = design, overlap = design$overlap, checks = s$person_intervals$checks,
          scope = s$inference_scope, methods = s$methods_specification, panel = s$panel_size,
+         category_use = s$category_use, location_note = s$location_note,
          units = mfrmr::tidy(fit, component = "persons"),
          facets = mfrmr::tidy(fit), steps = mfrmr::tidy(fit, component = "steps"),
          slopes = if (p$params$model == "GPCM") mfrmr::tidy(fit, component = "slopes"))
@@ -329,7 +336,10 @@ compare_levels <- function(fit, p, facet, first, second) {
     warnings <<- c(warnings, conditionMessage(w))
     invokeRestart("muffleWarning")
   })
-  list(label = paste(facet, first, "minus", second), first = first, second = second, varying = identical(p$params$step_facet, facet), table = z, warnings = unique(warnings),
+  judge <- p$overlap$rater_facet
+  list(label = paste(facet, first, "minus", second), first = first, second = second,
+       rater = if (length(judge)) identical(facet, judge) else tolower(facet) == "rater",
+       varying = length(p$grades) > 2L && identical(p$params$step_facet, facet), table = z, warnings = unique(warnings),
        code = paste(c(paste0("comparison <- ", paste(deparse(expr), collapse = "\n")),
                       "print(summary(comparison))"), collapse = "\n"))
 }

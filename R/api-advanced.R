@@ -30,6 +30,13 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
 }
 
 
+.mfrm_cml_counts_saved <- function(tbl) {
+    fields <- if ("ReferenceGroup" %in% names(tbl))
+        c("InformativePersonsRef", "InformativePersonsFocal", "InformativeObsRef", "InformativeObsFocal")
+    else c("InformativePersonsMin", "InformativeObsMin")
+    all(fields %in% names(tbl))
+}
+
 # The order field was introduced with the split-refit checks. CML records
 # a named NULL because its likelihood does not use quadrature. Earlier
 # fits also had base_readiness, so that field alone is insufficient.
@@ -37,7 +44,7 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
     if (!"quadrature_orders" %in% names(x) || is.null(x[["base_readiness"]]) ||
         !all(c("InferenceStatus", "InferenceReason") %in% names(x$table))) return(FALSE)
     q <- x[["quadrature_orders"]]
-    if (identical(x$method, "cml_lrt")) return(is.null(q))
+    if (identical(x$method, "cml_lrt")) return(is.null(q) && .mfrm_cml_counts_saved(x$table))
     # A design hold precedes both quadrature orders; there was no split fit.
     if (identical(x$method, "mml_lrt") && is.null(q) &&
         identical(x$base_readiness$reason_codes, "population_location_constrained") &&
@@ -46,7 +53,12 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
         all(is.finite(q)) && all(q > 0 & q == floor(q)) && q[2L] > q[1L]
 }
 
-.mfrm_review_saved_dff <- function(tbl, settings, split_audited) {
+.mfrm_dff_unidentified <- function(tbl) {
+    grepl("(^|; *)(conditional_location_rank_deficient|no_informative_person_group)(;|$)",
+          tbl[["InferenceReason"]] %||% rep("", nrow(tbl)))
+}
+
+.mfrm_review_saved_dff <- function(tbl, settings, split_audited, omnibus = NULL) {
     if (!NROW(tbl)) return(tbl)
     method <- settings[["method"]]
     label <- tbl[["Method"]]
@@ -71,7 +83,20 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
         if ("Contrast" %in% names(tbl)) tbl$Contrast[] <- NA
     } else if (any(method %in% c("mml_lrt", "cml_lrt")) ||
                any(label %in% c("MML_LRT", "CML_LRT", "MML Wald z", "CML Wald z"))) {
-        if (isTRUE(split_audited)) {
+        # Older workflows saved a successful refit audit before the CML
+        # screen distinguished informative totals from all retained rows.
+        cml <- identical(method, "cml_lrt") || any(label %in% c("CML_LRT", "CML Wald z"))
+        if (cml) {
+            # A saved split may retain arbitrary locations even after its test was withheld.
+            blocked <- .mfrm_dff_unidentified(tbl)
+            if (NROW(omnibus))
+                blocked <- blocked | tbl$Level %in% omnibus$Level[.mfrm_dff_unidentified(omnibus)]
+            if (any(blocked)) {
+                for (nm in intersect(c("EstRef", "EstFocal", "Contrast", "MaxAbsContrast", "MaxPair"), names(tbl)))
+                    tbl[[nm]][blocked] <- NA
+            }
+        }
+        if (isTRUE(split_audited) && (!cml || .mfrm_cml_counts_saved(tbl))) {
             # Previous split checks did not test whether the difference
             # depends on a single person. Only a sandwich-selected baseline
             # can propagate this uncertainty into the model-based tests.
@@ -106,8 +131,11 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
 
 # Group precision belongs to the element's split fit, not its row position.
 .mfrm_dff_group_estimates <- function(groups, tbl) {
-    if (!NROW(groups) || !"SE" %in% names(groups)) return(groups)
+    if (!NROW(groups)) return(groups)
     i <- match(groups$Level, tbl$Level)
+    if ("Estimate" %in% names(groups) && any(tbl[["Method"]] %in% "CML_LRT"))
+        groups$Estimate[.mfrm_dff_unidentified(tbl)[i] %in% TRUE] <- NA_real_
+    if (!"SE" %in% names(groups)) return(groups)
     ok <- tbl[["InferenceStatus"]][i] %in% "ready"
     if (!length(ok)) ok <- rep(FALSE, nrow(groups))
     # An isolated Welch cell failure need not invalidate the other local fits.
@@ -187,7 +215,11 @@ analyze_dff <- function(fit, facet, group, data = NULL, focal = NULL,
     ov$RepeatedLevels <- sum(screen$RepeatedWithinPerson)
     ov$RepeatedPolicy <- settings[["repeated"]] %||% NA_character_
     min_p_elig <- if (known && any(eligible)) {
-        if ("PersonsMin" %in% names(eligibility)) {
+        if (identical(method, "cml_lrt")) {
+            if (is_mg) eligibility[["InformativePersonsMin"]][eligible] else
+                pmin(eligibility[["InformativePersonsRef"]][eligible],
+                     eligibility[["InformativePersonsFocal"]][eligible])
+        } else if ("PersonsMin" %in% names(eligibility)) {
             eligibility$PersonsMin[eligible]
         } else if (all(c("PersonsRef", "PersonsFocal") %in% names(eligibility))) {
             pmin(eligibility$PersonsRef[eligible], eligibility$PersonsFocal[eligible])
@@ -210,7 +242,7 @@ summary.mfrm_dff <- function(object, ...) {
     audited <- .mfrm_split_audited(object)
     tbl <- .mfrm_review_saved_dff(object$table, object, audited)
     pw <- if (NROW(object[["pairwise"]])) {
-        .mfrm_review_saved_dff(object[["pairwise"]], object, audited)
+        .mfrm_review_saved_dff(object[["pairwise"]], object, audited, tbl)
     } else object[["pairwise"]]
     flagged <- if ("Flagged" %in% names(tbl))
         tbl[!is.na(tbl$Flagged) & tbl$Flagged, , drop = FALSE]
@@ -253,10 +285,9 @@ print.summary.mfrm_dff <- function(x, ..., type = c("contrast", "support", "pair
         x$screening <- current$screening
         x$mh_persons <- current$mh_persons
         x$review <- current$review
-        if (NROW(x$pairwise)) {
-            x$pairwise <- .mfrm_review_saved_dff(x$pairwise, settings, x[["split_dff_audited"]])
-        }
     }
+    if (NROW(x$pairwise))
+        x$pairwise <- .mfrm_review_saved_dff(x$pairwise, settings, x[["split_dff_audited"]], checked)
     if (tp == "pairwise") {
         if (!NROW(x$pairwise)) {
             cat("No multi-group pairwise follow-up table is stored for this DFF summary.\n")

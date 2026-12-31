@@ -39,12 +39,17 @@
   decision <- c(excluded = "Excluded", unavailable = "Withheld", tested = "Tested",
                 not_flagged = "No difference detected", flagged = "Flagged for review")
   evidence <- rep("Counts unavailable in this result.", nrow(screen))
+  cml_counts <- function(ratings, people) {
+    sprintf(", CML support %d ratings from %d %s", ratings, people, ifelse(people == 1, "person", "people"))
+  }
   if (all(c("ObsRef", "ObsFocal", "ReferenceGroup", "FocalGroup") %in% names(eligibility))) {
     e <- eligibility[match(screen$Level, eligibility$Level), , drop = FALSE]
-    describe <- function(group, ratings, people) {
+    describe <- function(group, ratings, people, info_ratings, info_people) {
       label <- sprintf("%s (%d ratings", group, ratings)
       label <- paste0(label, ifelse(is.finite(people %||% NA_integer_),
                                     sprintf(", %d people", people), ", person count unavailable"))
+      if (length(info_people) && length(info_ratings))
+        label <- paste0(label, cml_counts(info_ratings, info_people))
       if (NROW(persons) && all(c("MatchedPersons", "UsablePersons") %in% names(persons))) {
         rows <- persons[persons$Group %in% group, , drop = FALSE]
         r <- rows[match(screen$Level, rows$Level), , drop = FALSE]
@@ -54,8 +59,10 @@
       }
       paste0(label, ")")
     }
-    evidence <- paste(describe(e$ReferenceGroup, e$ObsRef, e[["PersonsRef"]]),
-                      describe(e$FocalGroup, e$ObsFocal, e[["PersonsFocal"]]), sep = " / ")
+    evidence <- paste(describe(e$ReferenceGroup, e$ObsRef, e[["PersonsRef"]],
+                               e[["InformativeObsRef"]], e[["InformativePersonsRef"]]),
+                      describe(e$FocalGroup, e$ObsFocal, e[["PersonsFocal"]],
+                               e[["InformativeObsFocal"]], e[["InformativePersonsFocal"]]), sep = " / ")
     excluded <- status == "excluded"
     if (any(excluded) && "MinObs" %in% names(e))
       evidence[excluded] <- paste(evidence[excluded], sprintf("Minimum per group = %d ratings.", e$MinObs[excluded]))
@@ -67,6 +74,8 @@
       if (!nrow(sl)) return("Counts unavailable in this result.")
       parts <- vapply(seq_len(nrow(sl)), function(j) {
         lbl <- sprintf("%s (%d ratings, %d people", sl$Group[j], sl$Ratings[j], sl$Persons[j])
+        if (all(c("InformativeRatings", "InformativePersons") %in% names(sl)))
+          lbl <- paste0(lbl, cml_counts(sl$InformativeRatings[j], sl$InformativePersons[j]))
         if (NROW(persons) && all(c("MatchedPersons", "UsablePersons") %in% names(persons))) {
           pr <- persons[persons$Level == lv & persons$Group == sl$Group[j], , drop = FALSE]
           if (nrow(pr) == 1L && status[i] != "excluded" &&
@@ -99,6 +108,9 @@
         return("The fitted mean model cannot absorb re-centering after a split. Review whether a free population intercept is appropriate.")
       if (grepl("saved_.*(refit|review)", why))
         return("Rerun the comparison on the original ratings to recover the required checks.")
+      if (grepl("below_informative_min_obs|no_informative_person_group|single_person_group", why) &&
+          "InformativePersons" %in% names(support))
+        return("Check totals and assignments after selecting groups. Each group needs at least two people and the minimum number of ratings that inform the split.")
       if (grepl("repeated_person_level", why))
         return("The repeated-rating policy withheld the comparison for all levels. Check repeated IDs and the unit of analysis.")
       if (grepl("structural_likelihood_boundary|unobserved_step_category", why))

@@ -180,11 +180,15 @@ tabulate_rows(details$panel_size)
 
 ## Measures
 
-Higher facet locations predict lower ratings, holding other conditions fixed. A higher unit measure predicts higher ratings. Locations and their standard errors are in logits. Check the interval status for each row.
+At fixed facet levels, a higher unit measure predicts higher ratings. Locations and their standard errors are in logits. Check the interval status for each row.
 
 ### Facet locations
 
 ```{r}
+if (length(details$location_note)) {
+  paragraph(details$location_note)
+  paragraph("Use predict(fit, newdata, theta = ...) in the saved R analysis to compare expected ratings.")
+} else paragraph("For the same ability and other facet levels, a higher location predicts a lower score.")
 tabulate_rows(facets, c("facet", "term", interval))
 if (length(comparisons)) {
   cat("\n\n### Selected comparisons\n\n")
@@ -223,7 +227,10 @@ if (!is.null(category_curves_plot)) {
 }
 tabulate_rows(mfrmr::tidy(fit, component = "steps"), c("scale", "step", interval))
 if (fit$model == "GPCM") tabulate_rows(mfrmr::tidy(fit, component = "slopes"))
-tabulate_rows(details$category_use)
+if (NROW(details$category_use)) {
+  paragraph(paste("Category use by rater for facet", links$graph$rater))
+  tabulate_rows(details$category_use)
+}
 ```
 
 ## Fit

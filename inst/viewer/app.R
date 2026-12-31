@@ -218,7 +218,7 @@ server <- function(input, output, session) {
       if (sample) selectors else tags$details(tags$summary("Edit roles by name"), selectors),
       if (!sample) tags$details(id = "shared",
         tags$summary("Check shared performances"),
-        tags$p(class = "muted", "Use the recording or submission ID to distinguish different performances by the same unit. Choose a rater already included as a facet."),
+        tags$p(class = "muted", "Use the recording or submission ID to distinguish different performances by the same unit. Choose a rater facet for both the overlap check and the rater diagnostics."),
         pick("judge", "Rater facet", c("Not set" = "")),
         pick("work", "Response ID", c("Not set" = "", ids))),
       if (!sample) div(class = "with-help",

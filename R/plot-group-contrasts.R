@@ -3,7 +3,7 @@
 
 .mfrm_group_plot <- function(fit, palette, base_size, group_contrasts = NULL,
                              view = c("forest", "support", "sensitivity"), level = .95,
-                             se_type = c("model", "sandwich", "both"), rater_facet = "Rater",
+                             se_type = c("model", "sandwich", "both"), rater_facet = NULL,
                              per_page = NULL, page = NULL, ask = TRUE) {
   if (is.null(fit)) stop("Fit a latent regression before requesting group contrasts.", call. = FALSE)
   view <- match.arg(view)

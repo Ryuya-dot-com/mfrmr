@@ -131,15 +131,25 @@
   anchors
 }
 
-# Occasion is part of the agreement unit even when it is not a calibration facet.
-.mfrm_agreement_key <- function(sp, data, keep = NULL) {
-  occ <- sp$occasion
-  values <- if (length(occ)) data[[occ]]
-  if (!is.null(keep) && !is.null(values)) values <- values[keep]
-  .mfrm_sha256(list(sp$rater_facet, sp$facets, occ, values))
+.mfrm_agreement_unit <- function(sp, response_id) {
+  unique(c(sp$person, setdiff(sp$facets, sp$rater_facet), sp$occasion, response_id))
 }
 
-.mfrm_workflow_report_agreement <- function(wf) {
+.mfrm_workflow_response_ids <- function(x) {
+  ids <- trimws(.mfrm_id_labels(x, "response_id"))
+  ids[is.na(x) | !nzchar(ids)] <- NA_character_
+  ids
+}
+
+# The workflow can add or change occasion and response IDs after calibration.
+.mfrm_agreement_key <- function(sp, data, keep = NULL, response_id = NULL) {
+  unit <- .mfrm_agreement_unit(sp, response_id)
+  extra <- setdiff(unit, c(sp$person, sp$facets))
+  values <- lapply(extra, function(id) if (is.null(keep)) data[[id]] else data[[id]][keep])
+  .mfrm_sha256(list(sp$rater_facet, unit, response_id, values))
+}
+
+.mfrm_workflow_report_agreement <- function(wf, response_id = NULL) {
   fit <- wf$fit
   if (is.null(fit)) {
     return(list(
@@ -149,17 +159,19 @@
     ))
   }
   sp <- wf$spec
-  context <- unique(c(setdiff(sp$facets, sp$rater_facet), sp$occasion))
+  unit <- .mfrm_agreement_unit(sp, response_id)
   fit_ag <- fit
   retained <- .tidymfrm_retained_ratings(wf)
   agreement <- tryCatch({
     fit_ag$encoding$retained_data <- .mfrm_diagnostic_data(fit$encoding, retained)
-    interrater_agreement(fit_ag, rater = sp$rater_facet, context_facets = context, model_expected = TRUE)
+    if (!is.null(response_id) && !response_id %in% c(sp$person, sp$facets))
+      fit_ag$encoding$retained_data[[response_id]] <- .mfrm_workflow_response_ids(retained[[response_id]])
+    interrater_agreement(fit_ag, rater = sp$rater_facet, unit = unit, model_expected = TRUE)
   },
     error = identity
   )
   list(
-    agreement_key = .mfrm_agreement_key(sp, retained),
+    agreement_key = .mfrm_agreement_key(sp, retained, response_id = response_id),
     agreement = if (!inherits(agreement, "error")) agreement,
     agreement_reason = if (inherits(agreement, "error")) conditionMessage(agreement),
     agreement_basis = "equal_unit_gwet_workflow_retained_v3"
@@ -170,10 +182,10 @@
   .mfrm_measure_reliability(fit, readiness)$reliability
 }
 
-.mfrm_diagnostic_report_statistics <- function(wf) {
+.mfrm_diagnostic_report_statistics <- function(wf, response_id = NULL) {
   fit <- wf$fit
   if (is.null(fit)) return(NULL)
-  ag <- .mfrm_workflow_report_agreement(wf)
+  ag <- .mfrm_workflow_report_agreement(wf, response_id)
   list(reliability = .mfrm_report_reliability(fit),
        agreement = ag$agreement,
        agreement_reason = ag$agreement_reason,
@@ -219,19 +231,25 @@
        "Effective weights at observed rating counts" = effective)
 }
 
-.mfrm_report_tables <- function(wf, reference_plan = NULL, fair_level = 0.95) {
+.mfrm_report_tables <- function(wf, reference_plan = NULL, fair_level = 0.95, response_id = NULL) {
   fit <- wf$fit
   dg <- wf$diagnostics
   stat <- dg$report_statistics
   if (!is.null(dg)) {
     if (is.null(stat) || is.null(stat$reliability)) {
-      stat <- .mfrm_diagnostic_report_statistics(wf)
+      stat <- .mfrm_diagnostic_report_statistics(wf, response_id)
     } else if (!identical(stat$agreement_basis, "equal_unit_gwet_workflow_retained_v3")) {
-      ag <- .mfrm_workflow_report_agreement(wf)
+      ag <- .mfrm_workflow_report_agreement(wf, response_id)
       stat["agreement"] <- list(ag$agreement)
       stat["agreement_reason"] <- list(ag$agreement_reason)
       stat$agreement_basis <- ag$agreement_basis
     }
+  }
+  label_unit <- function(tab) {
+    if (!NROW(tab)) return(NULL)
+    tab$AgreementUnit <- paste(.mfrm_agreement_unit(wf$spec, response_id), collapse = " + ")
+    tab$ResponseIdentifier <- response_id %||% "unspecified"
+    tab
   }
   extreme <- if (!is.null(fit)) {
     flag <- fit$person$ExtremeFlag
@@ -256,9 +274,9 @@
          "Separation, strata, and fixed-effect homogeneity" = stat$reliability,
          "Fixed anchor application" = fit$encoding$anchor_application$individual,
          "Group anchor application" = fit$encoding$anchor_application$group,
-         "Observed inter-rater agreement" = stat$agreement$summary,
-         "Expected agreement and model-based kappa" = stat$agreement$model_expected,
-         "Agreement availability" = if (length(stat$agreement_reason)) data.frame(Reason = stat$agreement_reason),
+         "Observed inter-rater agreement" = label_unit(stat$agreement$summary),
+         "Expected agreement and model-based kappa" = label_unit(stat$agreement$model_expected),
+         "Agreement availability" = if (length(stat$agreement_reason)) label_unit(data.frame(Reason = stat$agreement_reason)),
          "Extreme person scores" = extreme,
          "Anchor displacement" = stat$displacement,
          "Linked benchmark comparison" = wf$anchor_drift,

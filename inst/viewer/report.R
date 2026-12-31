@@ -48,11 +48,11 @@ reading_help <- function(title) {
     Model = "RSM shares step thresholds. PCM allows a different set for each level of a facet. Select a model using the rubric and assignment design. A common score range alone does not imply common thresholds.",
     "Assignment network" = "Check what each edge or matrix cell represents. Two raters may share a participant but hear different recordings. A connected graph can still contain confounded effects.",
     "Which effects can be separated?" = "If every participant belongs to one group, a location for each participant can absorb the group difference. Consider the effect you need before changing the model.",
-    "Descriptive statistics" = "These are the ratings as recorded. A low average may reflect harder assignments or differences between units. Use the fitted locations and their uncertainty to investigate severity.",
-    "Facet locations" = "For a rater, a positive location means greater severity relative to the model reference. Use a direct contrast to assess a difference between two raters.",
+    "Descriptive statistics" = "These are the ratings as recorded. A low average may reflect harder assignments or differences between units. Compare predicted ratings for comparable work.",
+    "Facet locations" = "A location contrast measures a difference in logits. To compare expected scores, also check which thresholds and discriminations apply to each level.",
     "Unit measures" = "A higher location predicts higher scores under the same conditions. Check interval status for each unit. Calibration can converge while individual uncertainty still needs review.",
     "Table 7 \u00b7 Measures and fit" = "Fair(M) is a model-based expected mark on the rubric. It can differ from the observed mean. Mean squares near one indicate residual variation close to the model prediction.",
-    "Wright map" = "The vertical axis is in logits. Read units and facets in their own columns. Higher rater locations indicate stricter scoring. Step offsets refer to adjacent categories.",
+    "Wright map" = "The vertical axis is in logits. Read units and facets in their own columns. Step offsets refer to adjacent categories. When steps or discrimination differ, compare category curves at the same ability.",
     "Category characteristic curves" = "At a given ability, compare the heights of the curves. The highest curve identifies the most probable score for the selected conditions. An intersection represents equal probabilities.",
     "Bias analysis" = "Choose a target and a context. For example, select rater and criterion to investigate whether a rater scores a particular criterion unexpectedly harshly or leniently.",
     "Table 13 \u00b7 Local bias" = "Check the direction in the note. This table compares a combination with its fitted expectation. Inspect the adjusted p-value and the status before interpreting a shift.",
@@ -161,7 +161,9 @@ spec_view <- function(p) {
     if (length(a$step_facet)) tags$p("Thresholds vary by ", a$step_facet, ". ",
       if (length(a$slope_facet)) paste("Discrimination varies by", a$slope_facet)),
     if (a$model == "RSM") tags$p("Use PCM if the scoring steps should vary by a facet. Consider GMFRM if discrimination should also vary."),
-    tags$p(class = "muted", "Higher unit measures predict higher scores. Higher facet locations predict lower scores, other conditions held fixed."))
+    tags$p(class = "muted", "At fixed facet levels, higher unit measures predict higher scores.",
+      if (a$model == "RSM") "A higher facet location predicts a lower score under the same conditions."
+      else "Read locations together with the thresholds and discrimination that apply to each level."))
 }
 
 write_report <- function(file, result, p) {
@@ -264,10 +266,11 @@ practice_answer <- function(id, r, b) {
   if (!isTRUE(r$info$converged)) return(NULL)
   answer <- switch(id,
     core = {
+      if (!identical(r$fit$model, "RSM")) return(NULL)
       x <- r$facets[r$facets$facet == "Rater", ]
       y <- x$estimate[match(c("R01", "R04"), x$term)]
       if (all(is.finite(y))) sprintf(
-        "R01 is at %.3f and R04 at %.3f logits. The higher location for %s predicts lower marks for comparable work. Use a direct contrast to assess the difference.",
+        "R01 is at %.3f and R04 at %.3f logits. In this RSM the higher location for %s predicts lower marks for comparable work. Use a direct contrast to assess the difference.",
         y[1], y[2], c("R01", "R04")[which.max(y)])
     },
     operational = paste("R01 and R04 are linked through other raters but share no people.",
@@ -295,7 +298,12 @@ results_view <- function(result, p, live = FALSE, selected = NULL) {
   posterior <- any(result$facets$fit_basis == "posterior", na.rm = TRUE)
   measures <- tagList(
     block("Facet locations",
-      tags$p("Higher estimates in logits predict lower scores. For raters, higher means stricter. Compare levels within the same facet and linked group."),
+      tags$p("Compare locations in logits within the same facet and linked group.",
+        if (length(result$location_note)) result$location_note
+        else "For the same ability and other facet levels, a higher location predicts a lower score."),
+      if (length(result$location_note)) tags$p("Use ", jump("Category curves"),
+        " to compare probabilities. For expected ratings, use ", tags$code("predict(fit, newdata, theta = ...)"),
+        " in the saved R analysis."),
       if ("population_assumption_linked" %in% result$review$Code)
         note("Do not subtract locations across separate groups. Check the specific comparison and its support."),
       grid_table(result$facets, c("facet", "term", common),
@@ -336,7 +344,10 @@ results_view <- function(result, p, live = FALSE, selected = NULL) {
     if (!is.null(result$slopes)) block("Discrimination",
       grid_table(result$slopes, c("facet", "term", "relative_slope", common),
           "Relative slopes use the facet geometric mean as reference. Intervals refer to the original slopes.")),
-    count_view(result$design))
+    count_view(result$design),
+    if (NROW(result$category_use)) block("Category use by rater",
+      tags$p("Rater facet", result$design$links$graph$rater),
+      grid_table(result$category_use)))
   fit <- tagList(
     block("Fit and rating counts",
       if (posterior) tags$p(tags$b("MML model diagnostics. "),

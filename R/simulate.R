@@ -206,8 +206,8 @@ simulate.mfrm_fit <- function(object,
     target <- newdata
     row_ids <- rownames(newdata)
     if (!is.null(enc$missing_codes) && !isFALSE(enc$missing_codes) &&
-        !(isTRUE(enc$missing_codes) || identical(tolower(as.character(enc$missing_codes)), "default"))) {
-      target <- recode_missing_codes(target, columns = id_cols, codes = enc$missing_codes, verbose = FALSE)
+        !.mfrm_missing_rule(enc$missing_codes)$score_only) {
+      target <- recode_missing_codes(target, columns = id_cols, codes = .mfrm_missing_rule(enc$missing_codes)$codes)
     }
     w_vec <- if (!is.null(enc$weight_col) && enc$weight_col %in% names(target)) {
       w_raw <- .mfrm_extract_weights(target, enc$weight_col)

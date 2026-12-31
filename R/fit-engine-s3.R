@@ -993,6 +993,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     panel <- .mfrm_panel_size(object)
     overview$BIC_N <- if (identical(object$method, "MML")) object$n_person else object$n_obs
     overview$BICUnit <- if (identical(object$method, "MML")) "persons" else "ratings"
+    if (identical(object$method, "CML")) overview <- cbind(overview, .mfrm_cml_bic(object))
     overview$RatingRangeSource <- .mfrm_rating_range_source(object)
     overview$InferenceReady <- readiness$ready
     overview$InferenceStatus <- readiness$status
@@ -1019,6 +1020,7 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
     }
     out <- list(overview = overview, model_label = .mfrm_model_label(object$model, unique(object$slopes$Facet)),
         direction_note = .mfrm_direction_note(object), category_use = .mfrm_category_use(object),
+        location_note = .mfrm_location_guidance(object),
         rating_min = min(.mfrm_rating_values(object)), rating_max = max(.mfrm_rating_values(object)),
         readiness = readiness, local_readiness = readiness$local,
         fit_basis = if (use_post_sum) "posterior" else "plugin",
@@ -1153,7 +1155,8 @@ summary.mfrm_fit <- function(object, ..., facet_contrasts = NULL, contrast_facet
             first <- FALSE
             sign <- unique(df[["Sign"]][rows_f])
             if (length(sign) == 1L && sign %in% c(-1, 1))
-                cat("Higher location: ", tolower(.mfrm_bias_direction(sign)), ", other effects fixed.\n", sep = "")
+                cat("Higher location: ", tolower(.mfrm_bias_direction(sign)),
+                    " at fixed ability, thresholds, discrimination and other effects.\n", sep = "")
             print(tab, row.names = FALSE)
             if (is.finite(max_rows) && n_f > max_rows) {
                 cat(sprintf("... (%d more %s rows; pass max_rows = Inf or inspect %s$%s)\n",
@@ -1258,6 +1261,7 @@ print.summary.mfrm_fit <- function(x, digits = 3L, max_rows = 12L, ...) {
     } else {
         "Facet Estimates:"
     }
+    if (length(x[["location_note"]])) cat(strwrap(x$location_note, width = 82L), sep = "\n")
     .mfrm_print_summary_table(
         facet_title, x$facets,
         c("Facet", "Level", "Estimate", "ModelSE", "FairM", "InfitMnSq", "OutfitMnSq"),

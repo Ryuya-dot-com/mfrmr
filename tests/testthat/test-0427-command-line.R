@@ -72,3 +72,69 @@ test_that("the downloaded R script supplies the baseline and ratings for follow-
     expect_true(all(vapply(gaps, function(x) summary(x)$Status == "provided", logical(1))))
   })
 })
+
+test_that("group comparisons and contrast counts use the saved rater role", {
+  # Only the teachers have different assignments by group. The other facet
+  # happens to be named Rater and has three levels shared by everyone.
+  d <- transform(mfrmr_example_core, Teacher = Rater, Rater = Criterion)
+  d <- d[d$Rater != "Content", ]
+  people <- unique(d[c("Person", "Group")])
+  people$X <- rep(1:4, length.out = nrow(people))
+  calibrate <- function(links) {
+    panel <- (d$Group == "A") == (d$Teacher %in% c("R01", "R02"))
+    fit_mfrm(d[panel | d$Person %in% links, ], "Person", c("Teacher", "Rater"), "Score",
+             rating_records = list(rater = "Teacher"),
+             population_formula = ~ X + Group, person_data = people)
+  }
+  expect_warning(f <- calibrate("P031"), "Person-by-Teacher.*P031")
+  f <- unserialize(serialize(f, NULL))
+  req <- list(group = "Group", covariate = "X", at = 2, reference = "A")
+  gap <- mfrm_group_contrasts(f, "Group", "X", 2, "A")
+  expect_identical(attr(gap, "basis", exact = TRUE)$RaterFacet, "Teacher")
+  expect_equal(attr(gap, "support", exact = TRUE)$LinkedPersons, c(24, 1))
+  expect_identical(gap$Status, rep("single_person_link", 2))
+  expect_true(all(is.na(gap[c("Estimate", "SE", "Lower", "Upper")])))
+  expect_equal(summary(f, group_contrasts = req)$group_contrasts, gap)
+  forest <- plot(f, type = "group_contrasts", group_contrasts = req)$data
+  expect_identical(forest$Status, gap$Status)
+  expect_true(all(is.na(forest$Estimate)))
+  pair <- mfrm_contrasts(f, list(gap = c(R02 = 1, R01 = -1)), facet = "Teacher")
+  expect_equal(pair$design$RaterLevels, 4L)
+
+  req$rater_facet <- "Rater"
+  explicit <- mfrm_group_contrasts(f, "Group", "X", 2, "A", rater_facet = "Rater")
+  expect_identical(attr(explicit, "basis", exact = TRUE)$RaterFacet, "Rater")
+  expect_equal(attr(explicit, "support", exact = TRUE)$LinkedPersons, c(24, 24))
+  expect_equal(summary(f, group_contrasts = req)$group_contrasts, explicit)
+  expect_equal(plot(f, type = "group_contrasts", group_contrasts = req)$data$Estimate, explicit$Estimate)
+  ok <- mfrm_group_contrasts(calibrate(c("P031", "P032")), "Group", "X", 2, "A")
+  expect_equal(attr(ok, "support", exact = TRUE)$LinkedPersons, c(24, 2))
+  expect_true(all(ok$Status == "provided" & is.finite(ok$SE)))
+})
+
+test_that("rater contrasts and feedback respect the facet that owns the thresholds", {
+  d <- mfrmr_example_core
+  facets <- c("Rater", "Criterion")
+  pair <- list(gap = c(R04 = 1, R01 = -1))
+  for (step in facets) {
+    fit <- fit_mfrm(d, "Person", facets, "Score", model = "PCM", method = "MML",
+                    step_facet = step, rating_min = 1, rating_max = 4)
+    w <- step_mfrm_diagnose(mfrm_workflow(d, "Person", facets, "Score", fit = fit))
+    gap <- summary(mfrm_contrasts(fit, pair, "Rater"))
+    expect_identical(gap$Status, "provided")
+    report <- render_mfrm_report(w, facet_contrasts = pair, contrast_facet = "Rater",
+                                 include_rater_cards = TRUE)
+    card <- render_mfrm_report(w, rater = "R04")
+    if (step == "Rater") {
+      expect_match(gap$PositiveLocation, "higher in location")
+      expect_match(report, "Thresholds can vary by Rater")
+      expect_false(grepl("Higher values indicate stricter ratings|predicted to assign lower ratings", report))
+      expect_match(card, "locations alone cannot rank expected ratings")
+      expect_false(grepl("RankFromLeastSevere|RankFromHighestExpectedRating", card))
+    } else {
+      expect_match(gap$PositiveLocation, "more severe")
+      expect_match(report, "predicted to assign lower ratings")
+      expect_match(card, "RankFromLeastSevere")
+    }
+  }
+})

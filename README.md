@@ -79,7 +79,10 @@ the lowest or highest score.
 
 In the development version, for a half-point rubric from 1 to 4, keep the original marks and pass
 `rating_levels = seq(1, 4, by = 0.5)` in place of the two integer limits.
-Include unused grades. Give missing codes in the original units once.
+Include unused grades. For a missing score of 99, use
+`missing_codes = list(score = 99)` in R to preserve all IDs, as in the viewer.
+A plain vector of missing codes also applies to IDs. Keep IDs with leading
+zeros as text in every file.
 Fair averages and workflow cuts use the same units. For a mean of several ratings,
 use the separate ratings and their rater IDs when available.
 

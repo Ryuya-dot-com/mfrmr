@@ -75,11 +75,36 @@
   rater %||% saved %||% infer_default_rater_facet(fit$encoding$base_facets, required_by)
 }
 
+# Changing a level can change the entire response curve. A binary scale
+# has a single fixed step, even if a threshold facet was requested.
+.mfrm_threshold_facets <- function(fit) {
+  enc <- fit$encoding
+  if (!isTRUE(enc$n_cat == 2L)) c(enc[["step_facet"]], names(enc$step_design$cells))
+}
+
+.mfrm_varying_facets <- function(fit) {
+  unique(c(.mfrm_threshold_facets(fit), fit$encoding$slope_facets))
+}
+
+.mfrm_location_guidance <- function(fit) {
+  steps <- .mfrm_threshold_facets(fit)
+  slopes <- fit$encoding$slope_facets
+  if (!length(steps) && !length(slopes)) return(NULL)
+  paste(c(if (length(steps)) paste0("Thresholds can vary by ", paste(steps, collapse = " and "), "."),
+          if (length(slopes)) paste0("Discrimination can vary by ", paste(slopes, collapse = " and "), "."),
+          "For these facets, locations alone cannot rank expected ratings. The order can change with ability.",
+          "Compare predictions at the same ability and the same levels of the other facets."), collapse = " ")
+}
+
 .mfrm_direction_note <- function(fit, rater = NULL) {
   if (is.null(fit[["direction"]])) return(NULL)
   enc <- fit$encoding
-  j <- match(.mfrm_rater_name(fit, rater), enc$base_facets)
-  .mfrm_direction_text(fit$direction, .mfrm_rating_values(enc), enc$facet_signs[j])
+  rater <- .mfrm_rater_name(fit, rater)
+  j <- match(rater, enc$base_facets)
+  note <- .mfrm_direction_text(fit$direction, .mfrm_rating_values(enc), enc$facet_signs[j])
+  if (length(note) == 4L && rater %in% .mfrm_varying_facets(fit))
+    note[3L] <- "Rater locations alone cannot rank expected ratings. Compare predictions at the same ability and scoring conditions."
+  note
 }
 
 .mfrm_allowed_grades <- function(n, groups, low, high) {

@@ -73,8 +73,8 @@ for example \code{"Rater"} or \code{c("Task", "Rater")}, for a companion
 \code{~ Rater + Criterion}. Choose \code{facets} or \code{formula}, never both.}
 
 \item{missing_codes}{Optional missing values to recode as in \code{\link[=fit_mfrm]{fit_mfrm()}}.
-Give a vector of codes or \code{TRUE} for the package defaults. Supply
-the original ratings.}
+Use \code{list(score = 99)} for scores only, or \code{TRUE} for default score codes.
+A plain vector also recodes matching person and facet IDs. Supply the original ratings.}
 
 \item{cut_scores}{Optional Fair(M) cutoffs in rubric points. Use
 \code{list(fair = c(2.5, 3))}. Check pending cases and the eligible
@@ -170,7 +170,9 @@ The fitted category support informs the connectivity summary.
 
 \code{missing_codes} and \code{measure$spec$missing_codes} have the same effect
 on shared columns. Separate \code{g_data} keeps its own coding. Measurement
-row weights do not carry into the observed-score G-study. Use \code{g_weights}
+row weights do not carry into the observed-score G-study. When that study
+uses the same score column, an out-of-rubric grade on a complete row can
+withhold G and D results even if its measurement weight is zero. Use \code{g_weights}
 in \code{gtheory} to combine score columns. Specify \code{gtheory = list(g_facets = ...)}
 to select up to four non-person facets when the full design has more.
 If variance components cannot be estimated, the workflow warns and

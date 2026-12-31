@@ -458,6 +458,57 @@ mfrm_workflow <- function(data,
   }, logical(1)))
 }
 
+# G studies select their own complete rows before any averaging of fixed levels.
+# A measurement weight can hide a score outside the declared rubric.
+.tidymfrm_study_score_issue <- function(wf, data, facets, scores, separate) {
+  sp <- wf$spec
+  enc <- wf$fit$encoding
+  if (!is.data.frame(data) || !sp$score %in% scores) return(NULL)
+  if (!separate && !is.null(enc) && nrow(data) == enc$n_obs) return(NULL)
+  cols <- c(sp$person, facets, scores)
+  if (!all(cols %in% names(data))) return(NULL)
+  rows <- which(stats::complete.cases(data[cols]))
+  if (!length(rows)) return(NULL)
+  if (separate) {
+    # A separate pilot can use its own scale. Resubmitting the same cohort cannot.
+    plan <- sp$expected_design %||% enc[["rating_records"]]$plan
+    people <- .mfrm_id_labels(wf$data[[sp$person]], sp$person)
+    if (!is.null(plan)) people <- c(people, .mfrm_id_labels(plan[[sp$person]], sp$person))
+    if (!any(data[[sp$person]][rows] %in% trimws(people))) return(NULL)
+  }
+  if (is.null(enc)) {
+    enc <- list(score_col = sp$score, rating_levels = sp$rating_levels, missing_codes = sp$missing_codes,
+                rating_min = sp$rating_min, rating_max = sp$rating_max,
+                rating_min_source = if (!is.null(sp$rating_min)) "declared",
+                rating_max_source = if (!is.null(sp$rating_max)) "declared")
+  }
+  y <- data[[sp$score]][rows]
+  keys <- intersect(c(sp$score, enc$step_facet), names(data))
+  grades <- .mfrm_recovered_grades(enc, data[rows, keys, drop = FALSE])
+  if (is.null(grades)) {
+    limits <- if (is.null(enc$rating_levels))
+      c(if (identical(enc$rating_min_source, "declared")) enc$rating_min else -Inf,
+        if (identical(enc$rating_max_source, "declared")) enc$rating_max else Inf)
+    else range(enc$rating_levels)
+    outside <- if (is.numeric(y)) which(y < limits[1L] | y > limits[2L])
+    return(paste0("G/D projections withheld. ",
+      if (!is.null(enc$n_obs)) paste0("Measurement retained ", enc$n_obs, " ratings. "),
+      "The G-study has ", length(rows), " complete rows, including ",
+      if (length(outside)) paste0("a score of ", y[outside[1L]], " at input row ", rows[outside[1L]]) else "a score",
+      " outside the declared rubric for '", enc$score_col, "'. Check the score and category support. ",
+      "Mark missing grades as NA or specify missing_codes before calibration."))
+  }
+  # An observed endpoint need not be a rubric limit. Reuse the calibration
+  # check for likely missing codes if the additional rows widen that range.
+  if (is.null(enc$rating_levels) && (is.null(enc$rating_min) || is.null(enc$rating_max) ||
+      any(grades < enc$rating_min | grades > enc$rating_max))) {
+    issue <- tryCatch(.mfrm_check_category_span(grades, min(grades), max(grades),
+      input_rows = rows, caller = "G-study"), mfrm_category_span = conditionMessage)
+    if (!is.null(issue)) return(paste("G/D projections withheld.", issue))
+  }
+  NULL
+}
+
 .tidymfrm_hold_study <- function(wf, reason) {
   wf["gtheory"] <- list(NULL)
   action <- if (identical(reason, "recovered_grade_mismatch"))
@@ -476,13 +527,20 @@ mfrm_workflow <- function(data,
   source <- if (separate) g[["planning_input"]] %||% g$data else if (identical(g$input_source, "ratings")) wf$data
   reason <- .mfrm_planning_hold(wf$fit, source, g$scores)
   if (!is.null(reason)) return(.tidymfrm_hold_study(wf, reason))
-  if (!identical(g$input_source, "ratings")) return(wf)
-  data <- wf$data
-  if (is.null(wf$fit)) {
+  if (is.null(source)) return(wf)
+  data <- source
+  if (!separate && is.null(wf$fit)) {
     sp <- wf$spec
     data <- .mfrm_recode_fit_input(data, sp$person, sp$facets, sp$score, sp$missing_codes)
     data <- .tidymfrm_input(data, sp$person, sp$facets, sp$score, NULL, sp$rating_levels)$data
   }
+  issue <- .tidymfrm_study_score_issue(wf, data, names(g$design$facet_roles) %||% g$facets, g$scores, separate)
+  if (!is.null(issue)) {
+    wf["gtheory"] <- list(NULL)
+    wf$gtheory_reason <- issue
+    return(wf)
+  }
+  if (separate) return(wf)
   if (!.tidymfrm_same_g_ratings(g, data)) {
     wf["gtheory"] <- list(NULL)
     wf$gtheory_reason <- "The G-study inputs changed. Run step_mfrm_gtheory() again."
@@ -529,7 +587,7 @@ mfrm_workflow <- function(data,
   group <- dg$dff_settings[["group"]]
   if (!is.null(group)) {
     return(group %in% names(wf$data) &&
-      identical(trimws(as.character(wf$data[[group]][keep])), dg$dff_row_usage$Group))
+      identical(.mfrm_group_labels(wf$data[[group]][keep]), dg$dff_row_usage$Group))
   }
   if (!NROW(dg[["dff"]])) return(TRUE)
   # Early workflows kept only the DFF table. Do not guess which column
@@ -541,12 +599,27 @@ mfrm_workflow <- function(data,
                                          as.character(enc$retained_data[[k]])), logical(1)))
 }
 
-.tidymfrm_check_dependents <- function(wf, keep) {
+.tidymfrm_check_dependents <- function(wf, keep, response_id = NULL) {
   # A retained row has a current input position and an immutable calibration
   # position. Insertions and deletions of omitted rows affect only the former.
   dg <- wf$diagnostics
+  if (!is.null(response_id)) {
+    sp <- wf$spec
+    if (!is.character(response_id) || length(response_id) != 1L || is.na(response_id) ||
+        !nzchar(trimws(response_id)) || !response_id %in% names(wf$data) ||
+        !is.null(dim(wf$data[[response_id]])) ||
+        response_id %in% c(sp$rater_facet, sp$score, wf$fit$encoding$weight_col))
+      stop("response_id must name a performance ID column in the workflow ratings.", call. = FALSE)
+    .mfrm_check_columns(wf$data, response_id)
+    # Both contrasts and agreement must see the same current performances.
+    # Only this reporting copy changes. Keep the calibrated columns intact.
+    if (!response_id %in% c(sp$person, sp$facets)) {
+      wf$fit$encoding$retained_data[[response_id]] <- .mfrm_workflow_response_ids(wf$data[[response_id]][keep])
+    }
+  }
   if (!is.null(dg$report_statistics) &&
-      !identical(dg$report_statistics[["agreement_key"]], .mfrm_agreement_key(wf$spec, wf$data, keep)))
+      ((!is.null(dg$report_statistics$agreement) && is.null(dg$report_statistics$agreement$summary$RatersWithPairs)) ||
+       !identical(dg$report_statistics[["agreement_key"]], .mfrm_agreement_key(wf$spec, wf$data, keep, response_id))))
     wf$diagnostics$report_statistics$agreement_basis <- NULL
   obs <- dg$observations
   if (!is.null(obs) && !identical(.tidymfrm_obs_col(obs, ".row_id"), which(keep))) {
@@ -604,7 +677,7 @@ mfrm_workflow <- function(data,
   .tidymfrm_check_study(wf)
 }
 
-.tidymfrm_refresh_design <- function(wf) {
+.tidymfrm_refresh_design <- function(wf, response_id = NULL) {
   if (is.null(wf$fit$encoding)) return(.tidymfrm_check_study(wf))
   sp <- wf$spec
   if (!isTRUE(wf$connectivity_calibrated) ||
@@ -619,7 +692,7 @@ mfrm_workflow <- function(data,
     wf$data <- input$data
     wf <- .tidymfrm_check_study(wf)
   }
-  .tidymfrm_check_dependents(wf, input$keep)
+  .tidymfrm_check_dependents(wf, input$keep, response_id)
 }
 
 
@@ -1531,6 +1604,13 @@ step_mfrm_measure <- function(wf,
 
 
 
+
+
+
+
+
+
+
 step_mfrm_gtheory <- function(wf,
                               g_facets = NULL,
                               nesting = NULL,
@@ -1563,6 +1643,13 @@ step_mfrm_gtheory <- function(wf,
   }
   reason <- .mfrm_planning_hold(wf$fit, design_data, use_scores)
   if (!is.null(reason)) return(.tidymfrm_hold_study(wf, reason))
+  issue <- .tidymfrm_study_score_issue(wf, design_data, use_facets, use_scores, !is.null(g_data))
+  if (!is.null(issue)) {
+    wf["gtheory"] <- list(NULL)
+    wf$gtheory_reason <- issue
+    warning(issue, call. = FALSE)
+    return(wf)
+  }
   resolved_g_method <- if (identical(g_method, "auto")) {
     has_fixed <- !is.null(g_facet_roles) && any(g_facet_roles == "fixed")
     if (has_fixed) {
@@ -1602,7 +1689,7 @@ step_mfrm_gtheory <- function(wf,
   # A later measurement can add a hold. Keep the original assignment keys
   # and grades if averaging fixed levels or selecting facets removed them.
   if (!is.null(g_data)) {
-    cols <- intersect(c(sp$person, sp$facets, use_scores), names(design_data))
+    cols <- intersect(c(sp$person, sp$facets, use_facets, use_scores), names(design_data))
     if (!is.null(gt$design$ratings_per_cell) || !all(cols %in% names(gt$data)))
       gt$planning_input <- design_data[cols]
   }
@@ -1973,6 +2060,14 @@ step_mfrm_gtheory <- function(wf,
 
 
 
+
+
+
+
+
+
+
+
 step_mfrm_diagnose <- function(wf,
                                mnsq_range = c(0.70, 1.30),
                                zstd_limit = 2.0,
@@ -2088,6 +2183,8 @@ step_mfrm_diagnose <- function(wf,
   wf$elapsed_sec <- wf$elapsed_sec + (proc.time()[[3L]] - t0)
   .tidymfrm_refresh(wf)
 }
+
+
 
 
 
@@ -2690,7 +2787,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
   rlang::check_dots_empty()
   level <- .mfrm_resolve_level(level, conf.level, "conf.level",
     level_supplied = !missing(level), alias_supplied = !missing(conf.level) && !is.null(conf.level))
-  object <- .tidymfrm_refresh(object)
+  object <- .tidymfrm_refresh(object, response_id = response_id)
   if (!is.null(tolerance) && is.null(facet_contrasts)) stop("Supply facet_contrasts with tolerance.", call. = FALSE)
   if (!is.null(population_alternative) && is.null(facet_contrasts))
     stop("Supply facet_contrasts with population_alternative.", call. = FALSE)
@@ -2704,7 +2801,7 @@ summary.tidymfrm <- function(object, ..., reference_plan = NULL, fair_level = 0.
       level, se_type, object$spec$rater_facet)
   dg <- object$diagnostics
   dff <- .tidymfrm_dff_summary(dg)
-  tables <- .mfrm_report_tables(object, reference_plan, fair_level)
+  tables <- .mfrm_report_tables(object, reference_plan, fair_level, response_id)
   if (!is.null(fit_summary$group_contrasts)) tables <- c(tables, .mfrm_group_tables(fit_summary$group_contrasts))
   if (!is.null(fit_summary$contrasts)) tables <- c(tables, .mfrm_contrast_tables(fit_summary$contrasts))
   structure(

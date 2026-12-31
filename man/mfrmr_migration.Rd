@@ -6,6 +6,27 @@ If you used mfrmr 0.3.2 from CRAN, you can move directly to 0.4.27.
 You do not need to install the intervening versions. Start with the
 result you want to use again. Keep your original output for comparison.
 }
+\section{Rechecking earlier calibrations and decisions}{
+Import identifiers with leading zeros as text. Plain numeric IDs now use
+stable labels across integer and double storage and display options.
+Refit from the original files if an earlier analysis stored scientific
+notation or misidentified new people. Saved numeric keys that disagree
+with the retained ratings now stop prediction and reuse. Verify agreement denominators
+and every person or score column used for WLE scoring.
+
+Use \code{missing_codes = list(score = 99)} for a score-only sentinel.
+A plain vector still recodes IDs. Check the warnings and the missing-code
+audit, especially when a whole rater disappears. Codes inside the declared
+rating scale are rejected, including grades within rounding tolerance
+and those declared through \code{category_support}. Rerun cut-score decisions from the original
+records if they include unresolved repeated cells.
+
+Refit CML group screens and repeat purification when groups had few
+informative people or missing group labels. Recreate reports specifying
+the response ID and verify the agreement unit. Re-export viewer analyses
+with the intended rater role and interpret differences in expected grades
+at common abilities when slopes or thresholds differ.
+}
 \section{Checking how many ratings support each person}{
 Recompute \code{summary(fit)$panel_size} from the saved calibration,
 or refit from the original data if assignments are missing. Recreate

@@ -58,12 +58,21 @@
   anchored <- if (length(enc$person_anchor) == nrow(pt)) is.finite(enc$person_anchor) else rep(FALSE, nrow(pt))
   # Use retained positive-weight row counts (fit$person$ObsCount is zero for
   # unanchored JML xtreme = 0 extremes excluded from plug-in fit diagnostics).
-  ret_obs <- tabulate(enc$person0[enc$weight > 0] + 1L, nbins = enc$n_person)
+  positive <- enc$weight > 0
+  ret_obs <- tabulate(enc$person0[positive] + 1L, nbins = enc$n_person)
+  exposure <- ret_obs
+  if (length(enc$duplicate_rows) && !identical(enc$repeated_ratings, "independent")) {
+    cells <- enc$retained_data[positive, c(enc$person_col, enc$base_facets), drop = FALSE]
+    exposure <- tabulate(enc$person0[positive][!.mfrm_cell_duplicates(cells)] + 1L, nbins = enc$n_person)
+  }
+  # Even a person with enough distinct cells has a score affected by the repeats.
+  repeat_hold <- exposure < ret_obs
   unobserved <- ret_obs <= 0L
-  insufficient_exp <- !unobserved & (ret_obs < min_obs_for_decision)
+  insufficient_exp <- !unobserved & (exposure < min_obs_for_decision)
+  eligible <- !blocked & !unobserved & !insufficient_exp & !repeat_hold
   ext_flag <- pt$ExtremeFlag
-  is_extreme_max <- !blocked & !unobserved & !insufficient_exp & !anchored & (ext_flag == 1L)
-  is_extreme_min <- !blocked & !unobserved & !insufficient_exp & !anchored & (ext_flag == -1L)
+  is_extreme_max <- eligible & !anchored & (ext_flag == 1L)
+  is_extreme_min <- eligible & !anchored & (ext_flag == -1L)
   monotone_resolved_max <- is_extreme_max & !is.finite(pt$FairM)
   monotone_resolved_min <- is_extreme_min & !is.finite(pt$FairM)
 
@@ -84,7 +93,7 @@
   if (cal_blocked) {
     decision_fair[] <- NA_real_
   } else {
-    decision_fair[blocked | unobserved | insufficient_exp] <- NA_real_
+    decision_fair[!eligible] <- NA_real_
   }
 
   is_mml_eap <- identical(fit$method, "MML") && identical(fit$score_method, "EAP") &&
@@ -104,7 +113,7 @@
 
   wle_fair <- rep(NA_real_, nrow(pt))
   if (!cal_blocked && is_mml_eap && "WLE" %in% names(pt)) {
-    ok_wle <- !blocked & !unobserved & !insufficient_exp & !anchored & is.finite(pt$WLE)
+    ok_wle <- eligible & !anchored & is.finite(pt$WLE)
     for (i in which(ok_wle)) {
       mix <- bounds$mixes[[bounds$group[i]]]
       if (!any(!is.finite(mix))) {
@@ -116,7 +125,7 @@
   wle_fair <- .mfrm_restore_midpoint(wle_fair, midpoint)
   out <- tibble::as_tibble(do.call(rbind, lapply(sort(unique(cuts)), function(ct) {
     threshold <- if (cal_blocked) rep(NA_real_, nrow(pt)) else inverse(ct)
-    prob_eligible <- !nzchar(hold) & !cal_blocked & readiness$ready & !blocked & !unobserved & !insufficient_exp &
+    prob_eligible <- !nzchar(hold) & !cal_blocked & readiness$ready & eligible &
       is.finite(threshold) & !anchored
     pm <- pr <- rep(NA_real_, nrow(pt))
     if (any(prob_eligible)) {
@@ -191,6 +200,7 @@
       if (any(support$blocked)) c("fair_score_not_verified", support$reason),
       if (any(.mfrm_extreme_person(fit))) "extreme_person_score",
       if (any(anchored)) "fixed_by_design",
+      if (any(repeat_hold)) "repeated_rating_cells_require_review",
       if (any(insufficient_exp)) "insufficient_exposure",
       if (any(unresolved)) "cut_numerically_unresolved",
       if (isTRUE(n_shrink_rev > 0L)) "extreme_shrinkage_reversal",
@@ -213,6 +223,7 @@
       ExtremeExcluded = as.integer(n_ext_excl),
       PendingCount = as.integer(n_pending),
       InsufficientExposureCount = as.integer(n_insuff),
+      RepeatedCellPersons = sum(repeat_hold),
       PassCount = if (n_elig > 0L) sum(pass, na.rm = TRUE) else NA_integer_,
       PassRatePct = if (n_elig > 0L) 100 * mean(pass, na.rm = TRUE) else NA_real_,
       ClearPass_Model = n_clear_pass,
@@ -237,14 +248,24 @@
       stringsAsFactors = FALSE
     )
     # Individual plots and companion comparisons use the same eligibility.
-    if (by_person) row$individual <- list(data.frame(
-      Person = pt$Person, CutFairM = ct, PositiveRatings = ret_obs,
-      Decision = ifelse(is.na(pass), "Pending", ifelse(pass, "Pass", "Fail")),
-      CutLogit = threshold, ProbabilityBasis = prob_basis,
-      ModelScreenValue = pm, Borderline90_ModelSE = pm > .05 & pm < .95,
-      ModelIntervalAvailable = is.finite(ci$Lower) & is.finite(ci$Upper),
-      stringsAsFactors = FALSE
-    ))
+    if (by_person) {
+      reason <- rep("", nrow(pt))
+      reason[is.na(pass)] <- "fair_score_unavailable"
+      reason[unresolved] <- "cut_numerically_unresolved"
+      reason[(monotone_resolved_max | monotone_resolved_min) & !interior_cut] <- "cut_outside_open_fair_score_range"
+      reason[unverified] <- "person_quadrature_not_verified"
+      if (cal_blocked) reason[] <- "calibration_unavailable"
+      reason[unobserved | insufficient_exp] <- "insufficient_exposure"
+      reason[repeat_hold] <- "repeated_rating_cells_require_review"
+      row$individual <- list(data.frame(
+        Person = pt$Person, CutFairM = ct, PositiveRatings = ret_obs, DecisionRatings = exposure,
+        Decision = ifelse(is.na(pass), "Pending", ifelse(pass, "Pass", "Fail")),
+        DecisionReason = reason, CutLogit = threshold, ProbabilityBasis = prob_basis,
+        ModelScreenValue = pm, Borderline90_ModelSE = pm > .05 & pm < .95,
+        ModelIntervalAvailable = is.finite(ci$Lower) & is.finite(ci$Upper),
+        stringsAsFactors = FALSE
+      ))
+    }
     row
   })))
   if (by_person && nrow(out)) {
@@ -291,6 +312,9 @@
   c(if (length(x[["DecisionRule"]])) paste("Pass rule", x$DecisionRule),
     sprintf("Point decisions use Fair(M) in rubric points. Calibration %s. Person intervals %s (%d/%d available).",
             x$CalibrationStatus, x$PersonIntervalStatus, x$ModelIntervalCount, x$TotalPersons),
+    if (isTRUE(x[["RepeatedCellPersons"]] > 0L))
+      sprintf("%d person(s) have unresolved repeated rating cells. Verify independent occasions or correct the records before deciding.",
+              x$RepeatedCellPersons),
     if (!is.na(x$PersonIntervalReason))
       paste0("Check the scoring records and interval restrictions (", x$PersonIntervalReason, "). Treat pass counts as descriptive."),
     if (any(dec$Available_ModelSE > 0))
@@ -614,7 +638,7 @@
 }
 
 # Recheck saved workflows at every reporting entry without refitting the model.
-.tidymfrm_refresh <- function(wf, separate_dff = FALSE) {
+.tidymfrm_refresh <- function(wf, separate_dff = FALSE, response_id = NULL) {
   wf <- .tidymfrm_check_diagnostics(wf)
   old_linkage <- wf$connectivity$rater_linkage
   legacy <- !is.null(wf$fit$encoding) && !"rater_panels" %in% names(wf$spec)
@@ -636,7 +660,7 @@
     wf$connectivity["rater_linkage"] <- list(linkage)
     wf$spec["rater_panels"] <- list(sp$rater_panels)
   }
-  wf <- .tidymfrm_refresh_design(wf)
+  wf <- .tidymfrm_refresh_design(wf, response_id)
   # Earlier comparisons stored only the maximum, not the other calibrations.
   cmp <- wf[["method_comparison"]]
   if (NROW(cmp) && !"RatersExcluded" %in% names(cmp)) {
@@ -717,7 +741,7 @@
       (!r$ready && (any(is.finite(rs$reliability$pValue)) ||
                     any(is.finite(rs$agreement$model_expected$ModelBasedKappa)) ||
                     any(is.finite(rs$displacement$Displacement))))) {
-    wf$diagnostics$report_statistics <- .mfrm_diagnostic_report_statistics(wf)
+    wf$diagnostics$report_statistics <- .mfrm_diagnostic_report_statistics(wf, response_id)
   } else {
     wf$diagnostics$report_statistics$reliability <- .mfrm_report_reliability(wf$fit, r)
   }
@@ -755,19 +779,6 @@
       bias$readiness <- r
       wf$diagnostics$bias <- bias
     }
-    if (!is.null(wf$diagnostics$dff)) {
-      tb <- wf$diagnostics$dff
-      for (nm in intersect(.mfrm_dff_inference_fields, names(tb))) tb[[nm]][] <- NA
-      tb$InferenceStatus <- r$status; tb$InferenceReason <- rt$InferenceReason[1L]
-      wf$diagnostics$dff <- tb
-    }
-    if (!is.null(wf$diagnostics$dff_pairwise)) {
-      pw <- wf$diagnostics$dff_pairwise
-      for (nm in intersect(c(.mfrm_dff_inference_fields, "pAdjGlobal", "OmnibusFlagged"), names(pw)))
-        pw[[nm]][] <- NA
-      pw$InferenceStatus <- r$status; pw$InferenceReason <- rt$InferenceReason[1L]
-      wf$diagnostics$dff_pairwise <- pw
-    }
   }
   if (NROW(wf$diagnostics$dff) || NROW(wf$diagnostics$dff_eligibility)) {
     # An acceptable fit screen cannot clear the group comparison.
@@ -781,12 +792,15 @@
   wf$diagnostics$raters <- rt
   wf$diagnostics$fit_rules <- .mfrm_fit_rule_counts(rt, wf$diagnostics$fit_method,
                                                    wf$diagnostics$mnsq_range, wf$diagnostics$zstd_limit)
-  if (NROW(wf$diagnostics[["dff"]])) {
+  if (NROW(wf$diagnostics[["dff"]]) || NROW(wf$diagnostics[["dff_pairwise"]])) {
     settings <- wf$diagnostics$dff_settings
     hold <- .mfrm_dff_family_hold(wf$fit, settings$method, settings$repeated, wf$diagnostics$dff_eligibility)
     for (name in c("dff", "dff_pairwise")) {
       if (!NROW(wf$diagnostics[[name]])) next
-      tbl <- .mfrm_review_saved_dff(wf$diagnostics[[name]], settings, wf$diagnostics[["split_dff_audited"]])
+      tbl <- .mfrm_review_saved_dff(wf$diagnostics[[name]], settings, wf$diagnostics[["split_dff_audited"]],
+                                    if (name == "dff_pairwise") wf$diagnostics[["dff"]])
+      # Keep identification failures from the split when calibration also needs review.
+      if (!r$ready) tbl <- .mfrm_withhold_dff(tbl, rt$InferenceReason[1L])
       wf$diagnostics[[name]] <- if (is.null(hold)) tbl else .mfrm_withhold_dff(tbl, hold)
     }
   }

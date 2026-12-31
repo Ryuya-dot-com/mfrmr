@@ -337,7 +337,7 @@
     if (!is.atomic(ref[[id]]) || !is.null(dim(ref[[id]])) || anyNA(ref[[id]]) ||
         any(!nzchar(trimws(as.character(ref[[id]])))))
       stop("Supply complete reference identifiers.", call. = FALSE)
-    ref[[id]] <- as.character(ref[[id]])
+    ref[[id]] <- .mfrm_id_labels(ref[[id]], id)
   }
   for (nm in intersect(c("ObsCount", metrics), names(ref))) {
     x <- ref[[nm]]

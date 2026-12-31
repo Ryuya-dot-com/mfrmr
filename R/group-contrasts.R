@@ -14,6 +14,7 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
   se_type <- match.arg(se_type)
   adjust <- match.arg(adjust)
   e <- fit$encoding
+  if (missing(rater_facet)) rater_facet <- .mfrm_contrast_rater(fit)
   if (!identical(fit$method, "MML") || !identical(fit$model, "RSM") ||
       .mfrm_is_penalized(fit) || any(e$facet_is_interaction != 0L) ||
       any(is.finite(e$person_anchor)) || any(e$weight != 1))
@@ -385,14 +386,14 @@ mfrm_group_contrasts <- function(fit, group, covariate, at, reference,
   alt
 }
 
-.mfrm_requested_groups <- function(fit, request, level, se_type, rater_facet = "Rater") {
+.mfrm_requested_groups <- function(fit, request, level, se_type, rater_facet = NULL) {
   keys <- names(request)
   allowed <- setdiff(names(formals(mfrm_group_contrasts)), c("fit", "level", "se_type"))
   if (!is.list(request) || !all(c("group", "covariate", "at", "reference") %in% keys) ||
       anyDuplicated(keys) || !all(keys %in% allowed))
     stop("group_contrasts must be a named list with group, covariate, at and reference. ",
          "Set the interval level and contrast covariance on the summary or report.", call. = FALSE)
-  if (!"rater_facet" %in% keys) request$rater_facet <- rater_facet
+  if (!"rater_facet" %in% keys && !is.null(rater_facet)) request$rater_facet <- rater_facet
   do.call(mfrm_group_contrasts, c(list(fit = fit, level = level, se_type = se_type), request),
           quote = TRUE)
 }

@@ -37,13 +37,27 @@
   non_person_roles <- unique(c(enc$base_facets, enc$score_col, enc$weight_col))
   score_candidates <- unique(c(enc$score_col, setdiff(c("Score", "score"), non_score_roles)))
   person_candidates <- unique(c(enc$person_col, setdiff(c("Person", "person"), non_person_roles)))
-  score_col <- intersect(score_candidates, names(newdata))[1L]
-  person_col <- intersect(person_candidates, names(newdata))[1L]
+  choose <- function(candidates) {
+    original <- candidates[1L]
+    if (original %in% names(newdata)) return(original)
+    available <- intersect(candidates, names(newdata))
+    if (length(available) > 1L)
+      stop("Missing fitted column '", original, "'. Ambiguous scoring columns: ",
+           paste(available, collapse = ", "), ". Rename the intended column to '", original, "'.", call. = FALSE)
+    available[1L]
+  }
+  score_col <- choose(score_candidates)
+  person_col <- choose(person_candidates)
   if (is.na(score_col) || is.na(person_col)) {
     stop("`newdata` must contain person ('", enc$person_col, "') and score ('", enc$score_col,
          "') columns when `type = 'wle'`.", call. = FALSE)
   }
   .mfrm_check_columns(newdata, c(person_col, score_col), "`newdata`")
+  fitted <- c(enc$person_col, enc$score_col)
+  chosen <- c(person_col, score_col)
+  alias <- chosen != fitted
+  if (any(alias)) message("WLE scoring uses ", paste(sprintf("'%s' for '%s'", chosen[alias], fitted[alias]), collapse = ", "),
+                          ". Verify or rename the columns before using these scores.")
   list(person = person_col, score = score_col)
 }
 
@@ -333,7 +347,8 @@
   enc <- parameters$encoding
   if (is.factor(newdata[[enc$score_col]]))
     newdata[[enc$score_col]] <- as.character(newdata[[enc$score_col]])
-  recoded <- .mfrm_recode_fit_input(newdata, enc$person_col, enc$base_facets, enc$score_col, enc$missing_codes)
+  recoded <- .mfrm_recode_fit_input(newdata, enc$person_col, enc$base_facets, enc$score_col, enc$missing_codes,
+                                    warn_ids = TRUE)
   input <- .mfrm_ingest_ratings(recoded, enc$person_col, enc$base_facets, enc$score_col, enc$weight_col,
                                  rating_levels = enc$rating_levels)
   retained <- input$data[input$keep, , drop = FALSE]
@@ -651,6 +666,8 @@ logLik.mfrm_fit <- function(object, ...) {
         cmp <- .mfrm_compare_fits(fits, warn_constraints = FALSE)
         if (!cmp$comparison_basis$ic_comparable)
             stop(criterion, " comparison unavailable: ", cmp$comparison_basis$ic_reason, call. = FALSE)
+        if (criterion == "BIC" && !is.null(cmp$comparison_basis$cml_bic_note))
+            warning(cmp$comparison_basis$cml_bic_note, " See compare_mfrm() for both counts.", call. = FALSE)
         t <- cmp$table
     }
     expr <- c(list(call$object), as.list(call$...))

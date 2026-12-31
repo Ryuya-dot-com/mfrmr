@@ -99,8 +99,8 @@ prepare_mfrm_data <- function(data, person_col, facet_cols, score_col, rating_mi
     names(df_all) <- c("Person", facet_cols, "Score", if (!is.null(weight_col)) "Weight")
     df_all$Score <- input$score
     df_all$Weight <- input$weights
-    raw_person_id <- as.character(data[[person_col]])
-    raw_facet_id <- lapply(data[facet_cols], as.character)
+    raw_person_id <- .mfrm_id_labels(data[[person_col]], person_col)
+    raw_facet_id <- lapply(data[facet_cols], .mfrm_id_labels, source = "facet")
     input_rows <- nrow(df_all)
     trimmed_person_diff_n <- sum(raw_person_id != df_all$Person, na.rm = TRUE)
     if (trimmed_person_diff_n > 0L) {

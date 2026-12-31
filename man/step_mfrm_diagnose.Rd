@@ -89,7 +89,9 @@ omnibus test across all groups and stores pairwise follow-ups in
 \item{min_obs_for_decision}{Minimum number of positive-weight ratings
 required for a person to enter the cut-score decision denominator (default
 \code{2L}). Pass \code{1L} explicitly to include people rated once. Persons
-with fewer ratings are held pending with reason \code{"insufficient_exposure"}.}
+with fewer ratings are held pending with reason \code{"insufficient_exposure"}.
+Repeated ratings of one person in the same facet cell count once unless
+the calibration declares independent repeats.}
 
 \item{readiness_scope}{Screening scope when calibration readiness is
 \code{"partial"}. The \code{"strict"} default holds all rater screens for review.
@@ -224,6 +226,12 @@ JML extreme stays pending at or beyond either endpoint of its attainable
 range. Thus \code{DecisionEligible} can vary by cutoff. \code{TotalPersons} counts the fitted
 cohort. \code{PendingCount} counts members of that cohort with unresolved
 decisions, including those with blocked scores or too few ratings.
+\code{RepeatedCellPersons} counts people with unresolved repeated cells.
+Their decisions stay pending even if enough distinct cells remain,
+because their fitted scores use all repeats. This count can overlap
+\code{InsufficientExposureCount}. Check the records, correct duplicates or
+identify separate occasions, and refit. Use \code{repeated_ratings = "independent"}
+only for justified independent repeats.
 If the optimizer did not converge, all decisions remain pending.
 With \code{expected_design} or a fitted \code{rating_records$plan}, \code{ExpectedPersons} counts the roster,
 \code{ExpectedOnlyPersons} counts people absent from the fitted cohort and

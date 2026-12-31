@@ -883,6 +883,8 @@ mfrm_batch_fit <- function(data,
   }
   rating_levels <- .mfrm_rating_scale(rating_levels, rating_min, rating_max, missing_codes)
   .mfrm_validate_category_support_df(.mfrm_code_endpoints(category_support, c("Min", "Max"), rating_levels))
+  if (is.null(rating_levels) && !is.null(category_support))
+    .mfrm_rating_scale(NULL, missing_codes = missing_codes, category_support = category_support)
   owner <- .mfrm_step_owner(model, step_facet, facets, slope_facet)
   method_code <- switch(method, JML = 0L, JML_jeffreys = 1L, MML = 2L, CML = 3L)
   bf_pair <- .mfrm_validate_bias_facets(bias_facets, facets)

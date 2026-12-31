@@ -105,25 +105,26 @@
 .mfrm_id_labels <- function(x, source) {
   if (!is.null(dim(x)) || is.list(x) || is.complex(x))
     stop(source, " must contain one ID per row. Supply a vector of labels.", call. = FALSE)
-  labels <- as.character(x)
   if (is.double(x)) {
     rows <- which(!is.na(x) & !duplicated(x))
-    printed <- labels[rows]
     if (!is.object(x) || identical(class(x), "AsIs")) {
-      mark <- getOption("OutDec")
-      if (!identical(mark, ".")) printed <- sub(mark, ".", printed, fixed = TRUE)
-      parsed <- suppressWarnings(as.double(printed))
+      # A numeric key must be invariant to scipen, OutDec and integer storage.
       values <- unclass(x)[rows]
+      values[values == 0] <- 0  # canonicalize negative zero
+      printed <- sprintf("%.15g", values)
+      parsed <- suppressWarnings(as.double(printed))
       bad <- which(!is.finite(parsed) | abs(values) >= 2^53 | parsed != values)
+      labels <- printed[match(x, values)]
     } else {
       # A class can supply its own nonnumeric labels (e.g. calendar dates).
-      bad <- which(duplicated(printed))
+      labels <- as.character(x)
+      bad <- which(duplicated(labels[rows]))
     }
     if (length(bad))
       stop("Unsafe numeric ID in ", source, " at row ", rows[bad[1L]],
            ". Converting it to a label can lose precision and merge distinct IDs. ",
            "Import the original IDs as character strings in all matching tables.", call. = FALSE)
-  }
+  } else labels <- as.character(x)
   labels
 }
 
@@ -138,7 +139,9 @@
     if (length(blank)) stop("Blank ", id, " ID at row ", blank[1L],
                             ". Supply nonmissing, nonblank labels.", call. = FALSE)
     trimmed[id] <- sum(label != original, na.rm = TRUE)
-    if (trimmed[id]) {
+    if (is.double(raw) && (!is.object(raw) || identical(class(raw), "AsIs"))) {
+      data[[id]] <- label
+    } else if (trimmed[id]) {
       if (is.factor(raw)) {
         levels(raw) <- trimws(levels(raw))
         data[[id]] <- raw
@@ -169,6 +172,8 @@
          ". Rename columns so each name is unique.", call. = FALSE)
 }
 
+.mfrm_integer_grade <- function(y) abs(y - round(y)) <= 1e-8 & abs(y) <= .Machine$integer.max
+
 .mfrm_ingest_ratings <- function(data, person, facets, score, weight = NULL, rating_levels = NULL) {
   ids <- c(person, facets)
   .mfrm_check_columns(data, c(ids, score, weight))
@@ -181,7 +186,7 @@
   bad <- which(invalid)
   if (length(bad)) stop("Invalid score in `", score, "`: ", length(bad), " row(s), first at row ", bad[1L],
                          " ('", raw[bad[1L]], "'). Supply finite integer scores.", call. = FALSE)
-  if (any(abs(y - round(y)) > 1e-8 | abs(y) > .Machine$integer.max, na.rm = TRUE))
+  if (any(!.mfrm_integer_grade(y), na.rm = TRUE))
     stop("Observed scores must be integer-valued categories within R's integer range. ",
          "For ordered decimal grades, supply the full rubric in rating_levels.", call. = FALSE)
   if (!is.numeric(raw) || !is.null(rating_levels)) data[[score]] <- y
@@ -252,29 +257,44 @@
   .mfrm_ingest_ratings(data, person, facets, score, weight)$keep
 }
 
-.mfrm_recode_fit_input <- function(data, person, facets, score, missing_codes) {
+.mfrm_missing_rule <- function(x) {
+  if (isTRUE(x) || (is.character(x) && length(x) == 1L && identical(tolower(x), "default")))
+    return(list(score_only = TRUE, scope = "default_score_only",
+                codes = c("99", "999", "-1", "N", "NA", "n/a", ".", "")))
+  only <- is.list(x)
+  if (only) {
+    if (!identical(names(x), "score") || !is.atomic(x$score) || !is.null(dim(x$score)) ||
+        !length(x$score) || anyNA(x$score))
+      stop("For score-only missing codes use missing_codes = list(score = c(99, 999)).", call. = FALSE)
+    x <- x$score
+  }
+  if (is.numeric(x)) {
+    # Use the same spelling as plain numeric IDs where it is lossless.
+    short <- sprintf("%.15g", x)
+    more <- which(as.double(short) != x)
+    short[more] <- sprintf("%.17g", x[more])
+    x <- short
+  }
+  list(score_only = only, scope = if (only) "explicit_score_only" else "explicit_all_model_columns",
+       codes = as.character(x))
+}
+
+.mfrm_recode_fit_input <- function(data, person, facets, score, missing_codes, warn_ids = FALSE) {
   if (is.null(missing_codes) || isFALSE(missing_codes)) {
     attr(data, "mfrm_missing_recoding") <- NULL
     return(data)
   }
-  default_missing_codes <- isTRUE(missing_codes) ||
-    (is.character(missing_codes) && length(missing_codes) == 1L &&
-       identical(tolower(missing_codes), "default"))
-  codes <- if (default_missing_codes) {
-    c("99", "999", "-1", "N", "NA", "n/a", ".", "")
-  } else {
-    as.character(missing_codes)
-  }
+  rule <- .mfrm_missing_rule(missing_codes)
   recode_cols <- c(person, facets, score)
-  applied_cols <- if (default_missing_codes) score else recode_cols
-  recoded <- recode_missing_codes(data, columns = applied_cols, codes = codes, score_column = score)
+  applied_cols <- if (rule$score_only) score else recode_cols
+  recoded <- recode_missing_codes(data, columns = applied_cols, codes = rule$codes, score_column = score)
   applied_audit <- attr(recoded, "mfrm_missing_recoding", exact = TRUE)
   missing_audit <- data.frame(
     Column = recode_cols,
     Replaced = 0L,
     Scope = ifelse(
       recode_cols %in% applied_cols,
-      if (default_missing_codes) "default_score_only" else "explicit_all_model_columns",
+      rule$scope,
       "identifier_preserved_by_default"
     ),
     stringsAsFactors = FALSE
@@ -283,6 +303,19 @@
     matched <- match(applied_audit$Column, missing_audit$Column)
     keep <- !is.na(matched)
     missing_audit$Replaced[matched[keep]] <- as.integer(applied_audit$Replaced[keep])
+  }
+  if (warn_ids && !rule$score_only) {
+    lost <- setdiff(missing_audit$Column[missing_audit$Replaced > 0L], score)
+    if (length(lost)) {
+      fields <- vapply(lost, function(id) {
+        selected <- !is.na(data[[id]]) & is.na(recoded[[id]])
+        labels <- unique(as.character(data[[id]][selected]))
+        paste0(id, " [", paste(utils::head(labels, 5L), collapse = ", "),
+               if (length(labels) > 5L) ", ...", "] (", sum(selected), if (sum(selected) == 1L) " row)" else " rows)")
+      }, "")
+      warning("Explicit missing codes remove IDs: ", paste(fields, collapse = "; "),
+              ". To keep these IDs, use missing_codes = list(score = ...) for scores only.", call. = FALSE)
+    }
   }
   attr(recoded, "mfrm_missing_recoding") <- missing_audit
   recoded
@@ -344,12 +377,12 @@
     " Replace missing scores with NA before fitting and check the declared rating scale."
   } else if (cond_declared) {
     paste0(
-      " If these values are missing-value codes, supply `missing_codes = TRUE` or an explicit code vector.",
+      " If these values are missing-value codes, supply `missing_codes = TRUE` or `missing_codes = list(score = 99)` for score-only recoding.",
       " If a genuinely wide, sparse rubric is intended, raise `control = list(max_categories = ...)`."
     )
   } else {
     paste0(
-      " If these values represent missing data, supply `missing_codes = TRUE` or `missing_codes = c(\"99\", ...)`",
+      " If these values represent missing data, supply `missing_codes = TRUE` or `missing_codes = list(score = 99)`",
       " (or replace them with `NA` before calling ", caller, ").",
       " If a wide rubric is genuinely intended, supply both `rating_min` and `rating_max` explicitly."
     )
@@ -406,7 +439,7 @@
                                        check_span = TRUE,
                                        max_declared_sparse_cat = 50L,
                                        caller = "fit_mfrm()", rating_levels = NULL) {
-  rating_levels <- .mfrm_rating_scale(rating_levels, rating_min, rating_max, missing_codes)
+  rating_levels <- .mfrm_rating_scale(rating_levels, rating_min, rating_max, missing_codes, category_support)
   if (!is.null(rating_levels)) {
     rating_min <- 0L
     rating_max <- length(rating_levels) - 1L
@@ -447,7 +480,7 @@
   }
 
   source <- data
-  recoded <- .mfrm_recode_fit_input(data, person, facets, score, missing_codes)
+  recoded <- .mfrm_recode_fit_input(data, person, facets, score, missing_codes, warn_ids = TRUE)
   missing_audit <- attr(recoded, "mfrm_missing_recoding", exact = TRUE)
   input <- .mfrm_ingest_ratings(recoded, person, facets, score, weight, rating_levels)
   row_events <- .mfrm_row_events(source, recoded, input, c(person, facets), score, weight, repeated_ratings)

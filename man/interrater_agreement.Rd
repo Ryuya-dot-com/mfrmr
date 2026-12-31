@@ -95,7 +95,10 @@ can change the results even with stable rater severity.
 \strong{Peer agreement.} Report the unit, full category order, weighting
 scheme and overlap. Rows with a missing score or missing unit or rater ID
 are omitted before matching. \code{Units} counts units with at least two
-retained ratings. The \code{metric} argument selects summary rows.
+retained ratings. \code{Raters} counts all raters with at least one complete
+rating, including those who rated only unshared units. \code{RatersWithPairs}
+counts raters who shared at least one unit with another rater.
+The \code{metric} argument selects summary rows.
 The pairwise table still reports exact agreement, adjacent agreement
 and kappa for pairs sharing at least two units.
 \code{AdjacentAgreement} includes exact matches and uses positions in

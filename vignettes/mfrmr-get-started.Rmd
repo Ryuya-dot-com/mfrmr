@@ -113,7 +113,10 @@ long
 For real data, leave missing ratings blank (`NA`) in the CSV and specify your
 rubric's declared endpoints (`rating_min` and `rating_max`) explicitly so
 unused extreme scores keep the intended scale. If an existing file already uses
-numeric missing-value codes, pass `missing_codes` when importing or fitting.
+99 for an unscored response, set `missing_codes = list(score = 99)` when fitting.
+This keeps a rater whose ID is `"99"`, just as the viewer does. A plain
+`missing_codes = 99` also removes matching IDs. Check the excluded rows and
+the number of raters. Never use an allowed grade as a missing code.
 Always audit the data and rating graph first:
 
 ```{r audit-data}

@@ -33,7 +33,11 @@ groups. Use a plain column, centering it before fitting if needed.}
 \item{standardize}{Optional nonnegative weights in the order of \code{at}.
 They must have a finite positive sum and are normalized to sum to one.
 Use the same distribution for both groups.}
-\item{rater_facet}{Name of the fitted rater facet.}
+\item{rater_facet}{Name of the fitted facet used to identify shared raters.
+If omitted, the comparison uses the rater saved with the calibration or
+workflow, falling back to \code{"Rater"} when no role was saved.
+An explicit name takes precedence. Check \code{attr(g, "basis")$RaterFacet}
+and \code{attr(g, "support")$LinkedPersons} in the result \code{g}.}
 \item{anchor_levels}{Optional character vector of raters assumed to have
 the same severity across groups. Each must rate both groups. By default
 all shared raters are assumed invariant. Choosing a proper subset
@@ -96,8 +100,8 @@ The original fit and personal scores are never modified by a split.
 Use \code{plot(fit, type = "group_contrasts", group_contrasts = request)}
 or the same call on a workflow. Supply the comparison arguments from
 \code{group} through \code{adjust} as a named list, putting \code{level}
-and \code{se_type} directly on the plot call. The workflow supplies its
-rater facet unless the list specifies one.
+and \code{se_type} directly on the plot call. Summaries and plots use the
+same rater facet as the fit or workflow unless the request specifies one.
 
 \itemize{
 \item \code{view = "forest"} shows the requested points in order,

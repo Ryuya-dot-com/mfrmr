@@ -65,6 +65,5 @@ jobs:
       os: windows-latest
       r: release
       cell-id: windows-cran-timing-${{ matrix.pair }}
-      pair: ${{ matrix.pair }}
       cran-timing: true
       manual-only: ${{ inputs.manual_only }}

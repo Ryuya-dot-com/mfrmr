@@ -1506,9 +1506,10 @@ summary.mfrm_comparison <- function(object, ...) {
         comparison_basis = object$comparison_basis)
     if (identical(out$comparison_basis$ic_comparable, FALSE) || length(unique(out$table$Method)) > 1L) {
         out$table[c("AIC", "BIC", "DeltaAIC", "DeltaBIC")] <- NULL
+        out$table[grep("BICInformative", names(out$table))] <- NULL
         out$comparison_note <- paste(out$comparison_basis$ic_reason %||% "Information criteria are not comparable.",
             "Individual AIC and BIC are available in the original fit and comparison objects.")
-    }
+    } else out$comparison_note <- out$comparison_basis[["cml_bic_note"]]
     if (!is.null(object$score_summary)) {
         out$score_summary <- object$score_summary
         out$block_design <- object$block_design

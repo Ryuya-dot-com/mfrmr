@@ -109,14 +109,19 @@
   obs <- rating_rows[as.character(rating_rows[[sp$rater_facet]]) == rater, , drop = FALSE]
   cmp <- as.character(rt$Level[is.finite(rt$Estimate)])
   pos_orient <- ("Sign" %in% names(rx)) && is.finite(rx$Sign[1L]) && (rx$Sign[1L] > 0)
+  varying <- sp$rater_facet %in% .mfrm_varying_facets(wf$fit)
   sev_all <- if (pos_orient) -rt$Estimate else rt$Estimate
   sev_sel <- if (pos_orient) -rx$Estimate else rx$Estimate
-  severity_rank <- if (ready && isTRUE(wf$connectivity$rater_linkage$n_components == 1L) && rater %in% cmp)
+  severity_rank <- if (!varying && ready && isTRUE(wf$connectivity$rater_linkage$n_components == 1L) && rater %in% cmp)
     1 + sum(sev_all[rt$Level %in% cmp] < sev_sel)
   severity <- data.frame(SeverityLogit = rx$Estimate, ModelSE = rx$ModelSE, RealSE = rx$RealSE,
                          RankFromLeastSevere = severity_rank %||% NA_real_,
                          RatersInRanking = if (length(severity_rank)) length(cmp) else NA_integer_)
   if (pos_orient) names(severity)[1L] <- "LeniencyLogit"
+  if (varying) {
+    severity <- severity[1:3]
+    names(severity)[1L] <- "RaterLocation"
+  }
   fit_basis <- wf$diagnostics$fit_method
   if (is.null(fit_basis))
     stop("Run step_mfrm_diagnose() with the original fit_method before producing a rater card.", call. = FALSE)
@@ -141,7 +146,9 @@
   } else {
     audit[.mfrm_fit_metrics] <- rx[.mfrm_fit_metrics]
   }
-  orient_note <- if (pos_orient) {
+  orient_note <- if (varying) {
+    .mfrm_location_guidance(wf$fit)
+  } else if (pos_orient) {
     "Positive-facet orientation (Sign = +1): higher estimates indicate more lenient scoring (higher expected scores when other fitted effects are fixed). RankFromLeastSevere orders from most lenient to strictest."
   } else {
     "Higher severity implies lower expected scores when other fitted effects are fixed. The comparison panel uses the observed rating network."

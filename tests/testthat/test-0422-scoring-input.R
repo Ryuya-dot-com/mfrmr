@@ -16,8 +16,9 @@ test_that("declared missing codes give the same WLE roster and scores in both sc
   expect_identical(predict(fit, missing, type = "wle"), reference)
   extra <- rbind(missing, transform(x[1, ], Person = "pending", Rater = "99"),
                  transform(x[2, ], Person = "99"))
-  scored <- predict(fit, extra, type = "wle")
-  expect_identical(scored, predict(bundle, extra))
+  expect_warning(scored <- predict(fit, extra, type = "wle"), "remove IDs.*Person.*Rater")
+  expect_warning(stored <- predict(bundle, extra), "remove IDs.*Person.*Rater")
+  expect_identical(scored, stored)
   expect_setequal(scored$Person, c("P012", "pending"))
   expect_identical(scored$Status[scored$Person == "pending"], "no_usable_ratings")
   expect_true(is.na(scored$Estimate[scored$Person == "pending"]))

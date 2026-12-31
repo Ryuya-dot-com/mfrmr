@@ -2,6 +2,22 @@
 
 Unreleased.
 
+- CML group screens check how many people inform the comparison before
+  testing or purifying. Missing numeric group labels are excluded. CML
+  comparisons show how BIC rankings depend on the sample size used.
+- Numeric ID matching is stable across display settings and integer or
+  double storage. Direct WLE scoring reports a fallback column and rejects
+  ambiguous alternatives.
+- Use `missing_codes = list(score = 99)` to keep IDs intact. A plain vector
+  warns when it removes IDs. Integer ranges and listed grades both reject
+  a collision between a valid score and a missing code.
+- Reports identify the unit of agreement and respect response IDs.
+  Unresolved repeated ratings hold the affected decisions. The companion
+  G-study checks the original grades against the declared rubric.
+- The viewer retains the chosen rater in the fit and saved analysis.
+  When thresholds or discriminations vary, compare expected ratings at
+  the same ability and in the same context.
+
 - The viewer opens on **Import CSV**. The setup guide highlights the next
   input to check. **Example** opens the simulated exercises. **First Read**
   separates shared units from shared responses. In wide bias tables, the

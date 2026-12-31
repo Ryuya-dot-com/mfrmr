@@ -76,10 +76,17 @@ covariance and observed overlap to \code{report_tables}. The default contrast fa
 the workflow rater facet. When the weighted levels occur in multiple facets,
 specify \code{contrast_facet} explicitly. Optional \code{contrast_facet}, \code{response_id},
 \code{tolerance}, \code{level} and \code{se_type} specify the comparison as in \code{\link{mfrm_contrasts}} (\code{conf.level} is accepted as a deprecated alias).
+For diagnosed workflows, \code{response_id} also enters the agreement unit,
+even without a contrast. Inspect \code{AgreementUnit} and \code{ResponseIdentifier}
+in the observed and model-based agreement tables. If no unit has two
+raters, see \code{report_tables[["Agreement availability"]]}.
 
 \code{nobs(wf)} counts retained ratings. For MML the BIC penalty uses the
 number of people, available as \code{attr(logLik(wf), "nobs")}. Inspect
 \code{N}, \code{BICUnit} and \code{BIC_N} in \code{anova(wf, other)$table}.
+For CML, the penalty uses all retained ratings. Compare the ordering
+using informative ratings and informative people in the same table.
+See \code{\link{compare_mfrm}} for the counts and sensitivity checks.
 
 \code{anova()} compares separately fitted models using the underlying
 \code{mfrmr} likelihood and nesting checks. Compare fits with the same retained

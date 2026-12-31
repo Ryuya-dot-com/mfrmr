@@ -129,3 +129,69 @@ test_that("large rater networks open on overlap by connected group and replay th
     expect_identical(replay$network$data, result$plot$data)
   }
 })
+
+test_that("the selected rater survives the audit, plan, fitted diagnostics and replay", {
+  skip_if_not_installed("shiny", minimum_version = "1.7.0")
+  v <- environment(mfrmr_viewer(run = FALSE)$serverFuncSource())
+  d <- mfrmr_example_core
+  x <- data.frame(Person = d$Person, Score = d$Score, Teacher = d$Rater,
+                  Examiner = paste0("E", match(d$Criterion, unique(d$Criterion))))
+  x$Recording <- paste(x$Examiner, x$Person)
+  packed <- v$pack_input(x)
+  x <- v$restore_input(packed$text, packed$sha)
+  ids <- c("Person", "Teacher", "Examiner")
+  for (work in c("Recording", "Person")) {
+    roster <- x[union(ids, work)]
+    p <- v$plan(x, FALSE, "Person", "Score", ids[-1L], 1, 4, "", "RSM", "MML",
+                NULL, NULL, judge = "Teacher", work = work)
+    p <- v$attach_audit(p, x, packed, roster, v$pack_input(roster))
+    r <- v$estimate(p)
+    expect_identical(p$use_plan, work == "Person")
+    expect_identical(r$design$links$graph$rater, "Teacher")
+    expect_setequal(r$category_use$Rater, x$Teacher)
+    expect_equal(r$category_use$Ratings, rep(192, 4L))
+    expect_match(as.character(v$results_view(r, p)), "Category use by rater")
+    expect_match(v$quarto_source(r), r$code, fixed = TRUE)
+    saved <- new.env(parent = baseenv())
+    invisible(utils::capture.output(eval(parse(text = r$code), saved)))
+    expect_identical(saved$links$graph$rater, "Teacher")
+    fit <- unserialize(serialize(saved$fit, NULL))
+    expect_identical(fit$encoding$rating_records$rater, "Teacher")
+    expect_equal(fit$encoding$rating_records$plan, if (p$use_plan) roster[ids])
+    expect_identical(summary(fit)$category_use, r$category_use)
+    expect_equal(tidy(fit), r$facets)
+  }
+})
+
+test_that("viewer guidance distinguishes location contrasts from crossing rating curves", {
+  skip_if_not_installed("shiny", minimum_version = "1.7.0")
+  v <- environment(mfrmr_viewer(run = FALSE)$serverFuncSource())
+  x <- mfrmr_example_operational
+  roster <- mfrmr_example_operational_design
+  nd <- data.frame(Rater = rep(c("R04", "R05"), 2), Criterion = "Language")
+  theta <- rep(c(-1.5, 1.5), each = 2)
+  for (model in c("RSM", "GPCM")) {
+    p <- v$plan(x, TRUE, "Person", "Score", c("Rater", "Criterion"), 1, 4, "",
+                model, "MML", "Criterion", "Rater", example = "operational")
+    p <- v$attach_audit(p, x, v$pack_input(x), roster, v$pack_input(roster))
+    r <- v$estimate(p)
+    expected <- predict(r$fit, nd, theta = theta)
+    probs <- predict(r$fit, nd, theta = theta, type = "probs")
+    expect_equal(expected, drop(probs %*% (1:4)))
+    html <- as.character(v$results_view(r, p))
+    if (model == "GPCM") {
+      expect_gt(expected[1], expected[2])
+      expect_lt(expected[3], expected[4])
+      expect_match(html, "Discrimination can vary by Rater")
+      expect_match(html, "locations alone cannot rank expected ratings")
+      expect_false(grepl("higher means stricter|Higher rater locations indicate stricter", html))
+      expect_null(v$practice_answer("core", r, NULL))
+      expect_match(v$quarto_source(r), "paragraph(details$location_note)", fixed = TRUE)
+    } else {
+      expect_gt(expected[1], expected[2])
+      expect_gt(expected[3], expected[4])
+      expect_null(r$location_note)
+      expect_match(html, "a higher location predicts a lower score")
+    }
+  }
+})

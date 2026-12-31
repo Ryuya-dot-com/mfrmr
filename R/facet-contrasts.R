@@ -1,3 +1,10 @@
+# Preserve the historical column name for fits without a recorded rater role.
+.mfrm_contrast_rater <- function(fit) {
+  if (is.null(fit$encoding[["rating_records"]]$rater) && is.null(fit[["workflow_rater"]]))
+    return("Rater")
+  .mfrm_rater_name(fit)
+}
+
 # Check at the public entry before its default becomes an explicit argument.
 .mfrm_contrast_target <- function(fit, contrasts, argument) {
   if (!is.list(contrasts) || !length(contrasts)) return(invisible(NULL))
@@ -20,13 +27,22 @@
 
 # PositiveLocation describes the sign of a location, independently of any
 # decision rule. Preserve the conventional wording for unlabelled fits.
-.mfrm_positive_location <- function(fit, sign) {
+.mfrm_positive_location <- function(fit, sign, facet) {
+  if (facet %in% .mfrm_varying_facets(fit))
+    return("higher in location. Compare expected ratings at the same ability and the same levels of the other facets")
   direction <- fit[["direction"]]
   if (is.null(direction))
     return(if (sign < 0) "harder / more severe" else "easier / more lenient")
   endpoint <- if (sign < 0) direction$low_label else direction$high_label
   paste0("associated with ", tolower(.mfrm_bias_direction(sign)), " (toward ", endpoint, ")")
 }
+
+
+
+
+
+
+
 
 
 
@@ -721,7 +737,7 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
   report <- data.frame(Study = study_id, Facet = facet, Contrast = labels, Estimate = estimates,
     SE = se, Lower = estimates-margin, Upper = estimates+margin, Level = level,
     Interval = paste(se_type, "Wald"), Unit = "logit", FacetSign = tab$Sign[1L],
-    PositiveLocation = .mfrm_positive_location(fit, tab$Sign[1L]),
+    PositiveLocation = .mfrm_positive_location(fit, tab$Sign[1L], facet),
     Status = status, MatchedBlocks = paired, MatchedWithRepeat = repeated, row.names = NULL)
   cml <- identical(fit$method, "CML")
   active <- NULL
@@ -775,6 +791,7 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
     report$SelectionReason <- advice$Reason
   }
   report$NonuniqueValue <- nonunique
+  rater <- .mfrm_contrast_rater(fit)
   design <- data.frame(Study = study_id, Model = fit$model, Estimator = fit$method,
     InputRows = if (!is.null(enc$retained_rows) && !is.null(enc$omitted_rows))
       length(enc$retained_rows) + length(enc$omitted_rows) else NA_integer_,
@@ -784,7 +801,7 @@ mfrm_contrasts <- function(fit, contrasts, facet = "Criterion", study_id = NA_ch
     CenteringScope = enc$centering_policy %||% c("remainder or auto", "facet")[1L + (enc$centering_scope %||% 0L)],
     FacetNoncentered = as.logical(enc$facet_noncenter[index]),
     FixedLevels = length(fixed), GroupAnchorRows = if (NROW(enc$group_anchors)) sum(enc$group_anchors$Facet == facet) else 0L,
-    RaterLevels = if ("Rater" %in% enc$base_facets) length(enc$facet_levels$Rater) else NA_integer_,
+    RaterLevels = if (rater %in% enc$base_facets) length(enc$facet_levels[[rater]]) else NA_integer_,
     PopulationMode = if (fit$method == "MML") fit$population$mode else NA_character_,
     CalibrationVersion = .mfrm_calibration_version(fit),
     CovarianceBasis = covariance_basis,

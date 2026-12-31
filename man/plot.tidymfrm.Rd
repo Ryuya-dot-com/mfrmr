@@ -136,7 +136,10 @@ For this plot and \code{"cut_sensitivity"}, explicit \code{cut_scores}
 replace stored lines. Use \code{cut_scores = NULL} to hide them. In the person
 plot with cutoffs, rings indicate pending decisions. Even a point above
 a cutoff can be pending. Use \code{attr(p, "person_decisions")} for individual
-decisions at each cutoff. At one cutoff the vertical dotted line shows the
+decisions at each cutoff. \code{DecisionReason} explains a pending decision.
+\code{PositiveRatings} counts retained positive-weight rows. \code{DecisionRatings}
+counts each unresolved repeated cell once. The affected person's decision
+stays pending. At one cutoff the vertical dotted line shows the
 common finite \code{CutLogit} if available. Read \code{ModelScreenValue} with
 \code{ProbabilityBasis}. A value strictly between 0.05 and 0.95 marks
 \code{Borderline90_ModelSE}. Changing the interval level changes the bars only.

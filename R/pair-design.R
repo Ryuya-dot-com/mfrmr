@@ -33,7 +33,7 @@
     x <- as.data.frame(x)[unname(fields)]
     names(x) <- names(fields)
     for (key in names(ids))
-      .mfrm_id_labels(x[[key]], paste(source, ids[[key]]))
+      x[[key]] <- .mfrm_id_labels(x[[key]], paste(source, ids[[key]]))
     x
   }
   if (is.null(data) && is.data.frame(plan) && score %in% names(plan) && any(!is.na(plan[[score]])))

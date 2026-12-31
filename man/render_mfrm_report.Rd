@@ -82,7 +82,15 @@ Supplying a level alone selects model SE. Omit both arguments for the usual repo
 
 \item{contrast_facet}{Facet for these contrasts. Defaults to the workflow rater facet.}
 
-\item{response_id}{Optional performance identifier for direct overlap in \code{\link[=mfrm_contrasts]{mfrm_contrasts()}}.}
+\item{response_id}{Optional workflow column identifying performances within
+a person. It defines direct overlap in \code{\link[=mfrm_contrasts]{mfrm_contrasts()}} and also enters
+the agreement unit alongside the person, other facets and any occasion.
+Supply it even without contrasts to compare ratings of the same recording.
+Missing or blank performance IDs cannot form pairs. If no unit has two
+raters, the report gives a reason and withholds both agreement tables.
+In the observed agreement table, \code{Raters} counts all raters with
+complete ratings and \code{RatersWithPairs} counts those who shared at
+least one unit with another rater.}
 
 \item{contrast_se_type}{Optional covariance basis (\code{"model"} or \code{"sandwich"}) for
 \code{facet_contrasts} and \code{group_contrasts}. Defaults to \code{"sandwich"} when \code{se_type = "sandwich"}, and
@@ -142,15 +150,19 @@ assignments. Compare equal-count plans in the D-study section.
 their weights. Observed means weight those scores, including extremes.
 \code{DiagnosticWeight} and \code{DiagnosticObsAvg} describe the rows used for fit.
 Fair(M) gives a model expectation in rubric units under reference
-conditions. Under the default sign a higher rater location predicts
-lower ratings. With \code{direction}, the report and the individual rater
+conditions. Under the default sign and with common thresholds and
+discrimination across raters, a higher rater location predicts lower
+ratings for comparable work. If either varies by rater, compare
+predictions at the same ability and the same levels of all other facets.
+With \code{direction}, the report and the individual rater
 card show the endpoint meanings and the decision rule. Check the
 category use table before interpreting the observed range. The report
 includes the count grid with plots for up to 24 raters and 18 grades.
 }
 \subsection{Using rater feedback}{
-A focused card describes severity rank in a connected panel, rubric
-scores, fit, dispersion and the largest unexpected ratings. Rater SDs
+A focused card describes rubric scores, fit, dispersion and the largest
+unexpected ratings. It reports severity rank only for a connected panel
+with common thresholds and discrimination across raters. Rater SDs
 use unweighted scores. Endpoint counts use each rating's applicable
 limits. Between-criterion residual correlations need matched performance
 contexts and are withheld when the observed scores do not vary.

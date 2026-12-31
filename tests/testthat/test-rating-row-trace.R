@@ -207,8 +207,8 @@ test_that("data summaries distinguish original NAs, missing codes and absent ass
   expect_identical(summary(legacy)$missing, summary(review)$missing)
   x$Student[6] <- 99
   expect_equal(check(x)$missing_rate_summary$CodedMissing, c(0, 0, 2, 0))
-  explicit <- describe_mfrm_data(x, "Student", "Item", "Points", weight = "Weight",
-                                missing_codes = 99, include_agreement = FALSE)
+  expect_warning(explicit <- describe_mfrm_data(x, "Student", "Item", "Points", weight = "Weight",
+                                missing_codes = 99, include_agreement = FALSE), "remove IDs.*Student.*99")
   expect_equal(explicit$missing_rate_summary$CodedMissing, c(1, 0, 2, 0))
 })
 
@@ -225,7 +225,7 @@ test_that("facet gaps count assignments separately from supplied score fields", 
   check <- function(roster) describe_mfrm_data(x, "ID", "Judge", "Y", weight = "W",
     missing_codes = 99, expected_design = roster, include_person_facet = TRUE,
     include_agreement = FALSE)
-  d <- check(plan)
+  expect_warning(d <- check(plan), "remove IDs.*Judge.*99")
   m <- subset(d$missing_by_level, Facet == "Judge")
   a <- subset(m, Level == "A")
   expect_equal(a$InputRows, 6)
@@ -249,7 +249,7 @@ test_that("facet gaps count assignments separately from supplied score fields", 
   s <- summary(unserialize(serialize(d, NULL)), top_n = 1)
   expect_equal(subset(s$missing_by_level, Facet == "Judge")$Level, "C")
   expect_match(paste(capture.output(print(s)), collapse = " "), "assignment gaps by level")
-  plain <- check(NULL)
+  expect_warning(plain <- check(NULL), "remove IDs.*Judge.*99")
   expect_false("ExpectedCells" %in% names(plain$missing_by_level))
   expect_equal(sum(subset(plain$missing_by_level, Facet == "Judge")$MissingScores), 4)
   plain$missing_by_level <- NULL

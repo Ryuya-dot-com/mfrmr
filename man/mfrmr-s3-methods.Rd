@@ -169,7 +169,11 @@ for latent ability differences between two groups.}
     in \code{person_data}. For a mix of known and new IDs the message
     \code{mfrm_new_person_reference} records the \code{rows} and \code{basis}
     of successful new-ID predictions. \code{NULL} for \code{newdata} uses
-    retained rating rows.}
+    retained rating rows. For WLE scoring, use the fitted person and
+    score column names. If a name is absent, a single unassigned alias
+    (\code{Person} or \code{person}, \code{Score} or \code{score}) is
+    announced before use. Ambiguous aliases stop scoring. Scoring bundles
+    require the original column names.}
   \item{type}{For DFF printing, \code{"contrast"} shows the usual test results.
     Use \code{"support"} for group counts and score frequencies, or
     \code{"pairwise"} for multiplicity-adjusted pairwise follow-up contrasts
@@ -365,7 +369,17 @@ After a failed automatic quadrature check, the inline local bias table
 also withholds tests and limits. For previously saved fits, use
 \code{summary(fit)} to recheck the interaction table.
 
-The likelihood observation count for MML is the number of persons. \code{nobs(fit)} gives the number of retained rating rows. \code{BIC(fit)} and \code{BIC(logLik(fit))} use the same likelihood count. Multi-fit \code{AIC()} and \code{BIC()} apply the IC eligibility rules of \code{compare_mfrm()}. Comparable fits produce one row per input. An ineligible comparison raises an error with the reason. Nonfinite ordinary JML person scores at a rubric endpoint have no interval and are identified by the row-specific reason \code{extreme_person_score}.
+The likelihood observation count for MML is the number of persons. For CML
+it is the number of retained rating rows. \code{nobs(fit)} gives the number
+of retained rating rows. \code{BIC(fit)} and \code{BIC(logLik(fit))} use
+the same likelihood count. For CML, \code{summary(fit)$overview} also
+reports the numbers of informative people and ratings and BIC using each
+count. Multi-fit \code{AIC()} and \code{BIC()} apply the IC eligibility
+rules of \code{\link{compare_mfrm}}. Comparable fits produce one row per
+input. An ineligible comparison raises an error with the reason.
+Multi-fit \code{BIC()} warns when the CML ordering changes with the
+sample unit. Use \code{compare_mfrm()} for the sensitivity table.
+Nonfinite ordinary JML person scores at a rubric endpoint have no interval and are identified by the row-specific reason \code{extreme_person_score}.
 
 \strong{Population parameters.}
 Population extraction requires MML. On the reported scale, the SD is

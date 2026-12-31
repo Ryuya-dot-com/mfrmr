@@ -1454,7 +1454,7 @@
     retained_rows = which(keep),
     duplicate_rows = duplicate_rows, repeated_ratings = repeated_ratings,
     row_events = row_events, missing_codes = missing_codes,
-    omitted_rows = which(!keep), trimmed_ids = input$trimmed, id_labels_checked = TRUE,
+    omitted_rows = which(!keep), trimmed_ids = input$trimmed, id_labels_checked = "stable",
     n_obs = nrow(data)
   )
   enc$rating_levels <- rating_levels

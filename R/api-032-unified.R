@@ -429,12 +429,19 @@
 
 # A mixed membership counts once in each group but remains a repeat
 # within that person for the dependence check.
-.mfrm_dff_group_cells <- function(elem, grp_fac, person) {
+.mfrm_dff_group_cells <- function(elem, grp_fac, enc, rows, method) {
+  person <- enc$person0[rows]
   first <- !.mfrm_cell_duplicates(data.frame(elem, grp_fac, person))
   again <- .mfrm_cell_duplicates(data.frame(elem, person))
-  list(first = first, ratings = table(elem, grp_fac),
-       people = table(elem[first], grp_fac[first]),
-       repeated = tabulate(as.integer(elem[again]), nbins = nlevels(elem)) > 0L)
+  out <- list(first = first, ratings = table(elem, grp_fac),
+              people = table(elem[first], grp_fac[first]),
+              repeated = tabulate(as.integer(elem[again]), nbins = nlevels(elem)) > 0L)
+  if (method == "cml_lrt") {
+    active <- .mfrm_cml_informative_rows(enc, rows, first)
+    out$informative_ratings <- table(elem[active], grp_fac[active])
+    out$informative_people <- table(elem[first & active], grp_fac[first & active])
+  }
+  out
 }
 
 # Each person has one plan and one total across the selected groups.
@@ -499,8 +506,25 @@
   eligibility
 }
 
-.mfrm_dff_screen <- function(result, source_readiness, repeated, family_hold) {
+.mfrm_dff_screen <- function(result, source_readiness, repeated, family_hold, cells, eligibility) {
   method <- result$method
+  if (method == "cml_lrt") {
+    pair_counts <- function(tbl) {
+      ref <- cbind(tbl$Level, tbl$ReferenceGroup)
+      foc <- cbind(tbl$Level, tbl$FocalGroup)
+      tbl$InformativePersonsRef <- cells$informative_people[ref]
+      tbl$InformativePersonsFocal <- cells$informative_people[foc]
+      tbl$InformativeObsRef <- cells$informative_ratings[ref]
+      tbl$InformativeObsFocal <- cells$informative_ratings[foc]
+      tbl
+    }
+    if (NROW(result$pairwise)) {
+      at <- match(result$table$Level, eligibility$Level)
+      result$table$InformativePersonsMin <- eligibility$InformativePersonsMin[at]
+      result$table$InformativeObsMin <- eligibility$InformativeObsMin[at]
+      result$pairwise <- pair_counts(result$pairwise)
+    } else result$table <- pair_counts(result$table)
+  }
   raw_mh_reason <- if (method == "mh") result$table$InferenceReason else NULL
   if (!method %in% c("mml_lrt", "cml_lrt")) {
     result$table <- .mfrm_screen_bias(result$table, source_readiness, .mfrm_dff_inference_fields)
@@ -806,7 +830,7 @@
   source_readiness <- .mfrm_readiness(fit)
   f_sign <- enc0$facet_signs[match(facet, enc0$base_facets)]
   finish <- function(result) {
-    result <- .mfrm_dff_screen(result, source_readiness, repeated, family_hold)
+    result <- .mfrm_dff_screen(result, source_readiness, repeated, family_hold, cells, eligibility)
     result$table$Flagged <- ifelse(is.finite(result$table$pAdj), result$table$pAdj < 0.05, NA)
     result$p_adjust <- p_adjust
     result$row_usage <- row_usage
@@ -853,7 +877,7 @@
     }
   }
 
-  g_chr <- trimws(as.character(orig_df[[group]]))
+  g_chr <- .mfrm_group_labels(orig_df[[group]])
   group_labels <- g_chr
   keep <- !is.na(g_chr) & nzchar(g_chr) & is.finite(as.numeric(orig_df[[enc0$score_col]]))
   row_idx <- which(keep)
@@ -867,7 +891,7 @@
     if (is.null(value)) return(NULL)
     if (!is.atomic(value) || !is.null(dim(value)) || length(value) != 1L || is.na(value))
       stop("`", name, "` must be one group label.", call. = FALSE)
-    value <- trimws(as.character(value))
+    value <- .mfrm_group_labels(value)
     if (!value %in% g_lvls)
       stop("`", name, "` ('", value, "') not found in `group`.", call. = FALSE)
     value
@@ -917,7 +941,7 @@
   f_vals <- as.character(d_work[[facet]])
   all_elems <- .mfrm_sort_levels(as.character(orig_df[[facet]]))
   elem <- factor(f_vals, levels = all_elems)
-  cells <- .mfrm_dff_group_cells(elem, grp_fac, d_work[[enc0$person_col]])
+  cells <- .mfrm_dff_group_cells(elem, grp_fac, enc0, row_idx, method)
   tab_eg <- cells$ratings
   first <- cells$first
   people <- cells$people
@@ -928,6 +952,12 @@
     MinObs = min_obs, stringsAsFactors = FALSE
   )
   eligibility$RepeatedWithinPerson <- cells$repeated
+  if (method == "cml_lrt") {
+    eligibility$InformativePersonsRef <- as.integer(cells$informative_people[, 1L])
+    eligibility$InformativePersonsFocal <- as.integer(cells$informative_people[, 2L])
+    eligibility$InformativeObsRef <- as.integer(cells$informative_ratings[, 1L])
+    eligibility$InformativeObsFocal <- as.integer(cells$informative_ratings[, 2L])
+  }
   eligibility$Eligible <- eligibility$ObsRef >= min_obs & eligibility$ObsFocal >= min_obs
   missing_ref <- eligibility$ObsRef == 0L
   missing_focal <- eligibility$ObsFocal == 0L
@@ -937,7 +967,7 @@
   eligibility$Reason[missing_ref & missing_focal] <- "no_selected_ratings"
   eligibility <- .mfrm_dff_anchors(eligibility, anchor_levels, facet, FALSE)
   support <- .mfrm_dff_support(elem, grp_fac, d_work[[enc0$person_col]], first,
-    enc0$score0[row_idx], .mfrm_rating_values(enc0), people, tab_eg, min_obs)
+    enc0$score0[row_idx], .mfrm_rating_values(enc0), cells, min_obs)
   cand_elems <- all_elems[eligibility$Eligible]
   if (!length(cand_elems)) {
     msg <- if (!is.null(anchor_levels)) {
@@ -1036,10 +1066,10 @@
         aug_obj <- if (in_d) bg_obj else spec_map[[k]]
         cmp_obj <- if (in_d) spec_map[[k]] else bg_obj
         block <- aug_obj$blocks[[el]]
-        est_sp <- block$estimate
+        test <- .mfrm_dff_compare_models(aug_obj, cmp_obj, block, f_pos, est_method, support, el)
+        est_sp <- test$estimate
         delta <- est_sp[2L] - est_sp[1L]
         se_mod <- .mfrm_dff_contrast_se(block$model, 1L, 2L)
-        test <- .mfrm_dff_compare_models(aug_obj, cmp_obj, block, f_pos, est_method)
         se_sw <- NA_real_
         if (identical(est_method, "MML") && !isTRUE(test$single)) {
           se_sw <- .mfrm_dff_contrast_se(block$sandwich, 1L, 2L)
@@ -1622,7 +1652,7 @@
 
 # A previously fitted model can switch sides of a nested comparison.
 # Evaluate support, quadrature sensitivity and likelihood ordering afresh.
-.mfrm_dff_compare_models <- function(aug_obj, cmp_obj, block, f_pos, est_method) {
+.mfrm_dff_compare_models <- function(aug_obj, cmp_obj, block, f_pos, est_method, support, el) {
   enc_sp <- aug_obj$enc
   rd_aug <- aug_obj$readiness; rd_cmp <- cmp_obj$readiness
   readiness <- rd_aug
@@ -1642,15 +1672,29 @@
   df_k <- aug_obj$n_free - cmp_obj$n_free
   if (!is.finite(lr_raw) || lr_raw < -1e-7 * max(1, abs(ll_c)) || df_k < 1L)
     readiness$reason_codes <- c(readiness$reason_codes, "invalid_nested_likelihood")
-  # Keep distinct people, including overlapping groups, for the follow-ups.
-  index <- enc_sp$facet_mat0[, f_pos]
-  in_block <- index %in% (block$index - 1L) & enc_sp$weight > 0
-  person <- enc_sp$person0[in_block]
-  index <- index[in_block]
-  members <- lapply(block$index, function(i) unique(person[index == i - 1L]))
-  clusters <- as.numeric(lengths(members))
-  if (any(!is.finite(clusters) | clusters < 2.0)) {
-    readiness$reason_codes <- unique(c(readiness$reason_codes, "single_person_group"))
+  estimate <- block$estimate
+  if (est_method == "CML") {
+    # The same selected rows underlie every split and purification step.
+    cells <- support[support$Level == el & support$Ratings > 0L, ]
+    clusters <- cells$InformativePersons
+    # A split can break the only link between groups, even with large counts.
+    if (any(clusters == 0L) || "conditional_location_rank_deficient" %in% rd_aug$reason_codes)
+      estimate[] <- NA_real_
+    members <- NULL
+    if (any(cells$InformativeRatings < cells$MinObs))
+      readiness$reason_codes <- c(readiness$reason_codes, "below_informative_min_obs")
+  } else {
+    # Keep distinct people, including overlapping groups, for the follow-ups.
+    index <- enc_sp$facet_mat0[, f_pos]
+    in_block <- index %in% (block$index - 1L) & enc_sp$weight > 0
+    person <- enc_sp$person0[in_block]
+    index <- index[in_block]
+    members <- lapply(block$index, function(i) unique(person[index == i - 1L]))
+    clusters <- as.numeric(lengths(members))
+  }
+  if (any(!is.finite(clusters) | clusters < 2L)) {
+    reason <- if (est_method == "CML" && any(clusters == 0L)) "no_informative_person_group" else "single_person_group"
+    readiness$reason_codes <- unique(c(readiness$reason_codes, reason))
   }
   readiness$ready <- isTRUE(rd_cmp$ready) && isTRUE(rd_aug$ready) && !length(readiness$reason_codes)
   readiness$status <- if (readiness$ready) "ready" else "review_required"
@@ -1658,13 +1702,12 @@
   pval <- if (readiness$ready) stats::pchisq(lr_stat, df = df_k, lower.tail = FALSE) else NA_real_
   single <- if (identical(est_method, "MML") && readiness$ready)
     .mfrm_dff_single_person(enc_sp, f_pos, block$index)
-  persons <- length(unique(person))
   V <- block$sandwich
   if (identical(est_method, "MML") && readiness$ready && !any(single) &&
       is.matrix(V) && nrow(V) >= length(block$estimate)) {
-    sw <- .mfrm_dff_sandwich_omnibus(block$estimate, V, clusters, persons)
+    sw <- .mfrm_dff_sandwich_omnibus(block$estimate, V, clusters, length(unique(person)))
   } else sw <- NULL
-  list(readiness = readiness, df = df_k, statistic = lr_stat, p = pval,
+  list(readiness = readiness, df = df_k, statistic = lr_stat, p = pval, estimate = estimate,
        members = members, clusters = clusters, single = single, sw = sw)
 }
 
@@ -1721,7 +1764,7 @@
   f_vals <- as.character(d_work[[facet]])
   all_elems <- .mfrm_sort_levels(as.character(orig_df[[facet]]))
   elem <- factor(f_vals, levels = all_elems)
-  cells <- .mfrm_dff_group_cells(elem, grp_fac, d_work[[enc0$person_col]])
+  cells <- .mfrm_dff_group_cells(elem, grp_fac, enc0, row_idx, method)
   tab_eg <- cells$ratings
   first <- cells$first
   people <- cells$people
@@ -1737,7 +1780,7 @@
   elig_rsn <- ifelse(elig_ok, "", "below_min_obs")
   elig_rsn[g_obs_n == 0L] <- "no_selected_ratings"
   elig_rsn[g_obs_n == 1L] <- "single_group_only"
-  obs_min <- per_min <- integer(n_el)
+  obs_min <- per_min <- info_obs_min <- info_per_min <- integer(n_el)
   elig_grps <- character(n_el)
   obs_groups_list <- vector("list", n_el)
   for (i in seq_len(n_el)) {
@@ -1746,6 +1789,10 @@
     if (!g_obs_n[i]) next
     obs_min[i] <- min(tab_eg[i, pres])
     per_min[i] <- min(people[i, pres])
+    if (method == "cml_lrt") {
+      info_obs_min[i] <- min(cells$informative_ratings[i, pres])
+      info_per_min[i] <- min(cells$informative_people[i, pres])
+    }
     if (elig_ok[i]) elig_grps[i] <- paste(g_order[pres], collapse = ", ")
   }
   eligibility <- data.frame(
@@ -1755,9 +1802,13 @@
     Eligible = elig_ok, Reason = elig_rsn, EligibleGroups = elig_grps,
     stringsAsFactors = FALSE
   )
+  if (method == "cml_lrt") {
+    eligibility$InformativePersonsMin <- info_per_min
+    eligibility$InformativeObsMin <- info_obs_min
+  }
   eligibility <- .mfrm_dff_anchors(eligibility, anchor_levels, facet, TRUE)
   support <- .mfrm_dff_support(elem, grp_fac, d_work[[enc0$person_col]], first,
-    enc0$score0[row_idx], .mfrm_rating_values(enc0), people, tab_eg, min_obs)
+    enc0$score0[row_idx], .mfrm_rating_values(enc0), cells, min_obs)
   cand_idx <- which(eligibility$Eligible)
   cand_elems <- all_elems[cand_idx]
   if (!length(cand_elems)) {
@@ -1776,7 +1827,7 @@
 
   family_hold <- .mfrm_dff_family_hold(fit, method, repeated, eligibility)
   finish_mg <- function(result) {
-    result <- .mfrm_dff_screen(result, source_readiness, repeated, family_hold)
+    result <- .mfrm_dff_screen(result, source_readiness, repeated, family_hold, cells, eligibility)
     if (NROW(result$group_estimates))
       result$group_estimates <- .mfrm_dff_group_estimates(result$group_estimates, result$table)
     result$table <- .mfrm_dff_adjust(result$table, p_adjust)
@@ -1951,11 +2002,11 @@
         aug_obj <- if (in_d) bg_obj else spec_map[[k]]
         cmp_obj <- if (in_d) spec_map[[k]] else bg_obj
         block <- aug_obj$blocks[[el]]
-        est_sp <- block$estimate
+        test <- .mfrm_dff_compare_models(aug_obj, cmp_obj, block, f_pos, est_method, support, el)
+        est_sp <- test$estimate
         cm_sp <- block$model
         cs_sp <- block$sandwich
         idx_sp <- seq_along(est_sp)
-        test <- .mfrm_dff_compare_models(aug_obj, cmp_obj, block, f_pos, est_method)
         readiness <- test$readiness
         mg_clusters <- test$clusters
 
@@ -1990,17 +2041,11 @@
           se_sw <- if (identical(est_method, "MML")) .mfrm_dff_contrast_se(cs_sp, ia, ib) else NA_real_
           z_val <- if (is.finite(se_mod) && se_mod > 0) delta / se_mod else NA_real_
           p_pw <- if (is.finite(z_val)) 2.0 * stats::pnorm(-abs(z_val)) else NA_real_
-          readiness_pw <- readiness
-          if (any(!is.finite(mg_clusters[c(a, b)]) | mg_clusters[c(a, b)] < 2.0)) {
-            readiness_pw$reason_codes <- unique(c(readiness_pw$reason_codes, "single_person_group"))
-            readiness_pw$ready <- FALSE
-            readiness_pw$status <- "review_required"
-          }
           p_sw <- NA_real_
           df_sw <- NA_real_
           single_pair <- isTRUE(test$single[pi])
           if (single_pair) se_sw <- NA_real_
-          if (identical(est_method, "MML") && readiness_pw$ready && !single_pair &&
+          if (identical(est_method, "MML") && readiness$ready && !single_pair &&
               is.matrix(cs_sp) && nrow(cs_sp) >= max(ia, ib)) {
             sw_pair <- .mfrm_dff_sandwich_omnibus(
               est_sp[c(ia, ib)],
@@ -2026,7 +2071,7 @@
           }
           pw_df_row$Method <- paste(est_method, "Wald z")
           pk_list[[pi]] <- .mfrm_screen_table(
-            pw_df_row, readiness_pw,
+            pw_df_row, readiness,
             intersect(c("SE", "SandwichSE", "Statistic", "pValue", "SandwichDf", "SandwichP"),
                       names(pw_df_row))
           )
@@ -2353,6 +2398,28 @@
     tbl$DeltaBIC <- rep(NA_real_, nrow(tbl))
   }
 
+  cml_note <- NULL
+  if (all(tbl$Method == "CML")) {
+    tbl <- cbind(tbl, do.call(rbind, unname(lapply(fits, .mfrm_cml_bic))))
+    # Report alternative penalties only as sensitivity checks on the
+    # same likelihood. Preserve the retained-rating convention for BIC.
+    changed <- character()
+    for (unit in c("Ratings", "Persons")) {
+      key <- paste0("BICInformative", unit)
+      values <- tbl[[key]]
+      available <- ic_comparable && all(is.finite(values))
+      tbl[[paste0("Delta", key)]] <- if (available) values - min(values) else NA_real_
+      if (available && any(rank(values) != rank(tbl$BIC)))
+        changed <- c(changed, tolower(unit))
+    }
+    if (length(changed)) {
+      cml_note <- paste0("CML BIC ordering changes when the penalty counts informative ",
+                         paste(changed, collapse = " or "), " instead of all retained ratings. ",
+                         "Report the sensitivity before selecting a model.")
+      if (warn_constraints) warning(cml_note, call. = FALSE)
+    }
+  }
+
   lrt_df <- NULL
   lrt_status <- "not_requested"
   nesting_rel <- "unreviewed"
@@ -2436,6 +2503,7 @@
       comparison_basis = list(
         ic_comparable = ic_comparable,
         ic_reason = ic_reason,
+        cml_bic_note = cml_note,
         lrt_status = lrt_status,
         nesting_review = list(relation = nesting_rel, eligible = identical(lrt_status, "computed"))
       )
@@ -2457,6 +2525,8 @@ anova.mfrm_fit <- function(object, ..., nested = TRUE) {
 # ==============================================================================
 # Unified `interrater_agreement()` (Exact, Kappa, Gwet's AC2, Krippendorff's alpha, ICC)
 # ==============================================================================
+
+
 
 
 
@@ -2690,6 +2760,7 @@ interrater_agreement <- function(data, person = "Person", rater = "Rater", score
     if (n_multi == 0L) {
         stop("No rating units were evaluated by 2 or more raters.", call. = FALSE)
     }
+    u_multi_keep <- u_counts[u_idx] >= 2L
     need_gwet <- metric %in% c("all", "gwet_ac2")
     need_alpha <- metric %in% c("all", "krippendorff_alpha")
     span <- max(cats) - min(cats)
@@ -2826,7 +2897,6 @@ interrater_agreement <- function(data, person = "Person", rater = "Rater", score
     icc_2_1 <- NA_real_
     icc_2_k <- NA_real_
     if (metric %in% c("all", "icc")) {
-        u_multi_keep <- u_counts[u_idx] >= 2L
         d_ur <- data.frame(Unit = unit_id[u_multi_keep], Rater = r_chr[u_multi_keep],
             Score = y[u_multi_keep], stringsAsFactors = FALSE)
         gt_ur <- tryCatch(.mfrm_gstudy_henderson(d_ur, person = "Unit", facets = "Rater", score = "Score",
@@ -2847,7 +2917,8 @@ interrater_agreement <- function(data, person = "Person", rater = "Rater", score
     sum_tbl <- data.frame(Metric = c("ExactAgreement", "AdjacentAgreement", "MeanWeightedKappa", "GwetAC2",
         "KrippendorffAlpha", "ICC_2_1", "ICC_2_k"), Estimate = c(exact_ov, adj_ov, mean_kap, gwet_ac2, krip_alpha,
         icc_2_1, icc_2_k), Weights = c("unweighted", "+/-1 category", weights, weights, weights, "variance",
-        "variance"), Units = n_multi, Raters = R_tot, stringsAsFactors = FALSE)
+        "variance"), Units = n_multi, Raters = R_tot, RatersWithPairs = length(unique(r_idx[u_multi_keep])),
+        stringsAsFactors = FALSE)
     if (!identical(metric, "all")) {
         keep_m <- switch(metric, exact = c("ExactAgreement", "AdjacentAgreement"), kappa = "MeanWeightedKappa",
             gwet_ac2 = "GwetAC2", krippendorff_alpha = "KrippendorffAlpha", icc = c("ICC_2_1", "ICC_2_k"))
@@ -3626,8 +3697,8 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
 
 # The first row for each (element, group, person) is the unit of overlap.
 # Count people shared with any other level once, even with several criteria.
-.mfrm_dff_support <- function(elem, group, person, first, score0, grades,
-                              people, ratings, min_obs) {
+.mfrm_dff_support <- function(elem, group, person, first, score0, grades, cells, min_obs) {
+  ratings <- cells$ratings
   n_cat <- length(grades)
   keys <- data.frame(group = group[first], person = person[first])
   shared <- duplicated(keys) | duplicated(keys, fromLast = TRUE)
@@ -3638,8 +3709,16 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
   out <- data.frame(Level = rep(levels(elem), times = nlevels(group)),
                     Group = rep(levels(group), each = nlevels(elem)),
                     GroupPersons = rep(as.integer(subjects), each = nlevels(elem)),
-                    Persons = as.integer(people), SharedPersons = as.integer(shared_n),
+                    Persons = as.integer(cells$people), SharedPersons = as.integer(shared_n),
                     Ratings = as.integer(ratings), MinObs = min_obs)
+  if (!is.null(cells$informative_people)) {
+    out$InformativePersons <- as.integer(cells$informative_people)
+    out$InformativeRatings <- as.integer(cells$informative_ratings)
+    out$CMLCountStatus <- ifelse(out$Ratings == 0L, "no_ratings",
+      ifelse(out$InformativePersons == 0L, "no_informative_person_group",
+        ifelse(out$InformativePersons == 1L, "single_person_group",
+          ifelse(out$InformativeRatings < min_obs, "below_informative_min_obs", "met"))))
+  }
   out$CountStatus <- ifelse(out$Ratings == 0L, "no_ratings",
     ifelse(out$Ratings < min_obs, "below_min_obs", "met"))
   out[paste0("Score_", grades)] <- as.data.frame.matrix(counts)
@@ -3671,14 +3750,18 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
   notes <- character()
   n1 <- ov$SinglePersonLevels %||% 0L
   if (is.finite(n1) && n1 > 0L) {
-    notes <- c(notes, sprintf(
+    notes <- c(notes, if (identical(ov$Method, "cml_lrt")) sprintf(
+      "Only one person informs a group in %d level(s). CML tests withheld.", as.integer(n1)
+    ) else sprintf(
       "Single-person group in %d level(s): split-element LRT and sandwich tests withheld (cannot estimate between-person variance).",
       as.integer(n1)
     ))
   }
   ns <- ov$SmallGroupLevels %||% 0L
   if (is.finite(ns) && ns > 0L) {
-    notes <- c(notes, sprintf(
+    notes <- c(notes, if (identical(ov$Method, "cml_lrt")) sprintf(
+      "Only 2-4 people inform a group in %d level(s). Interpret CML tests with caution.", as.integer(ns)
+    ) else sprintf(
       "Small group (2-4 persons) in %d level(s): interpret small-sample sandwich/LRT p-values with caution.",
       as.integer(ns)
     ))
@@ -3718,7 +3801,8 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
           if (is.na(excluded)) "not recorded" else excluded, ov$ElementsTested,
           ov$ElementsUnavailable %||% NA_integer_, adjustment)
   minimum <- if (is.finite(ov$MinObs %||% NA_real_))
-    sprintf("Minimum %d ratings per group", ov$MinObs)
+    sprintf("Minimum %d %sratings per group", ov$MinObs,
+            if (identical(ov$Method, "cml_lrt")) "informative " else "")
   paste(c(minimum, counts, .mfrm_dff_small_group_note(ov),
           .mfrm_dff_dependence_note(ov), .mfrm_dff_matching_note(ov)), collapse = " | ")
 }
@@ -3729,6 +3813,8 @@ mfrm_d_study.mfrm_fit <- function(x, design_grid = NULL, ...) {
     cat("  Rerun analyze_dff() or step_mfrm_diagnose() to check the split refits.\n")
   if (NROW(x$eligibility)) {
     cat("Eligibility (MinObs counts ratings per group, Persons counts distinct IDs)\n")
+    if (identical(x$overview$Method, "cml_lrt"))
+      cat("CML tests and small-group checks use informative counts after group selection.\n")
     print(x$eligibility, row.names = FALSE)
   }
   if (NROW(x$screening)) print(x$screening, row.names = FALSE)

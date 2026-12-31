@@ -61,10 +61,10 @@ jobs:
           # This branch tests one source archive on every platform.
           paths=(. ':(exclude).github' ':(exclude).gitignore')
           source_id=$(git ls-files --stage -z -- "${paths[@]}" | git hash-object --stdin)
-          test "$source_id" = f9d217e3c408fe5fdf4a393491885e52a07e548b
+          test "$source_id" = 26a9ecc076c91c3d477e2a901a593396a21eacb5
           git diff --quiet HEAD -- "${paths[@]}"
           archive=.github/check-archives/mfrmr_0.4.27.tar.gz
-          expected=5ff9ca5a3bb6a2d9aefa0201f96056da8d89b5884f4db4dad88a4049189b9c1a
+          expected=e49ee3011ad7469918431c4de3057e669f775ca56c7bbed81399256b0efeb316
           if command -v sha256sum >/dev/null; then
             echo "$expected  $archive" | sha256sum -c -
           else
@@ -344,6 +344,7 @@ jobs:
                               digest::digest(file = tarball, algo = "sha256", serialize = FALSE)),
                     identical(receipt$CheckLogSHA256,
                               digest::digest(file = log, algo = "sha256", serialize = FALSE)))
+          if (identical(receipt$CheckProfile, "cran-timing")) stopifnot(identical(receipt$Notes, 0L))
           cat("Checked source, log and receipt agree.\n")
 
       - name: Verify both complete comparisons after retaining the controls

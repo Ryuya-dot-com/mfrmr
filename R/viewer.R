@@ -114,6 +114,17 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
+
 mfrmr_viewer <- function(port = NULL, launch.browser = interactive(), run = interactive()) {
   if (!is.null(port) && (!is.numeric(port) || length(port) != 1L ||
       !is.finite(port) || port < 1 || port > 65535 || port != trunc(port)))

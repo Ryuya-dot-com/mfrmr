@@ -210,6 +210,14 @@
   x
 }
 
+.mfrm_group_labels <- function(x) {
+  # Numeric NaN is missing, while a literal "NaN" is a valid label.
+  missing <- is.na(x)
+  labels <- trimws(.mfrm_id_labels(x, "group"))
+  labels[missing] <- NA_character_
+  labels
+}
+
 .mfrm_diagnostic_data <- function(enc, data, group = NULL) {
   ids <- c(enc$person_col, enc$base_facets)
   cols <- c(ids, enc$score_col, enc$weight_col)
@@ -241,14 +249,14 @@
   if (any(twins) && length(group) == 1L && group %in% names(data)) {
     # Only distinct labels on otherwise identical observations make the join ambiguous.
     tied <- old[twins, , drop = FALSE]
-    labels <- trimws(as.character(data[[group]][pos[twins]]))
+    labels <- .mfrm_group_labels(data[[group]][pos[twins]])
     if (nrow(unique(cbind(tied, labels))) > nrow(unique(tied))) {
       ambiguous <- "Reordered identical ratings have different group labels. Supply these ratings in their original order."
       if (!group %in% names(enc$retained_data)) {
         if (in_order) return(data)
         stop(ambiguous, call. = FALSE)
       }
-      original <- trimws(as.character(enc$retained_data[[group]][twins]))
+      original <- .mfrm_group_labels(enc$retained_data[[group]][twins])
       a <- sorted(c(unname(as.list(tied)), list(original)))
       b <- sorted(c(unname(as.list(tied)), list(labels)))
       if (!identical(original[a], labels[b])) {

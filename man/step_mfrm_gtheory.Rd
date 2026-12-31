@@ -106,6 +106,13 @@ Prepare additional scores and any separate \code{g_data} before this step.
 Zero or missing measurement weights do not exclude otherwise complete
 scores from the G-study. Supply retained ratings as \code{g_data} to match rows.
 The G-Study uses rows complete for its selected identifiers and scores.
+When it uses the workflow's measurement score, a complete row outside
+the declared rubric withholds the G and D studies, including projections
+that average fixed levels. Check \code{gtheory_reason}, correct the score or
+mark it missing, then rerun. This check applies before and after calibration.
+It also applies to \code{g_data} when any complete row shares a person ID with
+the workflow or its roster and the study uses the same score column.
+Other score columns and pilots with distinct IDs retain their own scales.
 The report gives the number of rows included and omitted.
 A known halo effect, informative loss or selective assignment can
 invalidate a projection from those ratings. Inspect the workflow field

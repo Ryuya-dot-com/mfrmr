@@ -33,8 +33,28 @@
 }
 
 .mfrm_rating_scale <- function(rating_levels, rating_min = NULL, rating_max = NULL,
-                               missing_codes = NULL) {
-  if (is.null(rating_levels)) return(NULL)
+                               missing_codes = NULL, category_support = NULL) {
+  codes <- numeric()
+  if (!is.null(missing_codes) && !isFALSE(missing_codes)) {
+    codes <- suppressWarnings(as.double(.mfrm_missing_rule(missing_codes)$codes))
+    codes <- unique(codes[is.finite(codes)])
+  }
+  if (is.null(rating_levels)) {
+    # Match the integer acceptance rule in ingestion. A sentinel is global,
+    # so a collision in even one declared ladder is ambiguous.
+    possible <- round(codes[.mfrm_integer_grade(codes)])
+    if (length(possible)) {
+      lo <- if (!is.null(rating_min)) .mfrm_validate_rating_bound(rating_min, "rating_min")
+      hi <- if (!is.null(rating_max)) .mfrm_validate_rating_bound(rating_max, "rating_max")
+      inside <- if (length(lo) && length(hi)) possible >= lo & possible <= hi else possible %in% c(lo, hi)
+      if (any(inside))
+        stop("A missing code overlaps the declared rating range. Choose a code outside the scale or mark missing ratings as NA.", call. = FALSE)
+      if (!is.null(category_support) && any(vapply(possible, function(k)
+          any(k >= category_support$Min & k <= category_support$Max), logical(1))))
+        stop("A missing code overlaps category_support. Choose a code outside all declared scales.", call. = FALSE)
+    }
+    return(NULL)
+  }
   if (!is.null(rating_min) || !is.null(rating_max))
     stop("Use rating_levels alone, without rating_min or rating_max.", call. = FALSE)
   if (!is.numeric(rating_levels) || is.object(rating_levels) || !is.null(dim(rating_levels)) ||
@@ -47,7 +67,8 @@
     # A score-only conversion must not recode any identifiers.
     probe <- .mfrm_recode_fit_input(data.frame(value = rating_levels), character(), character(),
                                     "value", missing_codes)
-    if (anyNA(probe$value)) stop("A missing code overlaps rating_levels.", call. = FALSE)
+    if (any(!is.na(.mfrm_grade_index(codes, rating_levels))) || anyNA(probe$value))
+      stop("A missing code overlaps rating_levels.", call. = FALSE)
   }
   as.double(rating_levels)
 }

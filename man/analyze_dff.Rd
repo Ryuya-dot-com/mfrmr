@@ -53,7 +53,7 @@ analyze_dff(
   is skipped even when requested. A recorded loss process that blocks
   calibration inference also blocks group tests and automatic purification
   for either setting, including split-model refits.}
-  \item{min_obs}{Minimum required ratings per group for an element to be tested (default \code{10}, matching \code{dff_min_obs = 10L} in \code{\link[=mfrm_analysis]{mfrm_analysis()}} and \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}}).}
+  \item{min_obs}{Minimum required ratings per group for an element to be tested (default \code{10}, matching \code{dff_min_obs = 10L} in \code{\link[=mfrm_analysis]{mfrm_analysis()}} and \code{\link[=step_mfrm_diagnose]{step_mfrm_diagnose()}}). CML also requires this many ratings that inform the split.}
   \item{p_adjust}{Multiple-testing adjustment method passed to \ifelse{latex}{\code{stats::p.adjust}}{\code{\link[stats]{p.adjust}}} (default \code{"holm"}).}
   \item{threads}{Integer number of C++ worker threads for parallel split-element refits (default \code{1L}).}
   \item{purify}{Logical; if \code{TRUE} (supported for \code{method = "mml_lrt"} and \code{"cml_lrt"}), runs stepwise sequential scale purification so flagged elements are split across groups instead of contaminating the invariant anchor baseline. Returns details in \code{$purification}. Cannot be combined with \code{anchor_levels}.}
@@ -94,6 +94,9 @@ With positive orientation the direction of the score difference reverses.
 Supplied \code{data} must contain exactly the retained calibration
 ratings and weights after applying the calibration missing-code, ID and weight rules. Supply either the original table or the retained ratings. Reordered ratings are matched by calibration columns. For identical ratings with distinct group labels, supply the original order if the labels cannot be matched to saved groups.
 The \code{row_usage} table lists each retained calibration input row, its group label, and its selection as \code{"included"} (multi-group), \code{"reference"}, \code{"focal"}, missing group or other group before element-specific eligibility checks. Original row numbers are \code{NA} for older fits that did not store them.
+Missing group values, including numeric \code{NaN}, and blank labels are
+excluded as \code{"missing_group"}. The character label \code{"NaN"} is a
+distinct group.
 }
 
 \subsection{Eligibility, support counts, and repeated ratings}{
@@ -129,6 +132,41 @@ ratings, including repeated ratings of the same person. A zero frequency
 records an unobserved score on the fitted scale. \code{CountStatus} records
 only whether the group has no ratings, falls below \code{min_obs} or meets it.
 Use \code{eligibility} and \code{screening} for the actual test decisions.
+
+For \code{"cml_lrt"}, \code{InformativePersons} and \code{InformativeRatings}
+in \code{support} count people and ratings that can inform a split location.
+The calculation uses only the selected groups and rows. A person needs a
+total strictly between their lowest and highest possible totals and ratings
+in at least two distinct combinations of element and group. Otherwise
+conditioning on the total fixes the score sum for their only split cell.
+For example, four criteria scored solely by one rater in one group cannot
+inform that rater's location. A person with ratings in several groups has
+one total across the selected groups.
+
+\code{Eligible} records the initial screen on all selected ratings.
+For eligible levels, inspect \code{CMLCountStatus} in \code{support}.
+Each observed group needs two or more informative people and at least
+\code{min_obs} informative ratings. The reasons for withholding a test
+include \code{no_informative_person_group}, \code{single_person_group}
+and \code{below_informative_min_obs}. A shortfall in any observed group
+withholds the omnibus test and its follow-ups for that level, including
+their standard errors. Such levels cannot be selected by automatic
+purification.
+
+Counts alone cannot establish a common scale. For example, splitting the
+only rater shared by two groups can disconnect them. If the split has a
+group with no informative people or the conditional location design loses
+rank (\code{conditional_location_rank_deficient}), all group locations
+and contrasts for that split are withheld. To compare a subset of groups
+with shared assignments, rerun with explicit \code{reference} and
+\code{focal} labels.
+
+Two-group tables show \code{InformativePersonsRef}, \code{InformativePersonsFocal},
+\code{InformativeObsRef} and \code{InformativeObsFocal}. Omnibus tables
+show the smallest counts across groups observed at each level in
+\code{InformativePersonsMin} and \code{InformativeObsMin}. The small-group
+summary uses informative people for CML. MML retains people at either
+endpoint because their ratings can inform the marginal likelihood.
 
 For workflows, use \code{summary(wf)$dff_support} or
 \code{plot(wf, type = "dff_support")}. Even when all elements are excluded,
@@ -318,9 +356,9 @@ p-values across all follow-ups in \code{pAdjGlobal}. A protected
 \code{pAdj} below 0.05. The global column gives a separate comparison.
 For MML the pairwise \code{SandwichP} is unadjusted. It does not determine
 the protected flag. Eligibility
-reports \code{GroupsObserved} and \code{GroupsEligible}; levels meeting
-\code{min_obs} in fewer than two groups are excluded with reason
-\code{single_group_only}. Multi-group \code{method = "mh"} checks strata
+reports \code{GroupsObserved} and \code{GroupsEligible}. A level observed in
+only one group is excluded with reason \code{single_group_only}. Every
+observed group must meet \code{min_obs}. Multi-group \code{method = "mh"} checks strata
 connectivity across groups and withholds disconnected levels with
 \code{mh_group_strata_disconnected}. Multi-group \code{method = "mml_lrt"}
 adds person-clustered sandwich omnibus Wald tests (\code{SandwichStat},
@@ -387,6 +425,14 @@ use \code{method = "mml_lrt"} to model group impact or
 }
 
 \subsection{Saved objects from earlier versions}{
+Earlier CML split results without informative counts cannot verify
+support for their tests or automatic splits. Summaries and refreshed
+workflows withhold these results with \code{saved_split_refits_need_review}.
+If a saved split records a rank deficiency or a group with no informative
+people, its locations, pairwise contrasts and largest absolute contrast
+are also withheld. Other descriptive contrasts can remain available.
+Rerun the analysis on the original ratings.
+
 Earlier results may contain group standard errors or automatic splits
 even when the corresponding tests were withheld. Summaries and refreshed
 workflows suppress the affected precision and unsupported decisions.
@@ -487,6 +533,8 @@ plot(dff_mg, type = "review")
 
 dff_pur <- analyze_dff(fit, facet = "Criterion", group = "Group3", data = ratings,
                        method = "cml_lrt", purify = TRUE)
+dff_pur$support[c("Level", "Group", "Persons", "InformativePersons",
+                  "Ratings", "InformativeRatings", "CMLCountStatus")]
 dff_pur$purification
 dff_anc <- analyze_dff(fit, facet = "Criterion", group = "Group3", data = ratings,
                        method = "cml_lrt",

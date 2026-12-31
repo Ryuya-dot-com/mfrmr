@@ -820,13 +820,14 @@ format_mfrm_table <- function(x,
   )
   if (isTRUE(dg$split_dff_audited) && dff_obj$method %in% c("mml_lrt", "cml_lrt")) {
     dff_obj$base_readiness <- if (!is.null(x$fit)) .mfrm_readiness(x$fit) else NULL
-    dff_obj$quadrature_orders <- if (identical(dff_obj$method, "mml_lrt")) {
+    # CML uses a named NULL to indicate that no quadrature was required.
+    dff_obj["quadrature_orders"] <- list(if (identical(dff_obj$method, "mml_lrt")) {
       q <- x$fit$quadrature_check$orders
       if (length(q) == 2L && q[2L] > q[1L]) q else {
         q0 <- x$fit$control$quad_points %||% 21L
         c(q0, 2L * q0 + 1L)
       }
-    } else NULL
+    } else NULL)
   }
   class(dff_obj) <- "mfrm_dff"
   dff_obj
@@ -1013,18 +1014,19 @@ format_mfrm_table <- function(x,
     paste0(paste(x[-length(x)], collapse = ", "), ", and ", x[length(x)])
   }
 
-  pol_parts <- "Higher person measures indicate higher expected ratings, holding other effects constant"
+  varying <- .mfrm_varying_facets(fit)
+  pol_parts <- "Higher person measures indicate higher expected ratings at the same facet levels"
   if (length(neg_facets)) {
     pol_parts <- c(pol_parts, sprintf(
-      "%s %s negatively oriented (subtracted in the linear predictor; higher logits predict lower ratings)",
+      "%s %s negatively oriented. With thresholds, discrimination and other effects fixed, increasing a location lowers expected ratings",
       join_names(neg_facets), if (length(neg_facets) == 1L) "was" else "were"
     ))
   }
   if (length(pos_facets)) {
     pol_parts <- c(pol_parts, sprintf(
-      "%s %s positively oriented (added in the linear predictor; higher logits predict higher ratings%s)",
+      "%s %s positively oriented. With thresholds, discrimination and other effects fixed, increasing a location raises expected ratings%s",
       join_names(pos_facets), if (length(pos_facets) == 1L) "was" else "were",
-      if (is.null(fit[["direction"]])) ", conventionally called greater leniency or easiness when high scores are preferred" else ""
+      if (is.null(fit[["direction"]]) && !any(pos_facets %in% varying)) ". When high scores are preferred, this indicates greater leniency or easiness" else ""
     ))
   }
   if (length(dummy_facets)) {
@@ -1033,7 +1035,8 @@ format_mfrm_table <- function(x,
       paste(dummy_facets, collapse = ", ")
     ))
   }
-  s2 <- paste(c(.mfrm_direction_note(fit), paste0(paste(pol_parts, collapse = ". "), ".")), collapse = " ")
+  s2 <- paste(c(.mfrm_direction_note(fit), paste0(paste(pol_parts, collapse = ". "), "."),
+                .mfrm_location_guidance(fit)), collapse = " ")
 
   # 3. Origin, centering, person population, and anchors
   centered_facets <- base_facets[active_idx[fnonc[active_idx] == 0L]]
@@ -1553,6 +1556,15 @@ format_mfrm_table <- function(x,
 
 
 
+
+
+
+
+
+
+
+
+
 render_mfrm_report <- function(x,
                                format = c("markdown", "html", "docx"),
                                file = NULL,
@@ -1659,7 +1671,7 @@ render_mfrm_report <- function(x,
     stop("Supply facet_contrasts to the assessment report.", call. = FALSE)
   if (!is.null(group_contrasts) && (!is.null(rater) || is.null(x$fit)))
     stop("Supply group_contrasts to a fitted assessment report.", call. = FALSE)
-  x <- .tidymfrm_refresh(x, separate_dff = !is.null(rater))
+  x <- .tidymfrm_refresh(x, separate_dff = !is.null(rater), response_id = response_id)
   format <- match.arg(format)
   max_unexpected <- .mfrm_validate_count(max_unexpected, "max_unexpected", lower = 0L)
   basis <- if (!is.null(se_type)) match.arg(se_type, c("model", "real", "sandwich")) else "model"
@@ -1788,6 +1800,7 @@ render_mfrm_report <- function(x,
               fixed, NROW(enc$group_anchors))
     }
   }
+  varying_rater <- isTRUE(sp$rater_facet %in% .mfrm_varying_facets(x$fit))
   scale_note <- if (!is.null(x$fit)) {
     uncentered <- enc$base_facets[seq_along(enc$base_facets) %in% which(enc$facet_noncenter == 1L)]
     positive <- unique(x$fit$facets$Facet[x$fit$facets$Sign > 0])
@@ -1796,10 +1809,11 @@ render_mfrm_report <- function(x,
       if (length(enc$person_anchor))
         sprintf("The calibration holds %d supplied ability values fixed. Rater contrasts and their intervals condition on those benchmarks.",
                 sum(is.finite(enc$person_anchor))),
-      if (length(positive)) paste("Higher locations predict higher ratings for positively oriented facets:",
-                                  paste(positive, collapse = ", ")),
+      if (length(positive)) paste("At fixed thresholds, discrimination and other effects, higher locations predict higher ratings for",
+                                  paste0(paste(positive, collapse = ", "), ".")),
       if (any(x$fit$facets$Sign < 0, na.rm = TRUE))
-        "For negative facet signs, higher locations predict lower ratings, holding other effects constant.")
+        "For negative facet signs, higher locations predict lower ratings at fixed thresholds, discrimination and other effects.",
+      fit_summary$location_note)
   }
   if (!is.null(dg)) {
     rt <- .mfrm_observed_facet_report(enc, dg$raters)
@@ -1810,7 +1824,7 @@ render_mfrm_report <- function(x,
   slope_columns <- c("Facet", "Level", "Estimate", "ModelSE", "SandwichSE", "FamilyGM",
                      "RelativeSlope", "ScaleConstraint", "Formula", "InferenceStatus", "InferenceReason")
   metadata <- .mfrm_report_metadata(x, fit_summary)
-  report_tables <- .mfrm_report_tables(x, reference_plan, fair_level)
+  report_tables <- .mfrm_report_tables(x, reference_plan, fair_level, response_id)
   group_overview <- refit <- gaps <- NULL
   if (!is.null(group_contrasts)) {
     gaps <- .mfrm_requested_groups(x$fit, group_contrasts, level, contrast_basis, sp$rater_facet)
@@ -1854,6 +1868,8 @@ render_mfrm_report <- function(x,
               .mfrm_se_label(x$fit, "facets", basis), fit_summary$contrasts$design$CovarianceBasis[1L]),
     if (NROW(report_tables[["Separation, strata, and fixed-effect homogeneity"]]))
       "Homogeneity compares free facet locations using their joint model covariance. Wald p-values are asymptotic. Person scores have no such test. See InferenceReason for withheld tests.",
+    if (is.null(response_id) && NROW(report_tables[["Observed inter-rater agreement"]]))
+      "Agreement matches the listed columns. Supply response_id to distinguish different performances by the same person.",
     if (NROW(report_tables[["Expected agreement and model-based kappa"]]))
       "Model-based agreement assumes independent ratings conditional on each fitted person's primary score and the fitted facets. Its exact kappa uses expected exact agreement on the same pairs.",
     if (NROW(report_tables[["Anchor displacement"]]))
@@ -1934,7 +1950,8 @@ render_mfrm_report <- function(x,
       pair <- weights[weights != 0]
       if (identical(sort(unname(pair)), c(-1, 1)) &&
           all(grepl("^[[:alnum:] ._-]+$", names(pair)))) {
-        direction <- if (ct$FacetSign < 0) "predicted to assign lower ratings" else "predicted to assign higher ratings"
+        direction <- if (varying_rater) ct$PositiveLocation else if (ct$FacetSign < 0)
+          "predicted to assign lower ratings" else "predicted to assign higher ratings"
         msg <- c(msg, sprintf("%s minus %s = %.*f logits (%g%% individual CI [%.*f, %.*f]). A positive value means the first rater is %s.",
           names(pair)[pair > 0], names(pair)[pair < 0], digits, ct$Estimate,
           100 * ct$Level, digits, ct$Lower, digits, ct$Upper, direction),
@@ -2234,7 +2251,9 @@ render_mfrm_report <- function(x,
         sprintf("### Rater %s -- %s", .tidymfrm_md_code(r_id), rt$DiagnosticFlag[i]),
         sprintf("%s (Observed average = %.2f, model-adjusted `Fair(M)` = %.2f).",
                 rows_scored, rt$ObsAvg[i], rt$FairM[i]),
-        sprintf(if (!is.null(x[["fit"]][["direction"]])) {
+        sprintf(if (varying_rater) {
+          "- **Rater location** %.3f logits (ModelSE = %.3f, RealSE = %.3f). Compare predicted ratings at matched ability and scoring conditions."
+        } else if (!is.null(x[["fit"]][["direction"]])) {
           "- **Rater location** %.3f logits (ModelSE = %.3f, RealSE = %.3f). See the rating direction above."
         } else if (r_pos_i) {
           "- **Leniency (`Sign = +1`)**: %.3f logits on the fitted scale (`ModelSE = %.3f`, `RealSE = %.3f`). Higher values indicate more lenient ratings."

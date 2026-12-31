@@ -56,6 +56,11 @@ The viewer does not reshape ratings. Other numeric columns on the same
 scale may be IDs or additional scores. Review the suggested columns and
 confirm the score if each row already contains one rating. This check
 cannot identify every wide layout.
+Under \strong{Check shared performances}, choose the \strong{Rater facet} and
+\strong{Response ID}. This choice identifies the rater in the design checks,
+the fitted model and the category use table, including after export.
+For example, choosing Teacher sets \code{rating_records$rater} to Teacher
+even if another facet is named Examiner.
 In First Read, shared units and shared responses count different kinds
 of overlap. Zero shared responses means no identical work was shared.
 A dash indicates that the value is unavailable.
@@ -84,6 +89,12 @@ unused grades. Open a question mark for interpretation help.
 
 Choose an RSM or PCM with MML, JML or CML. For a GMFRM the viewer
 supports MML with one threshold facet and one discrimination facet.
+When levels share thresholds and discrimination, a higher rater location
+predicts a lower rating for comparable work. If either varies by rater,
+the order of expected scores can change with ability. Compare category
+curves at the same ability and the same levels of all other facets.
+Use \code{predict(fit, newdata, theta = ...)} in the saved R analysis
+to compare expected scores at abilities relevant to your assessment.
 For RSM and PCM, choose two levels of one facet to inspect their
 location contrast and its inference status. Select \strong{Keep comparison}
 before switching to save multiple contrasts. Kept contrasts expire

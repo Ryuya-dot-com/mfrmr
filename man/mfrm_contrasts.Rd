@@ -103,6 +103,8 @@ any arbitrary JML coordinates in a separate diagnostic table.}
 \value{
 An \code{mfrm_contrasts} list containing estimates, the full weight and contrast covariance
 matrices, design and scale metadata, calibration steps and constraints.
+\code{design$RaterLevels} counts the levels of the saved rater facet. Without a
+saved role, it counts levels of \code{Rater} if present and is missing otherwise.
 Unavailable intervals have missing limits and an explicit status. Counts
 describe retained rows. A paired block contains all nonzero-weight levels
 for the same person, other facet levels and optional response identifier.
@@ -142,7 +144,12 @@ sign. If the design cannot identify the difference, the two estimates
 alone cannot establish a difference in expected ratings.
 The printed subtraction uses the signs of the weights, regardless of
 input order. Read it with the direction given for a positive estimate.
-When the fit specifies \code{direction}, \code{PositiveLocation} gives the expected
+If thresholds or discrimination vary across levels of the compared
+facet, \code{PositiveLocation} describes a difference in location only.
+The order of expected ratings may change with ability. Compare predicted
+ratings at the same ability and the same levels of the other facets.
+With common thresholds and discrimination across the compared levels
+and an explicit \code{direction}, \code{PositiveLocation} gives the expected
 rating direction and rubric endpoint for the first side of a positive
 contrast, holding other effects constant. For example, a positive
 difference on a negatively oriented rater facet points toward lower

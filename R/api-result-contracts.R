@@ -107,10 +107,22 @@
          "`model = 'PCM'` to retain separate thresholds or omit `step_facet` for a shared RSM.",
          call. = FALSE)
   # update() reuses the encoded design. Older fits may already have merged IDs.
-  if (!isTRUE(enc$id_labels_checked) && is.data.frame(enc$retained_data)) {
+  if (!identical(enc$id_labels_checked, "stable") && is.data.frame(enc$retained_data)) {
     for (id in c(enc$person_col, enc$base_facets)) {
       raw <- enc$retained_data[[id]]
-      if (is.double(raw)) .mfrm_id_labels(raw, paste0("saved ratings (", id, ")"))
+      if (!is.double(raw)) next
+      keys <- .mfrm_id_labels(raw, paste0("saved ratings (", id, ")"))
+      # Earlier fits could pass precision checks but save display-dependent
+      # keys. A new lookup would silently classify a known person as new.
+      if (is.object(raw) && !identical(class(raw), "AsIs")) next
+      saved <- if (identical(id, enc$person_col)) enc$person_levels[enc$person0 + 1L] else {
+        j <- match(id, enc$base_facets)
+        enc$facet_levels[[j]][enc$facet_mat0[, j] + 1L]
+      }
+      if (!identical(unname(keys), unname(saved)))
+        stop(errorCondition(paste0("Saved numeric IDs in `", id,
+             "` have inconsistent labels. Refit with the original IDs imported as text."),
+             class = "mfrm_refit_unavailable"))
     }
   }
   if (!identical(x$rating_levels, enc$rating_levels) ||

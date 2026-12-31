@@ -203,6 +203,32 @@ mfrmr_cml_problem <- function(prep, idx, cfg, sizes) {
 
 # Describe a verified CML boundary on the original rubric. These are count
 # limits for the observed rosters and totals, not a substitute for the model LP.
+# A conditioned total permits another pattern only if points can move
+# between two ratings. For a split location they must cross split cells.
+.mfrm_cml_informative_rows <- function(enc, rows = seq_len(enc$n_obs), first = NULL) {
+    person <- enc$person0[rows] + 1L
+    group <- enc$step_group0[rows] + 1L
+    score <- enc$score0[rows]
+    both <- tabulate(person[score > enc$step_cat_min[group]], enc$n_person) > 0L &
+            tabulate(person[score < enc$step_cat_max[group]], enc$n_person) > 0L
+    n <- tabulate(if (is.null(first)) person else person[first], enc$n_person)
+    (both & n >= 2L)[person]
+}
+
+.mfrm_cml_bic <- function(fit) {
+    enc <- fit$encoding
+    active <- .mfrm_cml_informative_rows(enc)
+    people <- length(unique(enc$person0[active]))
+    ratings <- sum(active)
+    bic <- function(n) {
+        if (!n || !is.finite(fit$bic) || .mfrm_is_penalized(fit)) return(NA_real_)
+        -2 * fit$loglik + log(n) * fit$n_free_par
+    }
+    data.frame(InformativePersons = people, InformativeRatings = ratings,
+               ExcludedPersons = fit$n_person - people, ExcludedRatings = fit$n_obs - ratings,
+               BICInformativeRatings = bic(ratings), BICInformativePersons = bic(people))
+}
+
 .mfrm_cml_category_bounds <- function(enc) {
     group <- enc$step_group0 + 1L
     width <- enc$step_cat_max - enc$step_cat_min

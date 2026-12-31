@@ -38,7 +38,9 @@ test_that("G studies use the same codes across stages and keep separate inputs i
   direct <- suppressWarnings(mfrm_analysis(d, "Person", fs, "Score", missing_codes = 0))
   spec <- suppressWarnings(mfrm_analysis(d, "Person", fs, "Score", rating_min = 1, rating_max = 4,
                                           measure = list(spec = list(missing_codes = 0))))
-  separate <- step_mfrm_gtheory(spec, g_data = d)
+  expect_warning(reused <- step_mfrm_gtheory(spec, g_data = d), "outside the declared rubric")
+  expect_null(reused$gtheory)
+  separate <- step_mfrm_gtheory(spec, g_data = transform(d, Other = Score), g_scores = "Other")
   expect_equal(separate$gtheory$n_obs, 768)
   before <- step_mfrm_gtheory(raw)
   expect_null(suppressWarnings(step_mfrm_measure(before, missing_codes = 0))$gtheory)
