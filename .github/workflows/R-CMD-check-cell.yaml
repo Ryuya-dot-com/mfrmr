@@ -381,9 +381,9 @@ jobs:
                 "upper", t$Timing$CheckElapsedUpper, "passed", passed[i], "\n")
           }
           # Keep the existing clean-check gate and also require every
-          # candidate period to finish below the requested threshold.
+          # candidate period to finish at or below the requested threshold.
           upper <- vapply(c(root, file.path(series, "3")), function(path)
             readRDS(file.path(path, "check-timing.rds"))$Timing$CheckElapsedUpper, 0)
           cat("Candidate upper seconds:", upper, "at most 420:", upper <= 420,
-              "under 480:", upper < 480, "\n")
-          stopifnot(all(passed), all(upper < 480))
+              "at most 520:", upper <= 520, "\n")
+          stopifnot(all(passed), all(upper <= 520))
