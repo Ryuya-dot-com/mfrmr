@@ -365,6 +365,16 @@ test_that("one-level scores agree with a collapsed second level on short and lon
     extra <- length(two$gradient) - 1L
     two$gradient <- two$gradient[-extra]
     two$person_scores <- two$person_scores[, -extra]
-    expect_identical(one, two)
+    # The two integration paths can round a multiply-add differently.
+    # Keep likelihoods and posterior summaries exact. Bound every derivative
+    # separately on this small, fixed scale, including each person's score.
+    expect_identical(one[1:4], two[1:4])
+    expect_identical(dim(one$person_scores), c(2L, length(one$gradient)))
+    expect_identical(dim(two$person_scores), dim(one$person_scores))
+    for (fit in list(one, two)) {
+      expect_identical(fit$gradient, fit$person_scores[1, ] + fit$person_scores[2, ])
+    }
+    expect_lte(max(abs(one$person_scores - two$person_scores)), 4 * .Machine$double.eps)
+    expect_lte(max(abs(one$gradient - two$gradient)), 4 * .Machine$double.eps)
   }
 })
