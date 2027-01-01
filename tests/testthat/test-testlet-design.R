@@ -11,11 +11,11 @@ test_that("unequal panels and partial anchors cannot supply a testlet location l
   batched <- mfrm_testlet_batch_fit(unequal, cbind(unequal$Score), testlet = "Rater",
     facets = fs, fixed_testlet_variance = 0, anchors = anc[1, ])[[1L]]
   for (f in list(fit(unequal), partial, batched)) {
-    expect_true(f$checks$NumericalReady && f$connectivity$connected)
-    expect_identical(f$readiness$reason_codes, "population_assumption_linked")
+    expect_flag(f$checks$NumericalReady && f$connectivity$connected)
+    expect_exact(f$readiness$reason_codes, "population_assumption_linked")
     z <- contrast(f)
-    expect_identical(z$Status, "inference_not_ready/population_assumption_linked")
-    expect_true(is.na(z$Estimate) && is.na(z$SE))
+    expect_exact(z$Status, "inference_not_ready/population_assumption_linked")
+    expect_flag(is.na(z$Estimate) && is.na(z$SE))
     expect_error(vcov(f), "shared persons")
     expect_error(predict(f), "population assumptions")
   }

@@ -26,9 +26,7 @@
 }
 
 .tidymfrm_min_obs_for_decision <- function(min_obs_for_decision) {
-  if (!is.numeric(min_obs_for_decision) || is.complex(min_obs_for_decision) ||
-      !is.null(dim(min_obs_for_decision)) || length(min_obs_for_decision) != 1L ||
-      !is.finite(min_obs_for_decision) || min_obs_for_decision != floor(min_obs_for_decision) ||
+  if (!.mfrm_finite_scalar(min_obs_for_decision) || min_obs_for_decision != floor(min_obs_for_decision) ||
       min_obs_for_decision < 1L || min_obs_for_decision > .Machine$integer.max) {
     stop("`min_obs_for_decision` must be a single integer >= 1.", call. = FALSE)
   }

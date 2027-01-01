@@ -19,31 +19,31 @@ test_that("the same one-essay assignment supports a finite interval or a separat
     f <- panel_jml(essay_ratings(rep))
     out <- panel_result(f, list(D = panel_w, reversed = -panel_w))
     z <- out$estimates
-    expect_true(all(is.na(z$NonuniqueValue)))
-    expect_equal(z$SharedResponses, c(1L, 1L))
+    expect_flag(all(is.na(z$NonuniqueValue)))
+    expect_value(z$SharedResponses, c(1L, 1L))
     shared <- subset(out$overlap, Contrast == "D")
-    expect_equal(shared$Person, rep("P30", 2))
-    expect_equal(shared$Ratings, c(12L, 12L))
-    expect_equal(shared$ScoreTotal, switch(rep, r001 = c(58,59), r106 = c(60,54), r171 = c(60,56)))
+    expect_value(shared$Person, rep("P30", 2))
+    expect_value(shared$Ratings, c(12L, 12L))
+    expect_value(shared$ScoreTotal, switch(rep, r001 = c(58,59), r106 = c(60,54), r171 = c(60,56)))
     if (rep == "r001") {
-      expect_true(summary(f)$readiness$ready)
-      expect_equal(z$Status, rep("provided", 2))
+      expect_flag(summary(f)$readiness$ready)
+      expect_value(z$Status, rep("provided", 2))
       expect_equal(z$Estimate, c(-.7108453, .7108453), tolerance = 1e-6)
       expect_equal(z$SE, rep(1.255601, 2), tolerance = 1e-6)
-      expect_equal(z$Lower[1], -z$Upper[2])
-      expect_equal(out$covariance, out$weights %*% vcov(f, facet = "Rater") %*% t(out$weights))
+      expect_value(z$Lower[1], -z$Upper[2])
+      expect_value(out$covariance, out$weights %*% vcov(f, facet = "Rater") %*% t(out$weights))
     } else {
       expect_false(summary(f)$readiness$ready)
-      expect_equal(z$Status, rep("no_finite_contrast_mle", 2))
-      expect_true(all(is.na(z[c("Estimate", "SE", "Lower", "Upper")])))
-      expect_true(all(is.na(out$covariance)))
+      expect_value(z$Status, rep("no_finite_contrast_mle", 2))
+      expect_flag(all(is.na(z[c("Estimate", "SE", "Lower", "Upper")])))
+      expect_flag(all(is.na(out$covariance)))
       expect_error(confint(f), "structural_likelihood_boundary")
       expect_error(vcov(f, facet = "Rater"), "mfrm_contrasts")
       f$boundary_audit <- list(status = "not_detected_sufficient_test", audit_version = 2L)
       f$readiness <- list(status = "ready", ready = TRUE)
       saved <- unserialize(serialize(f, NULL))
       expect_false(summary(saved)$readiness$ready)
-      expect_equal(panel_result(saved)$estimates$Status, "no_finite_contrast_mle")
+      expect_value(panel_result(saved)$estimates$Status, "no_finite_contrast_mle")
       saved$encoding$score0 <- NULL
       expect_match(panel_result(saved)$estimates$Status, "boundary_check_unavailable")
     }
@@ -56,16 +56,16 @@ test_that("counter-evidence, rubric steps, anchor constraints and sign determine
   for (model in c("RSM", "PCM")) {
     reverse <- d[rev(seq_len(nrow(d))), ]
     reverse$Score <- 6L - reverse$Score
-    expect_equal(panel_result(panel_jml(reverse, model))$estimates$Status, "no_finite_contrast_mle")
+    expect_value(panel_result(panel_jml(reverse, model))$estimates$Status, "no_finite_contrast_mle")
     counter <- d
     counter$Score[a[1]] <- 4L
-    expect_equal(panel_result(panel_jml(counter, model))$estimates$Status, "provided")
+    expect_value(panel_result(panel_jml(counter, model))$estimates$Status, "provided")
     anchors <- data.frame(Facet = "Rater", Level = c("R1","R4"), Anchor = c(-.1,.1))
-    expect_equal(panel_result(panel_jml(d, model, anchors = anchors[1L, ]))$estimates$Status, "no_finite_contrast_mle")
+    expect_value(panel_result(panel_jml(d, model, anchors = anchors[1L, ]))$estimates$Status, "no_finite_contrast_mle")
     fixed <- panel_result(panel_jml(d, model, anchors = anchors), list(D = panel_w, fixed = c(R4 = 1, R1 = -1)))
-    expect_equal(fixed$estimates$Status, c("provided", "fixed_by_design"))
-    expect_equal(fixed$estimates$Estimate[2], .2)
-    expect_equal(unname(fixed$covariance[2, ]), c(0,0))
+    expect_value(fixed$estimates$Status, c("provided", "fixed_by_design"))
+    expect_value(fixed$estimates$Estimate[2], .2)
+    expect_value(unname(fixed$covariance[2, ]), c(0,0))
   }
   d$Score[d$Criterion == "C2" & d$Score == 3L] <- 2L
   empty <- panel_jml(d, "PCM")
@@ -80,24 +80,24 @@ test_that("a flat component origin permits identified contrasts with all-data pr
   for (model in c("RSM", "PCM")) {
     f <- panel_jml(d, model)
     r <- panel_result(f, list(within = within, between = panel_w))
-    expect_equal(r$estimates$Status, c("provided", "unidentified_contrast"))
+    expect_value(r$estimates$Status, c("provided", "unidentified_contrast"))
     s <- subset(f$facets, Facet == "Rater")
     value <- sum(panel_w[s$Level] * s$Estimate)
-    expect_equal(r$estimates$NonuniqueValue, c(NA_real_, value))
+    expect_value(r$estimates$NonuniqueValue, c(NA_real_, value))
     tab <- summary(r, tolerance = .30)
-    expect_equal(tab$NonuniqueValue, r$estimates$NonuniqueValue)
-    expect_identical(tab$Decision[2], "hold")
+    expect_value(tab$NonuniqueValue, r$estimates$NonuniqueValue)
+    expect_exact(tab$Decision[2], "hold")
     expect_match(tab$Note[2], "Do not interpret")
-    expect_true(is.na(coef(r)[2]) && all(is.na(confint(r)[2, ])))
-    expect_true(all(is.na(tab[2, c("Estimate", "SE", "Lower", "Upper")])))
+    expect_flag(is.na(coef(r)[2]) && all(is.na(confint(r)[2, ])))
+    expect_flag(all(is.na(tab[2, c("Estimate", "SE", "Lower", "Upper")])))
     old <- r
     old$estimates$NonuniqueValue <- NULL
     expect_false(any(grepl("NonuniqueValue", capture.output(print(old)))))
     f_unfinished <- f
     f_unfinished$converged <- FALSE
-    expect_true(is.na(panel_result(f_unfinished)$estimates$NonuniqueValue))
-    expect_true(is.na(r$covariance[1,2]))
-    expect_equal(r$estimates$SharedPersons[2], 0)
+    expect_flag(is.na(panel_result(f_unfinished)$estimates$NonuniqueValue))
+    expect_flag(is.na(r$covariance[1,2]))
+    expect_value(r$estimates$SharedPersons[2], 0)
     expect_match(r$design$CovarianceBasis, "identified subspace")
     # Choose one arbitrary origin in each disconnected panel. This independent
     # refit keeps the same ratings and common/criterion-specific threshold model.
@@ -189,10 +189,10 @@ test_that("group-anchored contrasts, blank response IDs and Real-SE contrast rep
     fm <- suppressWarnings(fit_mfrm(d_core, "Person", c("Rater", "Criterion"), "Score",
       method = m, group_anchors = ga, control = list(mml_integration = "fixed")))
     res <- mfrm_contrasts(fm, gw, "Rater")
-    expect_identical(res$estimates$Status, c("fixed_by_design", "provided"))
+    expect_exact(res$estimates$Status, c("fixed_by_design", "provided"))
     expect_equal(res$estimates$Estimate[1L], 1.0, tolerance = 1e-12)
-    expect_true(is.na(res$estimates$SE[1L]))
-    expect_equal(unname(res$covariance[1L, ]), c(0, 0))
+    expect_flag(is.na(res$estimates$SE[1L]))
+    expect_value(unname(res$covariance[1L, ]), c(0, 0))
   }
 
   # Blank and whitespace-only response IDs are treated as missing for both response and block counts.
@@ -202,10 +202,10 @@ test_that("group-anchored contrasts, blank response IDs and Real-SE contrast rep
     db$Essay <- ifelse(db$Person == "P30", blank_val, db$Person)
     fb <- panel_jml(db)
     cb <- mfrm_contrasts(fb, list(D = panel_w), "Rater", response_id = "Essay")
-    expect_identical(cb$estimates$SharedPersons, 1L)
-    expect_true(is.na(cb$estimates$SharedResponses))
-    expect_identical(cb$estimates$MatchedBlocks, 0L)
-    expect_equal(NROW(cb$overlap), 0L)
+    expect_exact(cb$estimates$SharedPersons, 1L)
+    expect_flag(is.na(cb$estimates$SharedResponses))
+    expect_exact(cb$estimates$MatchedBlocks, 0L)
+    expect_value(NROW(cb$overlap), 0L)
   }
 
   # Real SE for individual rater locations coexists with model-covariance panel contrasts in reports.

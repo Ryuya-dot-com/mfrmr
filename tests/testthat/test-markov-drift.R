@@ -476,8 +476,8 @@ test_that("anchored drift MML gradient, Louis Hessian, prior penalty, and Laplac
       model = "RSM", drift_mode = dm, eb_method = "full_laplace",
       quad_points = 31L, anchors = anc_mix
     )
-    expect_true(fit_a$checks$NumericalReady)
-    expect_equal(fit_a$checks$AnchoredElements, 3L)
+    expect_flag(fit_a$checks$NumericalReady)
+    expect_value(fit_a$checks$AnchoredElements, 3L)
     dat <- mfrmr:::.drift_prepare_input(sim$data, "Person", "Rater", "Wave", "Score",
                                         facets = "Criterion", anchors = anc_mix)
     lay <- mfrmr:::.drift_layout(dat, time_mode = "dynamic", step_mode = "shared",
@@ -685,7 +685,7 @@ test_that("free population mean/SD derivatives, static parity, legacy N(0,1), pe
       facets = c("Criterion", "Task"), score_levels = lv_c, anchors = cs$anc)
     lay_c <- mfrmr:::.drift_layout(dat_c, time_mode = cs$time, step_mode = cs$step,
       est_pop_mean = cs$em, est_pop_sd = cs$es, pop_mean_fixed = 0.25, log_pop_sd_fixed = log(1.3))
-    expect_identical(lay_c$wave1_centered, cs$ctr)
+    expect_exact(lay_c$wave1_centered, cs$ctr)
     xi0 <- stats::rnorm(lay_c$n_free, 0, 0.2)
     if (cs$em) xi0[lay_c$pop_mean_free_idx] <- 0.45
     if (cs$es) xi0[lay_c$pop_sd_free_idx] <- log(1.45)

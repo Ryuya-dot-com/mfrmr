@@ -1,27 +1,30 @@
+.mfrm_finite_scalar <- function(x) {
+  is.numeric(x) && !is.complex(x) && is.null(dim(x)) && length(x) == 1L && is.finite(x)
+}
+
 # Validate before coercion so recorded controls are the controls actually used.
 .mfrm_validate_numerics <- function(quad_points, maxit, reltol, slope_prior_sd = NULL,
                                   facet_prior_sd = NULL, xtreme = 0) {
-  scalar <- function(x) is.numeric(x) && !is.complex(x) && is.null(dim(x)) && length(x) == 1L && is.finite(x)
-  if (!scalar(xtreme) || is.object(xtreme) || xtreme < 0)
+  if (!.mfrm_finite_scalar(xtreme) || is.object(xtreme) || xtreme < 0)
     stop("`xtreme` must be one finite nonnegative number. Use 0 for no adjustment.", call. = FALSE)
   for (nm in c("quad_points", "maxit")) {
     x <- get(nm)
     lower <- if (nm == "quad_points") 5L else 1L
-    if (!scalar(x) || x < lower || x > .Machine$integer.max || x != floor(x))
+    if (!.mfrm_finite_scalar(x) || x < lower || x > .Machine$integer.max || x != floor(x))
       stop("`", nm, "` must be a finite integer of at least ", lower, ".", call. = FALSE)
   }
-  if (!scalar(reltol) || reltol <= 0)
+  if (!.mfrm_finite_scalar(reltol) || reltol <= 0)
     stop("`reltol` must be finite and positive.", call. = FALSE)
   for (nm in c("slope_prior_sd", "facet_prior_sd")) {
     x <- get(nm)
-    if (!is.null(x) && (!scalar(x) || x <= 0))
+    if (!is.null(x) && (!.mfrm_finite_scalar(x) || x <= 0))
       stop("`", nm, "` must be NULL or a finite positive scalar.", call. = FALSE)
   }
   invisible(NULL)
 }
 
 .mfrm_validate_interval_level <- function(level) {
-  if (!is.numeric(level) || is.complex(level) || !is.null(dim(level)) || length(level) != 1L || !is.finite(level) || level <= 0 || level >= 1)
+  if (!.mfrm_finite_scalar(level) || level <= 0 || level >= 1)
     stop("`level` must be a finite number strictly between zero and one.", call. = FALSE)
 }
 
@@ -63,8 +66,7 @@
 }
 
 .mfrm_validate_count <- function(value, name, lower = 1L) {
-  if (!is.numeric(value) || is.complex(value) || !is.null(dim(value)) ||
-      length(value) != 1L || !is.finite(value) || value != floor(value) ||
+  if (!.mfrm_finite_scalar(value) || value != floor(value) ||
       value < lower || value > .Machine$integer.max) {
     stop("`", name, "` must be a finite integer of at least ", lower, ".", call. = FALSE)
   }

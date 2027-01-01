@@ -21,7 +21,7 @@ test_that("MML separates population-only and within-panel comparisons even at un
   for (n in c(12, 24, 36)) {
     d <- panel_ratings(n)
     fit <- panel_mml(d)
-    expect_identical(fit$readiness$reason_codes, "population_assumption_linked")
+    expect_exact(fit$readiness$reason_codes, "population_assumption_linked")
     expect_error(confint(fit), "population_assumption_linked")
     expect_warning(coef(fit, "facets"), class = "mfrm_population_link_warning")
     expect_warning(vcov(fit, facet = "Rater"), class = "mfrm_population_link_warning")
@@ -34,19 +34,19 @@ test_that("MML separates population-only and within-panel comparisons even at un
     targets <- matrix(0, nrow(x$weights), ncol(X))
     targets[, match(paste0("Rater", colnames(x$weights)), colnames(X))] <- x$weights
     supported <- apply(targets, 1, function(t) qr(rbind(X, t))$rank == qr(X)$rank)
-    expect_identical(tab$WithinPersonSupport, supported)
-    expect_identical(supported, c(FALSE, TRUE, TRUE, TRUE))
-    expect_identical(tab$Status, c("inference_not_ready/population_assumption_linked", rep("provided", 3)))
-    expect_identical(tab$Interpretation[1], "Population link required")
-    expect_true(all(is.na(c(coef(x)[1], vcov(x)[1, ], confint(x)[1, ]))))
-    expect_identical(tab$Decision[1], "hold")
-    expect_equal(tab$Estimate[4], sum(tab$Estimate[2:3]))
-    expect_equal(tab$SE[4]^2, sum(vcov(x)[2:3, 2:3]))
+    expect_exact(tab$WithinPersonSupport, supported)
+    expect_exact(supported, c(FALSE, TRUE, TRUE, TRUE))
+    expect_exact(tab$Status, c("inference_not_ready/population_assumption_linked", rep("provided", 3)))
+    expect_exact(tab$Interpretation[1], "Population link required")
+    expect_flag(all(is.na(c(coef(x)[1], vcov(x)[1, ], confint(x)[1, ]))))
+    expect_exact(tab$Decision[1], "hold")
+    expect_value(tab$Estimate[4], sum(tab$Estimate[2:3]))
+    expect_value(tab$SE[4]^2, sum(vcov(x)[2:3, 2:3]))
     # The full inverse information includes the estimated mean and SD.
     T <- x$weights[-1, ] %*% rbind(diag(3), -1)
-    expect_equal(vcov(x)[-1, -1], T %*% fit$xi_covariance_model[1:3, 1:3] %*% t(T))
+    expect_value(vcov(x)[-1, -1], T %*% fit$xi_covariance_model[1:3, 1:3] %*% t(T))
     sw <- mfrm_contrasts(fit, panel_weights, "Rater", se_type = "sandwich")
-    expect_equal(vcov(sw)[-1, -1], T %*% fit$xi_covariance_sandwich[1:3, 1:3] %*% t(T))
+    expect_value(vcov(sw)[-1, -1], T %*% fit$xi_covariance_sandwich[1:3, 1:3] %*% t(T))
     expect_match(summary(sw)$NextCheck[2], "few independent persons")
   }
   old <- fit

@@ -54,8 +54,8 @@ test_that("the public RSM route preserves shared polytomous thresholds", {
       "boundary_not_scoring_ready:has_exclusions.*ExtremeFlag.*mfrmr_messages")
     x <- classification_table(fit, data.frame(Item = c("A", "C")), 0, 2, c(-1, 0, 1),
       readiness_policy = if (method == "JML") "review" else "error")
-    expect_identical(x$source$ready, method == "MML")
-    expect_equal(x$calibration$cumulative_steps,
+    expect_exact(x$source$ready, method == "MML")
+    expect_value(x$calibration$cumulative_steps,
       matrix(c(0, cumsum(fit$steps$Estimate)), 2, 3, byrow = TRUE))
     for (i in 1:3) {
       ref <- classification_patterns(c(-1, 0, 1)[i], x$calibration$offsets, x$calibration$cumulative_steps)
@@ -150,7 +150,7 @@ test_that("narrow normal bands retain probability before CDF and location cancel
     x <- mfrm_classification_point(theta, rep(-theta, 4), matrix(0, 4, 2), c(2, 3), cuts)
     # The midpoint integral has relative error O(width^2) here (width <= 1e-10).
     expected <- dnorm(mean(cuts) - theta) * diff(cuts)
-    expect_equal(x$sem, 1)
+    expect_value(x$sem, 1)
     expect_gt(x$rudner[2L], 0)
     expect_equal(x$rudner[2L] / expected, 1, tolerance = 1e-12)
     expect_equal(sum(x$rudner), 1, tolerance = 1e-14)
@@ -185,7 +185,7 @@ test_that("ordinary ML and sum cuts agree when their actual decision rules match
     # Independent expected sum from complete patterns at the ability cut.
     at_cut <- classification_patterns(cut, offsets, cumulative)
     raw_cut <- ceiling(sum(at_cut$sum * at_cut$probability))
-    expect_identical(estimates >= cut, ref$sum >= raw_cut)
+    expect_exact(estimates >= cut, ref$sum >= raw_cut)
   }
 })
 
@@ -193,17 +193,17 @@ test_that("native MML and JML plans retain their calibration and exact probabili
   for (fit in classification_fixture()) {
     plan <- data.frame(Rater = c("1", "2", "3"), Criterion = c("3", "1", "2"))
     x <- classification_table(fit, plan, c(Low = -.5, High = .5), c(3, 7), c(-1, -.5, 0, .5, 1))
-    expect_true(x$source$ready)
-    expect_equal(x$table$TrueCategory, rep(c(1L, 2L, 2L, 3L, 3L), each = 2))
-    expect_equal(nrow(x$marginal), 0L)
-    expect_equal(nrow(x$classification_matrix), 0L)
-    expect_true(all(is.na(x$population$Weight)))
+    expect_flag(x$source$ready)
+    expect_value(x$table$TrueCategory, rep(c(1L, 2L, 2L, 3L, 3L), each = 2))
+    expect_value(nrow(x$marginal), 0L)
+    expect_value(nrow(x$classification_matrix), 0L)
+    expect_flag(all(is.na(x$population$Weight)))
     facet_value <- function(facet, ids) {
       z <- fit$facets[fit$facets$Facet == facet, ]
       z$Estimate[match(ids, z$Level)]
     }
     direct_offset <- -facet_value("Rater",plan$Rater) - facet_value("Criterion",plan$Criterion)
-    expect_equal(unname(x$calibration$offsets), unname(direct_offset))
+    expect_value(unname(x$calibration$offsets), unname(direct_offset))
     for (i in 1:5) {
       ref <- classification_patterns(x$population$Theta[i], direct_offset, x$calibration$cumulative_steps)
       bands <- 1L + (ref$sum >= 3) + (ref$sum >= 7)
@@ -211,14 +211,14 @@ test_that("native MML and JML plans retain their calibration and exact probabili
       actual <- subset(x$probabilities, Point == i & Method == "lee_sum")$Probability
       expect_equal(actual, expected, tolerance = 1e-13)
       true <- x$table$TrueCategory[x$table$Point == i][1]
-      expect_equal(subset(x$table, Point == i & Method == "lee_sum")$Accuracy, expected[true])
+      expect_value(subset(x$table, Point == i & Method == "lee_sum")$Accuracy, expected[true])
     }
     expect_equal(x$table$Accuracy + x$table$Overclassification + x$table$Underclassification,
                  rep(1, nrow(x$table)), tolerance = 1e-14)
-    expect_equal(x$cuts$Cut, c("Low", "High"))
+    expect_value(x$cuts$Cut, c("Low", "High"))
     for (i in 1:2) {
       at <- subset(x$table, Theta == x$cuts$TrueCut[i])
-      expect_equal(at$SEM, rep(x$cuts$SEMAtTrueCut[i], 2))
+      expect_value(at$SEM, rep(x$cuts$SEMAtTrueCut[i], 2))
     }
     swapped <- classification_table(fit, plan[3:1, ], c(-.5, .5), c(3, 7), c(-1, -.5, 0, .5, 1))
     expect_equal(x$table, swapped$table, tolerance = 1e-14)
@@ -235,11 +235,11 @@ test_that("population weights give auditable joint cells and preserve unavailabl
   for (method in c("lee_sum", "rudner_normal")) {
     j <- subset(x$classification_matrix, Method == method)
     m <- subset(x$marginal, Method == method)
-    expect_equal(sum(j$Probability), 1)
-    expect_equal(sum(j$Probability[j$TrueCategory == j$ObservedCategory]), m$Accuracy)
-    expect_equal(sum(j$Probability[j$TrueCategory < j$ObservedCategory]), m$Overclassification)
-    expect_equal(sum(j$Probability[j$TrueCategory > j$ObservedCategory]), m$Underclassification)
-    expect_equal(m$Consistency, sum(subset(x$table, Method == method)$Consistency * c(.4, .4, .2)))
+    expect_value(sum(j$Probability), 1)
+    expect_value(sum(j$Probability[j$TrueCategory == j$ObservedCategory]), m$Accuracy)
+    expect_value(sum(j$Probability[j$TrueCategory < j$ObservedCategory]), m$Overclassification)
+    expect_value(sum(j$Probability[j$TrueCategory > j$ObservedCategory]), m$Underclassification)
+    expect_value(m$Consistency, sum(subset(x$table, Method == method)$Consistency * c(.4, .4, .2)))
   }
   extreme <- classification_table(fit, plan, 0, 3, c(0, 1000), theta_weights = c(1, 0))
   expect_equal(extreme$marginal$Status, c("available", "available"))
@@ -265,7 +265,7 @@ test_that("classification tables retain source review separately from joint erro
     expect_true(all(x[[name]]$SourceStatus == "review_required"), info = name)
     csv <- tempfile(fileext = ".csv")
     write.csv(x[[name]], csv, row.names = FALSE)
-    expect_identical(read.csv(csv)$SourceStatus, x[[name]]$SourceStatus)
+    expect_exact(read.csv(csv)$SourceStatus, x[[name]]$SourceStatus)
     unlink(csv)
   }
   expect_true(all(x$probabilities$Status == "available"))
@@ -273,18 +273,18 @@ test_that("classification tables retain source review separately from joint erro
   expect_match(paste(x$notes, collapse = " "), "joint population probabilities")
   for (method in c("lee_sum", "rudner_normal")) {
     joint <- subset(x$classification_matrix, Method == method)
-    expect_equal(sum(joint$Probability[joint$TrueCategory == 1]), .75)
-    expect_equal(sum(joint$Probability[joint$TrueCategory == 2]), .25)
+    expect_value(sum(joint$Probability[joint$TrueCategory == 1]), .75)
+    expect_value(sum(joint$Probability[joint$TrueCategory == 2]), .25)
     conditional_pass <- subset(x$probabilities, Method == method & Point == 1 & Category == 2)$Probability
     conditional_fail <- subset(x$probabilities, Method == method & Point == 2 & Category == 1)$Probability
     marginal <- subset(x$marginal, Method == method)
-    expect_equal(marginal$Overclassification, .75 * conditional_pass)
-    expect_equal(marginal$Underclassification, .25 * conditional_fail)
+    expect_value(marginal$Overclassification, .75 * conditional_pass)
+    expect_value(marginal$Underclassification, .25 * conditional_fail)
   }
   without_population <- classification_table(fit, plan, 0, 3, 0, readiness_policy = "review")
   for (name in c("marginal", "classification_matrix")) {
-    expect_equal(nrow(without_population[[name]]), 0L)
-    expect_identical(without_population[[name]]$SourceStatus, character())
+    expect_value(nrow(without_population[[name]]), 0L)
+    expect_exact(without_population[[name]]$SourceStatus, character())
   }
 })
 
@@ -539,9 +539,9 @@ test_that("shared quantiles preserve each block and correctly mix paired decisio
   }
   expect_equal(.mfrm_shared_totals(c(1, 1e-40), c(.5, .5))[2, 2] / 1e-40, 1)
   for (name in c("by_theta", "by_score", "marginal")) {
-    expect_equal(part$additional[[name]]$ErrorReduction,
+    expect_value(part$additional[[name]]$ErrorReduction,
       .7 * independent$additional[[name]]$ErrorReduction + .3 * z[[name]]$ErrorReduction)
-    expect_equal(z[[name]]$ErrorBefore, independent$additional[[name]]$ErrorBefore)
+    expect_value(z[[name]]$ErrorBefore, independent$additional[[name]]$ErrorBefore)
   }
   expect_equal(sum(z$by_score$Probability * z$by_score$ErrorReduction), z$marginal$ErrorReduction)
   for (value in list(-.1, 1.1, NA, c(0, 1), "0.5"))
@@ -582,8 +582,8 @@ test_that("operational severity changes the paired probabilities but keeps scori
   expect_equal(extra$by_score$Probability, original$additional$by_score$Probability)
   expect_equal(extra$marginal$ErrorBefore, original$additional$marginal$ErrorBefore)
   for (x in extra[c("by_score","by_theta","marginal")]) {
-    expect_equal(x$OverBefore + x$UnderBefore, x$ErrorBefore)
-    expect_equal(x$OverAfter + x$UnderAfter, x$ErrorAfter)
+    expect_value(x$OverBefore + x$UnderBefore, x$ErrorBefore)
+    expect_value(x$OverAfter + x$UnderAfter, x$ErrorAfter)
   }
   expect_equal(sum(extra$by_score$Probability * extra$by_score$OverAfter), extra$marginal$OverAfter)
   for (bad in list(c(1, 2), c(initial=1, initial=2), c(initial=0, extra=1),

@@ -2,6 +2,10 @@
 
 Unreleased.
 
+- Rating simulation uses a running category probability to reduce memory
+  use. Fixed and adaptive quadrature reuse calculations within a fit.
+  One-level testlet models accumulate scores as node weights are formed.
+
 - Testlet models reuse an integral when the design, rating order, scores
   and weights agree. Each person still contributes to the likelihood.
 - Classification bootstrap refits avoid unused fit diagnostics. The

@@ -27,11 +27,7 @@ test_that("the fitted unit changes absolute slopes and preserves within-facet ra
 })
 
 test_that("a step boundary reaches tidy, diagnostics, summaries and interval tables", {
-  d <- load_mfrmr_data("example_core")
-  d$Score[d$Rater == "R01" & d$Score == 4L] <- 3L
-  w <- suppressWarnings(mfrm_analysis(d, "Person", c("Rater", "Criterion"), "Score",
-    method = "MML", model = "GMFRM", step_facet = "Rater", rating_min = 1, rating_max = 4,
-    measure = list(slope_facet = "Rater")))
+  w <- make_missing_top_step_workflow()
   expect_true("unobserved_step_category" %in% w$fit$readiness$reason_codes)
   s <- tidy(w, "slopes")
   expect_true(all(is.na(s$estimate) & is.na(s$relative_slope) & is.na(s$family_gm)))

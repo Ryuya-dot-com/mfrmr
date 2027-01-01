@@ -9,21 +9,21 @@ test_that("DFF withholds group precision with its test, including on a saved res
     screen <- analyze_dff(f, "Rater", "Form", method = method)
     held <- analyze_dff(f, "Rater", "Form", method = method, repeated = "withhold")
     failed <- analyze_dff(bad, "Rater", "Form", method = method)
-    expect_true(all(is.finite(screen$table$pAdj)))
-    expect_identical(held$pairwise$Contrast, screen$pairwise$Contrast)
+    expect_flag(all(is.finite(screen$table$pAdj)))
+    expect_exact(held$pairwise$Contrast, screen$pairwise$Contrast)
     for (result in list(held, failed)) {
-      expect_true(all(is.na(result$table$pAdj) & is.na(result$table$Flagged)))
-      expect_true(all(is.na(result$pairwise$pAdjGlobal) & is.na(result$pairwise$OmnibusFlagged)))
+      expect_flag(all(is.na(result$table$pAdj) & is.na(result$table$Flagged)))
+      expect_flag(all(is.na(result$pairwise$pAdjGlobal) & is.na(result$pairwise$OmnibusFlagged)))
       if (method != "mh") {
-        expect_equal(nrow(result$group_estimates), 12L)
-        expect_true(all(is.na(result$group_estimates$SE)))
+        expect_value(nrow(result$group_estimates), 12L)
+        expect_flag(all(is.na(result$group_estimates$SE)))
         result$group_estimates$SE <- 1
-        expect_true(all(is.na(summary(unserialize(serialize(result, NULL)))$group_estimates$SE)))
+        expect_flag(all(is.na(summary(unserialize(serialize(result, NULL)))$group_estimates$SE)))
       }
     }
     if (method != "mh") {
-      expect_true(all(is.finite(screen$group_estimates$SE)))
-      expect_identical(held$group_estimates$Estimate, screen$group_estimates$Estimate)
+      expect_flag(all(is.finite(screen$group_estimates$SE)))
+      expect_exact(held$group_estimates$Estimate, screen$group_estimates$Estimate)
     }
   }
 })
@@ -37,12 +37,12 @@ test_that("a repeated-rating hold precedes purification for both split estimator
     run <- function(repeated, purify) analyze_dff(f, "Rater", "Form", method = method,
       reference = if (ng == 2L) "A", focal = if (ng == 2L) "B", repeated = repeated, purify = purify)
     screen <- run("screen", TRUE)
-    expect_true("R01" %in% screen$purification$split_elements)
+    expect_flag("R01" %in% screen$purification$split_elements)
     held <- run("withhold", TRUE)
-    expect_identical(held$table, run("withhold", FALSE)$table)
+    expect_exact(held$table, run("withhold", FALSE)$table)
     expect_false(held$purification$enabled)
-    expect_identical(held$purification$iterations, 0L)
-    expect_identical(held$purification$reason, "repeated_person_level")
+    expect_exact(held$purification$iterations, 0L)
+    expect_exact(held$purification$reason, "repeated_person_level")
     expect_null(held$purification$history)
     held$purification <- screen$purification
     expect_length(summary(held)$purification$split_elements, 0L)
@@ -100,10 +100,10 @@ test_that("a CML split refit respects selection recorded on a different estimato
   expect_true(any(is.finite(screen$table$pAdj)))
   selected <- fit(rec)
   for (x in list(run(selected), run(selected, "B"))) {
-    expect_true(all(grepl("cml_score_selection", x$table$InferenceReason, fixed = TRUE)))
-    expect_true(all(is.na(x$table$pAdj)))
+    expect_flag(all(grepl("cml_score_selection", x$table$InferenceReason, fixed = TRUE)))
+    expect_flag(all(is.na(x$table$pAdj)))
     expect_false(x$purification$enabled)
-    expect_true(all(is.na(x$group_estimates$SE)))
+    expect_flag(all(is.na(x$group_estimates$SE)))
   }
   wf <- step_mfrm_diagnose(mfrm_workflow(d, "id", "r", "y", fit = selected),
     dff_group = "group", dff_method = "cml_lrt")

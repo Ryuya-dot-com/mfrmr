@@ -5,23 +5,24 @@
   if (n_cat <= 1L) {
     return(matrix(as.integer(rating_min), nrow = n_rows, ncol = nsim))
   }
-  cdf <- matrix(0.0, nrow = n_rows, ncol = n_cat - 1L)
-  acc <- numeric(n_rows)
-  for (k in seq_len(n_cat - 1L)) {
-    acc <- acc + probs[, k]
-    cdf[, k] <- acc
-  }
+  # A draw only needs the current cumulative probability. Keep the original
+  # category order and strict comparison at exact category boundaries.
   grp <- step_group0 + 1L
   cmin <- step_cat_min[grp]
   cmax <- step_cat_max[grp]
-  for (k in seq_len(n_cat - 1L)) {
-    cdf[k <= cmin, k] <- 0.0
-    cdf[k > cmax, k] <- 1.0
-  }
-  cdf[] <- pmin(1.0, pmax(0.0, cdf))
+  full <- all(cmin == 0L & cmax == n_cat - 1L)
+  acc <- numeric(n_rows)
   offset <- matrix(0L, nrow = n_rows, ncol = nsim)
   for (k in seq_len(n_cat - 1L)) {
-    offset <- offset + (u_vec > cdf[, k])
+    acc <- acc + probs[, k]
+    threshold <- acc
+    if (!full) {
+      threshold[k <= cmin] <- 0
+      threshold[k > cmax] <- 1
+    }
+    threshold[threshold > 1] <- 1
+    threshold[threshold < 0] <- 0
+    offset <- offset + (u_vec > threshold)
   }
   matrix(as.integer(rating_min + offset), nrow = n_rows, ncol = nsim)
 }
@@ -250,6 +251,24 @@ simulate.mfrm_fit <- function(object,
     u_persons <- unique(act_persons)
     n_unique_persons <- length(u_persons)
     sform <- enc$slope_formula %||% 0L
+    draw_ratings <- function(th_row, draws) {
+      ev <- .mfrm_eval_row_predictions(
+        eta_vec = th_row + rows$offset,
+        step_cum = object$step_cumulative,
+        step_group0 = rows$group,
+        step_cat_min = enc$step_cat_min,
+        step_cat_max = enc$step_cat_max,
+        rating_min = enc$rating_min,
+        alpha_vec = rows$alpha,
+        theta_vec = th_row,
+        base_eta_vec = rows$offset,
+        slope_formula = sform
+      )
+      .mfrm_sample_categories(
+        ev$probs, rows$group, enc$step_cat_min, enc$step_cat_max,
+        enc$rating_min, stats::runif(n_act * draws)
+      )
+    }
 
     if (identical(ability, "population")) {
       if (!is.null(theta) || has_th_low || has_th_up) {
@@ -269,27 +288,13 @@ simulate.mfrm_fit <- function(object,
       }
       p_idx <- match(act_persons, u_persons)
       act_sim <- matrix(NA_integer_, nrow = n_act, ncol = nsim)
+      keep_fix <- is.finite(fixed_idx)
+      has_fixed <- any(keep_fix)
       for (s in seq_len(nsim)) {
         th_p <- pop_par$mu + pop_par$sigma * stats::rnorm(n_unique_persons)
-        keep_fix <- is.finite(fixed_idx)
-        if (any(keep_fix)) th_p[keep_fix] <- fixed_idx[keep_fix]
+        if (has_fixed) th_p[keep_fix] <- fixed_idx[keep_fix]
         th_row <- th_p[p_idx]
-        ev <- .mfrm_eval_row_predictions(
-          eta_vec = th_row + rows$offset,
-          step_cum = object$step_cumulative,
-          step_group0 = rows$group,
-          step_cat_min = enc$step_cat_min,
-          step_cat_max = enc$step_cat_max,
-          rating_min = enc$rating_min,
-          alpha_vec = rows$alpha,
-          theta_vec = th_row,
-          base_eta_vec = rows$offset,
-          slope_formula = sform
-        )
-        act_sim[, s] <- .mfrm_sample_categories(
-          ev$probs, rows$group, enc$step_cat_min, enc$step_cat_max,
-          enc$rating_min, stats::runif(n_act)
-        )[, 1L]
+        act_sim[, s] <- draw_ratings(th_row, 1L)[, 1L]
       }
       out_mat[active, ] <- act_sim
       ability_mode <- paste0("population_", object$population$mode %||% "estimated")
@@ -346,22 +351,7 @@ simulate.mfrm_fit <- function(object,
         stop("Non-finite ability values encountered in simulation (for example, extreme JML scores); supply finite `theta` or use `ability = 'population'` with an MML fit.",
              call. = FALSE)
       }
-      ev <- .mfrm_eval_row_predictions(
-        eta_vec = th_row + rows$offset,
-        step_cum = object$step_cumulative,
-        step_group0 = rows$group,
-        step_cat_min = enc$step_cat_min,
-        step_cat_max = enc$step_cat_max,
-        rating_min = enc$rating_min,
-        alpha_vec = rows$alpha,
-        theta_vec = th_row,
-        base_eta_vec = rows$offset,
-        slope_formula = sform
-      )
-      out_mat[active, ] <- .mfrm_sample_categories(
-        ev$probs, rows$group, enc$step_cat_min, enc$step_cat_max,
-        enc$rating_min, stats::runif(n_act * nsim)
-      )
+      out_mat[active, ] <- draw_ratings(th_row, nsim)
     }
   } else if (identical(ability, "population") && !identical(object$method, "MML")) {
     stop("Population simulation (`ability = 'population'`) requires an 'MML' calibration.", call. = FALSE)

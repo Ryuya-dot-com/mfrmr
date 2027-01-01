@@ -45,12 +45,12 @@ test_that("all G-study estimators use one contract while retaining statistical a
   results <- lapply(c("anova", "minque0", "urgenova"), function(method)
     mfrm_g_study(d, score = "Score", person = "Person", facets = c("Rater", "Criterion"), method = method))
   for (g in results) {
-    expect_identical(class(g), "mfrm_gtheory")
-    expect_identical(g$schema_version, 1L)
-    expect_true(all(c("components", "variance_components", "design", "method_code", "g_study_summary", "d_study") %in% names(g)))
+    expect_exact(class(g), "mfrm_gtheory")
+    expect_exact(g$schema_version, 1L)
+    expect_flag(all(c("components", "variance_components", "design", "method_code", "g_study_summary", "d_study") %in% names(g)))
     expect_s3_class(tidy(g), "data.frame")
     expect_s3_class(plot(g), "ggplot")
-    expect_equal(summary(g)$variance_components, g$variance_components)
+    expect_value(summary(g)$variance_components, g$variance_components)
   }
   expect_equal(results[[1]]$variance_components$RawEstimate,
     results[[3]]$variance_components$RawEstimate, tolerance = 1e-7)

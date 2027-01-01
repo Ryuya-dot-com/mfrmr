@@ -115,11 +115,11 @@ test_that("frozen scoring preserves criterion rubrics, discrimination, interacti
     b <- mfrm_calibration_bundle(f, model)
     wave <- d[d$Person %in% c("P001", "P002"), ]
     wave$Person <- paste0("new-", wave$Person)
-    expect_identical(score_mfrm_bundle(b, wave)$scores, predict(f, wave, type = "wle"))
+    expect_exact(score_mfrm_bundle(b, wave)$scores, predict(f, wave, type = "wle"))
     check <- score_mfrm_bundle(b, wave, "Criterion", c(-.5, .5))$influence
     direct <- predict(b, wave[wave$Criterion != criteria[1], ])
-    expect_equal(check$Estimate[check$Level == criteria[1]], direct$Estimate)
-    expect_equal(check$SE[check$Level == criteria[1]], direct$SE)
+    expect_value(check$Estimate[check$Level == criteria[1]], direct$Estimate)
+    expect_value(check$SE[check$Level == criteria[1]], direct$SE)
     bad <- wave[rep(which(wave$Criterion == criteria[1])[1L], 2L), ]
     bad$Score <- c(NA, 3)
     expect_error(score_mfrm_bundle(b, bad), "row 2 falls outside")
@@ -224,15 +224,15 @@ test_that("deleting a rater changes only exposed scores on the same frozen scale
     direct <- predict(b, wave[wave$Rater != r, ])
     sub <- x[x$Level == r & x$Comparable, ]
     i <- match(sub$Person, direct$Person)
-    expect_identical(sub$Estimate, direct$Estimate[i])
-    expect_identical(sub$SE, direct$SE[i])
-    expect_equal(sub$Change, direct$Estimate[i] - plain$scores$Estimate[match(sub$Person, plain$scores$Person)])
-    expect_equal(sub$Category, 1L + rowSums(outer(sub$Estimate, c(-.4, 0, .4), ">=")))
+    expect_exact(sub$Estimate, direct$Estimate[i])
+    expect_exact(sub$SE, direct$SE[i])
+    expect_value(sub$Change, direct$Estimate[i] - plain$scores$Estimate[match(sub$Person, plain$scores$Person)])
+    expect_value(sub$Category, 1L + rowSums(outer(sub$Estimate, c(-.4, 0, .4), ">=")))
     s <- subset(checks$influence_summary, Level == r)
-    expect_equal(s$Affected, sum(x$Level == r))
-    expect_equal(s$Unavailable, as.integer(r == "R04"))
-    expect_equal(s$Changed, sum(sub$DecisionChanged))
-    expect_equal(s$Changed, s$Higher + s$Lower)
+    expect_value(s$Affected, sum(x$Level == r))
+    expect_value(s$Unavailable, as.integer(r == "R04"))
+    expect_value(s$Changed, sum(sub$DecisionChanged))
+    expect_value(s$Changed, s$Higher + s$Lower)
   }
   temp <- tempfile(fileext = ".rds")
   on.exit(unlink(temp), add = TRUE)

@@ -6,25 +6,25 @@ test_that("G and D studies preserve distinct targets across estimators and plan 
   for (m in c("urgenova", "reml", "anova", "minque0")) {
     g <- mfrm_g_study(d, "Score", facets = "Rater", method = m, d_study_grid = grid,
                       target_g = targets["G"], target_phi = targets["Phi"])
-    expect_identical(g$targets, targets)
-    expect_equal(g$recommended_for_g$Rater, 3L)
-    expect_equal(g$recommended_for_phi$Rater, 2L)
-    expect_identical(summary(g)$targets, targets)
+    expect_exact(g$targets, targets)
+    expect_value(g$recommended_for_g$Rater, 3L)
+    expect_value(g$recommended_for_phi$Rater, 2L)
+    expect_exact(summary(g)$targets, targets)
     counts <- mfrm_d_study(g, grid)
     if (inherits(counts, "mfrm_multivariate_d_study")) {
-      expect_identical(counts$targets, targets)
-      expect_identical(summary(counts), counts$coefficients)
+      expect_exact(counts$targets, targets)
+      expect_exact(summary(counts), counts$coefficients)
       counts <- counts$coefficients
     }
     allocated <- mfrm_d_study(g, plan = plan)
-    expect_equal(allocated$G, counts$G[2])
-    expect_equal(allocated$Phi, counts$Phi[2])
-    expect_equal(nrow(attr(allocated, "person_sem")), 3L)
+    expect_value(allocated$G, counts$G[2])
+    expect_value(allocated$Phi, counts$Phi[2])
+    expect_value(nrow(attr(allocated, "person_sem")), 3L)
     for (tab in list(g$d_study, counts, allocated)) {
-      expect_true(all(tab$TargetG == .60 & tab$TargetPhi == .50))
-      expect_identical(tab$MeetsTargetG, tab$G >= .60)
-      expect_identical(tab$MeetsTargetPhi, tab$Phi >= .50)
-      expect_true(all(!tab$MeetsG80 & !tab$MeetsPhi80))
+      expect_flag(all(tab$TargetG == .60 & tab$TargetPhi == .50))
+      expect_exact(tab$MeetsTargetG, tab$G >= .60)
+      expect_exact(tab$MeetsTargetPhi, tab$Phi >= .50)
+      expect_flag(all(!tab$MeetsG80 & !tab$MeetsPhi80))
     }
   }
 })
@@ -101,15 +101,15 @@ test_that("Changing future counts never changes the observed summary", {
     v <- g$variance_components$Estimate
     expected_g <- v[1] / (v[1] + v[3] / 4)
     expected_phi <- v[1] / (v[1] + (v[2] + v[3]) / 4)
-    expect_equal(g$univariate$Rater, 4)
-    expect_equal(g$g_study_summary$G, expected_g)
-    expect_equal(g$g_study_summary$Phi, expected_phi)
+    expect_value(g$univariate$Rater, 4)
+    expect_value(g$g_study_summary$G, expected_g)
+    expect_value(g$g_study_summary$Phi, expected_phi)
     old <- g
     old$obs_component_denoms <- NULL
     old$g_study_summary$G <- g$d_study$G[1]
     old$univariate <- subset(g$d_study, Kind == "Score")
-    expect_equal(summary(old)$univariate, g$univariate)
-    expect_equal(glance(old)$G, expected_g)
+    expect_value(summary(old)$univariate, g$univariate)
+    expect_value(glance(old)$G, expected_g)
   }
   w <- mfrm_workflow(d[-1, ], "Person", "Rater", "Score") |>
     step_mfrm_gtheory(g_method = "minque0", d_study_grid = grid, target_g = .60)

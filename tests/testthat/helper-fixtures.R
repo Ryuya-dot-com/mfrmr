@@ -195,6 +195,17 @@ make_unidentified_slopes <- function() {
   .mfrmr_test_cache$unidentified_slopes
 }
 
+make_missing_top_step_workflow <- function() {
+  if (is.null(.mfrmr_test_cache$missing_top_step)) {
+    d <- load_mfrmr_data("example_core")
+    d$Score[d$Rater == "R01" & d$Score == 4L] <- 3L
+    .mfrmr_test_cache$missing_top_step <- suppressWarnings(mfrm_analysis(
+      d, "Person", c("Rater", "Criterion"), "Score", method = "MML", model = "GMFRM",
+      step_facet = "Rater", rating_min = 1, rating_max = 4, measure = list(slope_facet = "Rater")))
+  }
+  .mfrmr_test_cache$missing_top_step
+}
+
 make_core_analysis <- function() {
   if (is.null(.mfrmr_test_cache$core_analysis)) {
     .mfrmr_test_cache$core_analysis <- mfrm_analysis(load_mfrmr_data("example_core"),

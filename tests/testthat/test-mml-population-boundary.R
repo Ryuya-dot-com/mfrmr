@@ -114,34 +114,34 @@ test_that("Rasch MML estimates the common population on the centered facet scale
     explicit <- fit(population_formula = ~ 1)
     expect_warning(fixed <- fit(spec = list(population_sd = 1)), "mean 0 and SD 1",
                    class = "mfrm_fixed_population_warning")
-    expect_identical(default$population$table$Term, c("(Intercept)", "SD"))
-    expect_equal(default$population$table, explicit$population$table)
-    expect_equal(default$loglik, explicit$loglik)
-    expect_identical(fixed$population$mode, "fixed")
-    expect_equal(fixed$population$variance, 1)
+    expect_exact(default$population$table$Term, c("(Intercept)", "SD"))
+    expect_value(default$population$table, explicit$population$table)
+    expect_value(default$loglik, explicit$loglik)
+    expect_exact(fixed$population$mode, "fixed")
+    expect_value(fixed$population$variance, 1)
     expect_null(default$population$fixed_assumption)
-    expect_identical(fixed$population$fixed_assumption$reason_code, "population_variance_fixed")
+    expect_exact(fixed$population$fixed_assumption$reason_code, "population_variance_fixed")
     ci <- confint(fixed, component = "population")
-    expect_identical(dim(ci), c(0L, 2L))
-    expect_identical(attr(ci, "reason_code"), "population_variance_fixed")
-    expect_true(all(is.finite(confint(fixed, component = "facets"))))
-    expect_true(all(is.finite(confint(fixed, component = "steps"))))
+    expect_exact(dim(ci), c(0L, 2L))
+    expect_exact(attr(ci, "reason_code"), "population_variance_fixed")
+    expect_flag(all(is.finite(confint(fixed, component = "facets"))))
+    expect_flag(all(is.finite(confint(fixed, component = "steps"))))
     expect_null(attr(confint(default, component = "population"), "reason_code"))
-    expect_equal(default$summary$FreeParams - fixed$summary$FreeParams, 2L)
+    expect_value(default$summary$FreeParams - fixed$summary$FreeParams, 2L)
     expect_gte(default$loglik + 1e-8, fixed$loglik)
 
     # Moving the free origin into the criterion facet gives the same likelihood.
     alternate <- fit(noncenter_facet = "Criterion")
-    expect_identical(alternate$population$table$Term, "SD")
+    expect_exact(alternate$population$table$Term, "SD")
     expect_equal(alternate$loglik, default$loglik, tolerance = 1e-8)
     expect_equal(alternate$population$sigma, default$population$sigma, tolerance = 1e-6)
     expect_equal(fitted(alternate), fitted(default), tolerance = 1e-5)
     expect_no_warning(zero_mean <- fit(population_formula = ~ 0))
-    expect_identical(zero_mean$population$table$Term, "SD")
-    expect_true(all(is.finite(confint(zero_mean, component = "population")["Pop:SD", ])))
+    expect_exact(zero_mean$population$table$Term, "SD")
+    expect_flag(all(is.finite(confint(zero_mean, component = "population")["Pop:SD", ])))
     anchored <- fit(noncenter_facet = "Criterion",
       anchors = data.frame(Facet = "Criterion", Level = d$Criterion[1L], Anchor = 0))
-    expect_identical(anchored$population$table$Term, c("(Intercept)", "SD"))
+    expect_exact(anchored$population$table$Term, c("(Intercept)", "SD"))
     expect_equal(anchored$loglik, default$loglik, tolerance = 1e-8)
 
     batched <- mfrm_batch_fit(list(d), "Person", facets, "Score", model = model,
@@ -189,8 +189,8 @@ test_that("RSM and PCM reproduce TAM on the same population scale", {
       } else {
         fit <- do.call(fit_mfrm, args)
       }
-      expect_true(fit$summary$InferenceReady)
-      expect_identical(fit$population$mode, setting)
+      expect_flag(fit$summary$InferenceReady)
+      expect_exact(fit$population$mode, setting)
       mu <- if (setting == "fixed") 0 else unname(fit$population$coefficients["(Intercept)"])
       target <- ref$targets[[setting]]
 
@@ -231,10 +231,10 @@ test_that("MML batch fits preserve valid replicates when one replicate hits a po
     "replicate 2.*No finite maximum-likelihood"
   )
   for (bf in list(bf_mat, bf_lst)) {
-    expect_identical(vapply(bf, function(z) z$converged, logical(1)), c(TRUE, FALSE, TRUE))
+    expect_exact(vapply(bf, function(z) z$converged, logical(1)), c(TRUE, FALSE, TRUE))
     expect_equal(bf[[1L]]$xi, ref$xi, tolerance = 1e-10)
     expect_equal(bf[[3L]]$xi, ref$xi, tolerance = 1e-10)
-    expect_identical(attr(bf, "errors")$Replicate, 2L)
+    expect_exact(attr(bf, "errors")$Replicate, 2L)
     expect_match(attr(bf, "errors")$Error, "No finite maximum-likelihood")
   }
   expect_warning(
@@ -255,7 +255,7 @@ test_that("a balanced independent panel cannot release a population interval by 
     f <- suppressWarnings(fit_mfrm(d, "Person", "Rater", "Score", method = "MML"))
     expect_equal(f$population$zero_sd_loglik, 320 * log(.25), tolerance = 1e-10)
     expect_false(f$readiness$ready)
-    expect_true("population_variance_not_resolved" %in% f$readiness$reason_codes)
+    expect_flag("population_variance_not_resolved" %in% f$readiness$reason_codes)
     expect_error(confint(f, "population"), "population_variance_not_resolved")
     # Saved fits predate the diagnostic and may contain optimistic readiness.
     f$population$zero_sd_loglik <- NULL
@@ -270,7 +270,7 @@ test_that("a balanced independent panel cannot release a population interval by 
     d$Score <- c(rbind(pat0[perm] %/% 2, pat0[perm] %% 2))
     fk <- suppressWarnings(fit_mfrm(d, "Person", "Rater", "Score", method = "MML"))
     expect_false(fk$readiness$ready)
-    expect_true("population_variance_not_resolved" %in% fk$readiness$reason_codes)
+    expect_flag("population_variance_not_resolved" %in% fk$readiness$reason_codes)
   }
   pat <- rep(0:3, c(90, 70, 70, 90))
   d$Score <- c(rbind(pat %/% 2, pat %% 2))

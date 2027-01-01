@@ -952,15 +952,12 @@ step_mfrm_measure <- function(wf,
   for (key in intersect(names(nested), step_names))
     assign(key, nested[[key]], envir = environment())
   supplied_step <- union(supplied_step, names(nested))
-  if (!is.numeric(bootstrap) || is.complex(bootstrap) || !is.null(dim(bootstrap)) ||
-      length(bootstrap) != 1L || !is.finite(bootstrap) ||
+  if (!.mfrm_finite_scalar(bootstrap) ||
       bootstrap != floor(bootstrap) || bootstrap < 0 || bootstrap == 1 ||
       bootstrap > .Machine$integer.max) {
     stop("`bootstrap` must be `0` (to skip) or a finite integer of at least `2`.", call. = FALSE)
   }
-  if (!is.numeric(drift_quad_points) || is.complex(drift_quad_points) ||
-      !is.null(dim(drift_quad_points)) || length(drift_quad_points) != 1L ||
-      !is.finite(drift_quad_points) || drift_quad_points != floor(drift_quad_points) ||
+  if (!.mfrm_finite_scalar(drift_quad_points) || drift_quad_points != floor(drift_quad_points) ||
       drift_quad_points < 21L || drift_quad_points > 201L) {
     stop("`drift_quad_points` must be an integer between 21 and 201.", call. = FALSE)
   }

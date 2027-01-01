@@ -85,14 +85,14 @@ test_that("designated anchors stay fixed when a nuisance level falls below min_o
     for (method in c("cml_lrt", "mml_lrt")) {
       check <- function(n, calibration = fit, hold = FALSE) {
         tab <- analyze_dff(calibration, "Item", "Group", method = method, anchor_levels = "A", min_obs = n)$table
-        expect_equal("C" %in% tab$Level, n == 99)
+        expect_value("C" %in% tab$Level, n == 99)
         target <- tab[tab$Level == "B", ]
         if (hold) {
-          expect_identical(target$InferenceReason, "below_informative_min_obs")
-          expect_identical(target$InferenceStatus, "review_required")
-          expect_true(is.na(target$Flagged) && is.na(target$pValue))
+          expect_exact(target$InferenceReason, "below_informative_min_obs")
+          expect_exact(target$InferenceStatus, "review_required")
+          expect_flag(is.na(target$Flagged) && is.na(target$pValue))
         } else {
-          expect_identical(target$InferenceStatus, "ready")
+          expect_exact(target$InferenceStatus, "ready")
           expect_false(target$Flagged)
           expect_gt(target$pValue, .999)
         }
@@ -145,7 +145,7 @@ test_that("sandwich inference is invariant to stochastic common shifts", {
     b <- c(-.435, .435, .1)[seq_len(k)]
     V <- diag(c(.12, .025, .04)[seq_len(k)])
     orig <- sw(b, V, n, sum(n))
-    expect_true(is.finite(orig$p))
+    expect_flag(is.finite(orig$p))
     for (A in list(diag(k) - .45, diag(k) - 1/k, diag(k) + outer(rep(1,k), seq_len(k)/10))) {
       expect_equal(sw(drop(A %*% b), A %*% V %*% t(A), n, sum(n)), orig, tolerance = 1e-10)
     }

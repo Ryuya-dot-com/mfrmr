@@ -5,16 +5,16 @@ test_that("failed optimizations withhold interaction inference across extractors
   for (method in c("JML", "MML", "CML")) {
     fit <- suppressWarnings(fit_mfrm(d, "Person", pair, "Score", method = method,
       facet_interactions = pair, control = list(maxit = 1L)))
-    expect_true("optimizer_not_converged" %in% fit$readiness$reason_codes)
-    expect_equal(nrow(fit$interactions), 16L)
-    expect_true(all(is.finite(fit$interactions$Estimate)))
-    expect_true(all(is.na(fit$interactions[cols])))
+    expect_flag("optimizer_not_converged" %in% fit$readiness$reason_codes)
+    expect_value(nrow(fit$interactions), 16L)
+    expect_flag(all(is.finite(fit$interactions$Estimate)))
+    expect_flag(all(is.na(fit$interactions[cols])))
     # A previously saved fit can still contain the old unguarded table.
     fit$interactions[cols] <- 1
-    expect_true(all(is.na(summary(fit)$interactions[cols])))
-    expect_true(all(is.na(tidy(fit, component = "interactions")$std.error)))
+    expect_flag(all(is.na(summary(fit)$interactions[cols])))
+    expect_flag(all(is.na(tidy(fit, component = "interactions")$std.error)))
     metric <- mfrmr:::.mfrm_convert_metric(fit, preserve = "slopes")
-    expect_true(all(is.na(metric$interactions[cols])))
+    expect_flag(all(is.na(metric$interactions[cols])))
   }
 })
 
@@ -66,23 +66,23 @@ test_that("JMLE tests the interaction on the ratings used for calibration", {
   mixed$Score[d$Person == 4] <- 1L - mixed$Score[d$Person == 4]
   for (model in c("RSM","PCM","GPCM")) {
     additive <- fit(d, model, NULL)
-    expect_true(additive$readiness$ready)
+    expect_flag(additive$readiness$ready)
     joint <- fit(d, model)
-    expect_identical(joint$boundary_audit$status, "no_finite_structural_mle")
-    expect_true("structural_likelihood_boundary" %in% summary(joint)$readiness$reason_codes)
-    expect_true(all(is.na(joint$interactions[c("ModelSE","SandwichSE","z","pValue")])))
+    expect_exact(joint$boundary_audit$status, "no_finite_structural_mle")
+    expect_flag("structural_likelihood_boundary" %in% summary(joint)$readiness$reason_codes)
+    expect_flag(all(is.na(joint$interactions[c("ModelSE","SandwichSE","z","pValue")])))
     expect_error(confint(joint, "interactions"), "structural_likelihood_boundary")
     expect_error(vcov(joint), "no_finite_structural_mle")
     refit <- suppressWarnings(estimate_bias(additive, interaction_facets = pair, method = "joint"))
-    expect_true(refit$joint_fit$boundary_audit$detected)
-    expect_true(all(is.na(refit$table$pValue)))
+    expect_flag(refit$joint_fit$boundary_audit$detected)
+    expect_flag(all(is.na(refit$table$pValue)))
     regular <- fit(mixed, model)
-    expect_true(regular$readiness$ready)
+    expect_flag(regular$readiness$ready)
     expect_equal(abs(regular$interactions$Estimate), rep(log(3), 4), tolerance = 1e-5)
-    expect_true(all(is.finite(regular$interactions$pValue)))
+    expect_flag(all(is.finite(regular$interactions$pValue)))
   }
   for (type in c("full_predictor", "ability_only"))
-    expect_true(fit(d, "GPCM", slope = "Rater", slope_type = type)$boundary_audit$detected)
+    expect_flag(fit(d, "GPCM", slope = "Rater", slope_type = type)$boundary_audit$detected)
   expect_false(fit(d, "GPCM", xtreme = .3)$boundary_audit$detected)
   # Earlier saved fits used every row and could report a finite Wald test.
   joint$boundary_audit <- list(detected = FALSE, status = "not_detected_sufficient_test", audit_version = 2L)
@@ -132,7 +132,7 @@ test_that("GMFRM JML structural intervals include the estimated person parameter
   expect_gt(V["LogSlope:Rater:A", "LogSlope:Rater:A"],
             solve(H[names(b), names(b)])["LogSlope:Rater:A", "LogSlope:Rater:A"])
   for (component in c("facets", "steps", "slopes")) {
-    expect_equal(unname(diag(vcov(fit, component = component))), fit[[component]]$ModelSE^2)
+    expect_value(unname(diag(vcov(fit, component = component))), fit[[component]]$ModelSE^2)
   }
   se <- sqrt(V["LogSlope:Rater:A", "LogSlope:Rater:A"])
   expect_warning(ci <- confint(fit, component = "slopes"), "below-nominal")

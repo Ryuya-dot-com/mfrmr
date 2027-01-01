@@ -14,8 +14,8 @@ test_that("concentrated posteriors resolve cuts on either side of a mode", {
     tail_p <- integrate(unscaled, c0, Inf, rel.tol = 1e-12)$value /
       integrate(unscaled, -Inf, Inf, rel.tol = 1e-12)$value
     decisions <- summary(wf)$decisions
-    expect_identical(decisions$InferenceStatus, "ready")
-    expect_equal(decisions$ClearFail_Model, if (tail_p <= .05) 8 else 0)
+    expect_exact(decisions$InferenceStatus, "ready")
+    expect_value(decisions$ClearFail_Model, if (tail_p <= .05) 8 else 0)
     cuts <- plogis(c(-c0, 0, c0))
     screen <- .tidymfrm_cut_decisions(wf$fit, cuts, by_person = TRUE)
     by_id <- attr(screen, "person_decisions")
@@ -56,10 +56,10 @@ test_that("conditioning removes a common shift while WLE retains it", {
     f <- run(0)
     for (shift in c(-1, 1) * (floor(250 / (m - 1)) + 1)) {
       g <- run(shift)
-      expect_true(g$readiness$ready)
+      expect_flag(g$readiness$ready)
       expect_equal(g$loglik, f$loglik, tolerance = 1e-10)
       expect_equal(g$person$Estimate - shift, f$person$Estimate, tolerance = 1e-8)
-      expect_equal(g$steps$Estimate, f$steps$Estimate)
+      expect_value(g$steps$Estimate, f$steps$Estimate)
     }
   }
 })
@@ -82,13 +82,13 @@ test_that("profile searches resolve newly active integration axes", {
       n * log(x * (.5 - x))
     }
     drop <- function(v) 2 * (ll(0) - ll(v)) - qchisq(.95, 1)
-    expect_true(fit$readiness$ready)
+    expect_flag(fit$readiness$ready)
     if (drop(16) < 0) {
       expect_false(ci$Interval)
-      expect_identical(ci$Status, "Profile upper bound at search cap")
+      expect_exact(ci$Status, "Profile upper bound at search cap")
     } else {
-      expect_identical(ci$Status, "Profile boundary")
-      expect_equal(ci$Lower, 0)
+      expect_exact(ci$Status, "Profile boundary")
+      expect_value(ci$Lower, 0)
       expect_lt(abs(drop(ci$Upper)), 2e-5)
     }
   }
@@ -102,11 +102,11 @@ test_that("testlets with no fixed facets return typed empty facet tables", {
   expect_true(f$readiness$ready)
   for (se in c("model", "sandwich")) {
     ci <- confint(f, "facets", se_type = se)
-    expect_equal(nrow(ci), 0L)
-    expect_identical(ci$SEType, character())
-    expect_identical(summary(f, se_type = se)$facets, ci)
-    expect_identical(tidy(f, se_type = se)$inference_status, character())
-    expect_equal(nrow(confint(f, "variance", se_type = se)), 3L)
+    expect_value(nrow(ci), 0L)
+    expect_exact(ci$SEType, character())
+    expect_exact(summary(f, se_type = se)$facets, ci)
+    expect_exact(tidy(f, se_type = se)$inference_status, character())
+    expect_value(nrow(confint(f, "variance", se_type = se)), 3L)
   }
 })
 
@@ -257,10 +257,10 @@ test_that("a likelihood refit retains the convergence decision, penalty and warm
     raw <- mfrm_cpp_fast_fit_spec(f$encoding, ctrl)
     ctrl$likelihood_only <- TRUE
     ref <- raw[c("converged", "loglik", "xi_est")]
-    expect_identical(mfrm_cpp_fast_fit_spec(f$encoding, ctrl), ref)
+    expect_exact(mfrm_cpp_fast_fit_spec(f$encoding, ctrl), ref)
     batch <- mfrm_cpp_fast_batch_warm_list(list(f$encoding), list(ctrl), 1L)
-    expect_identical(batch[[1L]], ref)
-    expect_identical(raw$converged, limit > 1L)
+    expect_exact(batch[[1L]], ref)
+    expect_exact(raw$converged, limit > 1L)
   }
 })
 
@@ -374,4 +374,26 @@ test_that("shared posterior totals retain repeated ratings and the full covarian
   expect_identical(a[fields], b[fields])
   ctrl$compute_diagnostics <- FALSE
   expect_identical(b[fields], mfrm_cpp_fast_fit_spec(e, ctrl)[fields])
+})
+
+test_that("fixed quadrature preserves short panels, full blocks and trailing ratings", {
+  d <- expand.grid(Person = 1:30, Task = 1:9)
+  d <- subset(d, Task <= 7L + Person %% 3L)
+  d$Score <- with(d, (Person * Task + Task + Person %/% 4L) %% 4L)
+  e <- .mfrm_encode_dataset(d, "Person", "Task", "Score", method_in = "MML")
+  # A zero-weight copy sends every person through the general row loop.
+  ref <- e
+  for (key in c("person0", "score0", "step_group0")) ref[[key]] <- c(e[[key]], e[[key]][1L])
+  ref$facet_mat0 <- rbind(e$facet_mat0, e$facet_mat0[1L, , drop = FALSE])
+  ref$weight <- c(e$weight, 0)
+  ref$n_obs <- e$n_obs + 1L
+  fields <- c("iterations", "converged", "loglik", "max_abs_grad", "xi_est",
+              "person_eap", "person_psd", "xi_info", "xi_cov_model", "xi_cov_sandwich")
+  for (q in 9:12) {
+    ctrl <- list(method_code = 2L, quad_points = q)
+    x <- mfrm_cpp_fast_fit_spec(e, ctrl)
+    y <- mfrm_cpp_fast_fit_spec(ref, ctrl)
+    expect_true(x$converged)
+    expect_identical(x[fields], y[fields])
+  }
 })

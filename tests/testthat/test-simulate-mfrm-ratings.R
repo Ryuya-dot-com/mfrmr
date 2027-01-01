@@ -106,3 +106,10 @@ test_that("A missing category in one simulated PCM ladder does not redefine the 
   gap <- mfrm_contrasts(fit, list(gap = c("2" = 1, "1" = -1)), facet = "Rater")
   expect_true(is.na(gap$estimates$SE))
 })
+
+test_that("simulated scores use each scale's support and the lower side of a tie", {
+  p <- rbind(c(.125, .375, .25, .25), c(0, .25, .75, 0))
+  u <- c(.125, .25, .5, .25 + .Machine$double.eps, .75, 1)
+  y <- .mfrm_sample_categories(p, 0:1, 0:1, 3:2, 1L, u)
+  expect_identical(y, matrix(c(1L, 2L, 2L, 3L, 3L, 3L), 2L))
+})

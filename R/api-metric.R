@@ -8,8 +8,7 @@
 
 .mfrm_convert_metric <- function(fit, constant = 1.7, preserve = c("ability", "slopes")) {
   .mfrm_validate_fit(fit)
-  if (!is.numeric(constant) || is.complex(constant) || !is.null(dim(constant)) || length(constant) != 1L ||
-      !is.finite(constant) || constant <= 0)
+  if (!.mfrm_finite_scalar(constant) || constant <= 0)
     stop("`constant` must be one finite positive scaling constant, such as 1.7 or 1.702.", call. = FALSE)
   preserve <- match.arg(preserve)
   gpcm <- identical(fit$model, "GPCM")

@@ -99,12 +99,12 @@ test_that("mfrm_contrasts readiness_scope = 'partial' recovers non-separated con
     cs_pa <- mfrm_contrasts(fs, cw, facet = "Rater", readiness_scope = "partial")$estimates
     cs_sw <- mfrm_contrasts(fs, cw, facet = "Rater", se_type = "sandwich", readiness_scope = "partial")$estimates
     cs_rf <- mfrm_contrasts(fsub, list(R23 = c(R02 = 1, R03 = -1)), facet = "Rater")$estimates
-    expect_true(startsWith(cs_st$Status[1L], "inference_not_ready"))
-    expect_identical(cs_pa$Status[1L], "provided")
+    expect_flag(startsWith(cs_st$Status[1L], "inference_not_ready"))
+    expect_exact(cs_pa$Status[1L], "provided")
     expect_equal(cs_pa$Estimate[1L], cs_rf$Estimate[1L], tolerance = 1e-2)
     expect_equal(cs_pa$SE[1L], cs_rf$SE[1L], tolerance = 1e-2)
-    expect_identical(cs_pa$Status[2L], "no_finite_contrast_mle")
-    expect_identical(cs_sw$Status[1L], "partial_sandwich_unavailable")
+    expect_exact(cs_pa$Status[2L], "no_finite_contrast_mle")
+    expect_exact(cs_sw$Status[1L], "partial_sandwich_unavailable")
   }
 })
 

@@ -29,29 +29,29 @@ test_that("MML split tests require a free common shift in the actual population 
     for (f in list(fit(~ 0), fit(~ 0 + x))) {
       for (order in labels) for (purify in c(FALSE, TRUE)) {
         a <- compare(f, order, method = "mml_lrt", purify = purify)
-        expect_true(all(a$table$InferenceStatus == "review_required" &
+        expect_flag(all(a$table$InferenceStatus == "review_required" &
                         a$table$InferenceReason == "population_location_constrained"))
-        expect_true(all(is.na(c(a$table$Statistic, a$table$pAdj, a$table$Contrast,
+        expect_flag(all(is.na(c(a$table$Statistic, a$table$pAdj, a$table$Contrast,
                                 a$table$Flagged, a$table$SandwichPAdj, a$pairwise$pAdjGlobal,
                                 a$pairwise$Contrast, a$group_estimates$Estimate))))
-        if (purify) expect_identical(a$purification$iterations, 0L)
+        if (purify) expect_exact(a$purification$iterations, 0L)
       }
       a <- compare(f, labels[1L], method = "mml_lrt", anchor_levels = "R1")
-      expect_identical(summary(unserialize(serialize(a, NULL)))$table, a$table)
-      expect_true(all(is.na(a$table$pValue)))
-      expect_true(any(is.finite(compare(f, labels[1L], method = "cml_lrt")$table$pValue)))
+      expect_exact(summary(unserialize(serialize(a, NULL)))$table, a$table)
+      expect_flag(all(is.na(a$table$pValue)))
+      expect_flag(any(is.finite(compare(f, labels[1L], method = "cml_lrt")$table$pValue)))
     }
     # Full indicator coding spans the constant even without an intercept.
     common <- fit(~ 1)
     coded <- fit(~ 0 + Form)
     for (purify in c(FALSE, TRUE)) {
       a <- compare(common, labels[1L], method = "mml_lrt", purify = purify)
-      expect_true(all(is.finite(a$table$pAdj)))
+      expect_flag(all(is.finite(a$table$pAdj)))
       for (order in labels) {
         b <- compare(coded, order, method = "mml_lrt", purify = purify)
         expect_equal(a$table$Statistic, b$table$Statistic, tolerance = 1e-5)
         expect_equal(a$table$pAdj, b$table$pAdj, tolerance = 1e-5)
-        expect_identical(a$table$Flagged, b$table$Flagged)
+        expect_exact(a$table$Flagged, b$table$Flagged)
         if (g == 2L) expect_equal(a$table$Contrast, b$table$Contrast * if (order == "AB") 1 else -1,
                                   tolerance = 1e-5)
       }
@@ -66,8 +66,8 @@ test_that("changing the reference cannot restore a constrained location", {
     method = "mml_lrt", reference = ref, focal = setdiff(c("A", "B"), ref))
   varying <- transform(d, Group = ifelse((Person + (Rater == "R1")) %% 2L == 0L, "A", "B"))
   for (ref in c("A", "B")) {
-    expect_true(all(pair(f, d, ref)$table$InferenceReason == "population_location_constrained"))
-    expect_true(all(pair(f, varying, ref)$table$InferenceReason == "population_location_constrained"))
+    expect_flag(all(pair(f, d, ref)$table$InferenceReason == "population_location_constrained"))
+    expect_flag(all(pair(f, varying, ref)$table$InferenceReason == "population_location_constrained"))
   }
   expect_warning(fixed <- fit_mfrm(d, "Person", "Rater", "Score", population_sd = 1,
                                     rating_min = 0, rating_max = 3), "Person population fixed")
@@ -90,26 +90,26 @@ test_that("coefficient and testlet sandwich inference uses person support for ea
     for (obj in fits) {
       model <- mfrm_contrasts(obj, w, "Rater")
       sw <- mfrm_contrasts(obj, w, "Rater", se_type = "sandwich")
-      expect_identical(model$estimates$SinglePerson, c(n == 1L, FALSE))
-      expect_true(all(is.finite(model$estimates$SE)))
-      expect_identical(sw$estimates$Status, c(if (n == 1L) "single_person_facet" else "provided", "provided"))
-      expect_true(is.finite(sw$estimates$SE[2L]))
+      expect_exact(model$estimates$SinglePerson, c(n == 1L, FALSE))
+      expect_flag(all(is.finite(model$estimates$SE)))
+      expect_exact(sw$estimates$Status, c(if (n == 1L) "single_person_facet" else "provided", "provided"))
+      expect_flag(is.finite(sw$estimates$SE[2L]))
       ci <- confint(obj, se_type = "sandwich")
       tab <- tidy(obj, "facets", se_type = "sandwich")
       r <- which(tab$term == "R04" & tab$facet == "Rater")
       V <- vcov(obj, facet = "Rater", se_type = "sandwich")
       if (n == 1L) {
-        expect_true(all(is.na(c(vcov(sw)[1L, ], vcov(sw)[, 1L], V["R04", ], V[, "R04"],
+        expect_flag(all(is.na(c(vcov(sw)[1L, ], vcov(sw)[, 1L], V["R04", ], V[, "R04"],
                                tab$std.error[r], tab$sandwich.se[r], tab$conf.low[r], tab$conf.high[r]))))
-        expect_identical(tab$inference_reason[r], "single_person_facet")
-        expect_identical(attr(ci, "reason_code")[["Rater:R04"]], "single_person_facet")
+        expect_exact(tab$inference_reason[r], "single_person_facet")
+        expect_exact(attr(ci, "reason_code")[["Rater:R04"]], "single_person_facet")
       } else {
-        expect_true(all(is.finite(c(V["R04", ], sw$estimates$SE))))
+        expect_flag(all(is.finite(c(V["R04", ], sw$estimates$SE))))
       }
     }
     ci <- confint(f, parm = "Rater:R04", se_type = "sandwich")
     target <- mfrm_contrasts(f, w, "Rater", se_type = "sandwich")$estimates
-    expect_equal(as.numeric(ci), c(target$Lower[1], target$Upper[1]))
+    expect_value(as.numeric(ci), c(target$Lower[1], target$Upper[1]))
     if (n == 1L) {
       # Fixing the population mean and centering the raters together
       # identify the last rater even after all their ratings are removed.
@@ -126,10 +126,10 @@ test_that("testlet contrast units do not determine whether a direction is fixed"
   v <- c(R04 = 1, R01 = -1)
   for (se in c("model", "sandwich")) {
     ct <- mfrm_contrasts(f, list(full = v, small = v * 1e-13), "Rater", se_type = se)
-    expect_identical(ct$estimates$Status, rep("provided", 2L))
-    expect_equal(ct$estimates$SE[2L] * 1e13, ct$estimates$SE[1L])
-    expect_equal(vcov(ct)[2L, 2L] * 1e26, vcov(ct)[1L, 1L])
-    expect_equal(vcov(ct)[2L, 1L] * 1e13, vcov(ct)[1L, 1L])
+    expect_exact(ct$estimates$Status, rep("provided", 2L))
+    expect_value(ct$estimates$SE[2L] * 1e13, ct$estimates$SE[1L])
+    expect_value(vcov(ct)[2L, 2L] * 1e26, vcov(ct)[1L, 1L])
+    expect_value(vcov(ct)[2L, 1L] * 1e13, vcov(ct)[1L, 1L])
   }
 })
 

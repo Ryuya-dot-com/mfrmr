@@ -46,10 +46,10 @@ test_that("model and sandwich precision cannot certify duplicated evidence", {
                         tolerance=.30,se_type=type, readiness_scope="partial")
     s <- summary(m)
     expect_equal(s$Estimate,.6068175,tolerance=1e-6)
-    expect_identical(s$Decision,"hold")
-    expect_identical(s$Status,"local_dependence")
-    expect_true(is.na(s$SE) && is.na(s$Lower) && is.na(s$Upper))
-    expect_true(all(is.na(confint(f,se_type=type))))
+    expect_exact(s$Decision,"hold")
+    expect_exact(s$Status,"local_dependence")
+    expect_flag(is.na(s$SE) && is.na(s$Lower) && is.na(s$Upper))
+    expect_flag(all(is.na(confint(f,se_type=type))))
     expect_error(vcov(f,se_type=type),"local_dependence")
   }
   expect_true(all(is.na(tidy(f)$std.error)))
@@ -115,9 +115,9 @@ test_that("adjacent predictions agree with separate rows under changing slopes a
     rows <- seq_along(eta)
     single <- lapply(rows, predict_at)
     batch <- predict_at(rows)
-    expect_identical(batch$probs, do.call(rbind, lapply(single, `[[`, "probs")))
+    expect_exact(batch$probs, do.call(rbind, lapply(single, `[[`, "probs")))
     for (name in c("expected", "variance"))
-      expect_identical(batch[[name]], vapply(single, `[[`, 0, name))
+      expect_exact(batch[[name]], vapply(single, `[[`, 0, name))
   }
 })
 
@@ -162,8 +162,8 @@ test_that("nested and replicated assignments preserve Henderson moment equations
     k <- vapply(cells, function(z) vapply(forms, function(a) sum(a * z), numeric(1)), numeric(m))
     y <- vapply(forms, function(a) sum(x$Score * (a %*% x$Score)), numeric(1))
     expect_equal(fit$variance_components$RawEstimate, solve(k, y), tolerance = 1e-10)
-    expect_identical(fit$has_replicates, repeated)
-    expect_identical(summary(unserialize(serialize(fit, NULL))), summary(fit))
+    expect_exact(fit$has_replicates, repeated)
+    expect_exact(summary(unserialize(serialize(fit, NULL))), summary(fit))
   }
 })
 
@@ -223,7 +223,7 @@ test_that("a zero-weight duplicate preserves fixed RSM, PCM and GPCM scores, gra
                     control = list(mml_integration = "fixed", quad_points = 31L))
     e <- fit$encoding
     a <- mfrm_cpp_fast_fit_spec(e, fit$control)
-    expect_true(a$converged)
+    expect_flag(a$converged)
     # The extra row forces single-row accumulation for unit slopes.
     for (v in c("score0", "person0", "step_group0")) e[[v]] <- c(e[[v]], e[[v]][1L])
     e$facet_mat0 <- rbind(e$facet_mat0, e$facet_mat0[1L, , drop = FALSE])
@@ -264,14 +264,14 @@ test_that("short adaptive scales agree with the general step map for both slope 
     enc$custom_step_fixed <- rep(as.integer(k == 2L), g * (k - 1L))
     enc$custom_step_B <- kronecker(diag(g), rbind(diag(k - 2L), rep(-1, k - 2L)))
     b <- mfrm_cpp_fast_fit_spec(enc, ctrl)
-    expect_true(a$converged && is.finite(a$loglik))
+    expect_flag(a$converged && is.finite(a$loglik))
     if (k == 2L) {
       # The fixed binary threshold is reported as zero SE in the standard
       # parameterization and as unavailable under an explicit fixed map.
-      expect_true(all(a$step_se == 0) && all(is.na(b$step_se)))
+      expect_flag(all(a$step_se == 0) && all(is.na(b$step_se)))
       a$step_se <- b$step_se <- NULL
     }
-    expect_true(identical(a, b, num.eq = FALSE, single.NA = FALSE))
+    expect_flag(identical(a, b, num.eq = FALSE, single.NA = FALSE))
   }
 })
 
@@ -288,7 +288,7 @@ test_that("coefficient method comparisons retain the individual projections", {
   both <- run(saved, methods)
   parts <- attr(both, "method_results", exact = TRUE)
   expect_identical(names(parts), methods)
-  for (m in methods) expect_identical(parts[[m]], run(plan, m))
+  for (m in methods) expect_exact(parts[[m]], run(plan, m))
   expect_identical(saved, plan)
   saved$gstudy$mean_products[[1L]][1L, 1L] <- saved$gstudy$mean_products[[1L]][1L, 1L] + 1
   expect_error(run(saved, methods), "disagree with their ANOVA mean squares")
@@ -342,8 +342,29 @@ test_that("repeated testlets share likelihoods and scores only for matching rati
     single$design_step_group <- prep$design_step_group[i]
     single$csr$entry_design <- seq_along(i) - 1L
     for (gradient in c(FALSE, TRUE)) {
-      expect_identical(.testlet_eval_objective(prep, lay, par, rules, gradient),
+      expect_exact(.testlet_eval_objective(prep, lay, par, rules, gradient),
                        .testlet_eval_objective(single, lay, par, rules, gradient))
     }
+  }
+})
+
+test_that("one-level scores agree with a collapsed second level on short and long grids", {
+  outer <- .testlet_gauss_hermite(7L)
+  for (n in c(7L, 15L, 29L)) {
+    q <- .testlet_gauss_hermite(n)
+    evaluate <- function(nested) mfrm_cpp_hier_testlet_eval(
+      matrix(sin(1:10), 5L), numeric(5), integer(5), matrix(c(-.4, 0, .4), 1L),
+      c(-.1, .35), matrix(cos(1:5), 5L), -.2, FALSE, .12, .8, .25, 0, nested,
+      outer$nodes, outer$weights, q$nodes, q$weights, 0, 1,
+      c(0L, 2L, 4L), 0:4, c(0L, 3L, 4L, 7L, 9L), c(2L, 0L, 4L, 2L, 3L, 0L, 3L, 4L, 4L),
+      c(0L, 1L, 3L, 2L, 2L, 0L, 3L, 1L, 2L), (1:9) / 5, TRUE
+    )
+    one <- evaluate(FALSE)
+    two <- evaluate(TRUE)
+    # Drop only the right derivative for the added zero variance.
+    extra <- length(two$gradient) - 1L
+    two$gradient <- two$gradient[-extra]
+    two$person_scores <- two$person_scores[, -extra]
+    expect_identical(one, two)
   }
 })

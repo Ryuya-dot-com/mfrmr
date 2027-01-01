@@ -13,15 +13,15 @@ test_that("fixed facet and person locations have no estimated uncertainty in rep
   expect_equal(raters$NTotal, length(unique(d$Rater)))
   expect_equal(persons$NTotal, length(unique(d$Person)))
   for (row in list(raters, persons))
-    expect_equal(c(row$NModel, row$NReal), row$NTotal - c(1, 1))
+    expect_value(c(row$NModel, row$NReal), row$NTotal - c(1, 1))
   expect_equal(raters$df, raters$NTotal - 2)
   expect_true(is.na(persons$df) && is.na(persons$pValue))
   expect_identical(persons$InferenceReason, "joint_person_covariance_unavailable")
   for (basis in c("model", "real")) {
     tidy_f <- tidy(fit, component = "facets", se_type = basis)
     level <- subset(tidy_f, facet == "Rater" & term == anchors$Level[2L])
-    expect_identical(level$inference_status, "fixed_by_design")
-    expect_true(all(is.na(level[c("std.error", "real.se", "sandwich.se", "conf.low", "conf.high")])))
+    expect_exact(level$inference_status, "fixed_by_design")
+    expect_flag(all(is.na(level[c("std.error", "real.se", "sandwich.se", "conf.low", "conf.high")])))
   }
   wf <- step_mfrm_diagnose(mfrm_workflow(d, "Person", c("Rater", "Criterion"), "Score", fit = fit))
   rater <- subset(tidy(wf, "raters"), term == anchors$Level[2L])
@@ -66,18 +66,18 @@ test_that("local intervals follow the cell or contrast test and target direction
     expect_null(p$labels$subtitle)
     expect_null(p$labels$caption)
     direction <- "Rater: positive = higher expected ratings"
-    expect_true(direction %in% attr(p, "mfrm_notes"))
+    expect_flag(direction %in% attr(p, "mfrm_notes"))
     caption <- plot(rev, type = type, show_notes = TRUE)$labels$caption
     expect_match(caption, direction, fixed = TRUE)
-    expect_true("Unadjusted p < .05" %in% levels(rows$Status))
-    expect_equal(rows$High, rows$Est + qt(.975, rows$df) * rows$SE)
-    expect_equal(rows$Low, rows$Est - qt(.975, rows$df) * rows$SE)
-    expect_equal(rows$High, rows$Upper95)
-    expect_equal(rows$Low, rows$Lower95)
-    expect_equal(rows$Low > 0 | rows$High < 0, rows$pValue < .05)
+    expect_flag("Unadjusted p < .05" %in% levels(rows$Status))
+    expect_value(rows$High, rows$Est + qt(.975, rows$df) * rows$SE)
+    expect_value(rows$Low, rows$Est - qt(.975, rows$df) * rows$SE)
+    expect_value(rows$High, rows$Upper95)
+    expect_value(rows$Low, rows$Lower95)
+    expect_value(rows$Low > 0 | rows$High < 0, rows$pValue < .05)
     bars <- ggplot2::ggplot_build(p)$data[[2L]]
-    expect_equal(bars$xmin, rows$Low)
-    expect_equal(bars$xmax, rows$High)
+    expect_value(bars$xmin, rows$Low)
+    expect_value(bars$xmax, rows$High)
   }
   expect_true("Holm adjusted p < .05" %in% levels(plot(b)$data$Status))
   b$p_adjust <- b$table$PositiveDirection <- b$pairwise$PositiveDirection <- NULL
@@ -96,13 +96,13 @@ test_that("local intervals follow the cell or contrast test and target direction
   for (i in 2:3) {
     rows <- openxlsx::read.xlsx(path, sheet = i, startRow = 3, check.names = FALSE, sep.names = " ")
     ref <- if (i == 2L) rev$table else rev$pairwise
-    expect_equal(rows[["Target sign"]], ref$TargetSign)
-    expect_identical(rows[["Positive direction"]], ref$PositiveDirection)
-    expect_equal(rows[["Prob. (unadjusted)"]], ref$pValue)
-    expect_equal(rows[["pAdj (none)"]], ref$pValue)
-    expect_equal(rows[["Lower 95% (unadjusted)"]], ref$Lower95)
-    expect_equal(rows[["Upper 95% (unadjusted)"]], ref$Upper95)
-    expect_equal(rows[["Tests in facet pair"]], rep(sum(is.finite(ref$pValue)), nrow(ref)))
+    expect_value(rows[["Target sign"]], ref$TargetSign)
+    expect_exact(rows[["Positive direction"]], ref$PositiveDirection)
+    expect_value(rows[["Prob. (unadjusted)"]], ref$pValue)
+    expect_value(rows[["pAdj (none)"]], ref$pValue)
+    expect_value(rows[["Lower 95% (unadjusted)"]], ref$Lower95)
+    expect_value(rows[["Upper 95% (unadjusted)"]], ref$Upper95)
+    expect_value(rows[["Tests in facet pair"]], rep(sum(is.finite(ref$pValue)), nrow(ref)))
   }
   expect_equal(rows[["Unrounded d.f."]], rev$pairwise$dfUnrounded)
 })
@@ -124,10 +124,10 @@ test_that("a single local rating yields a point and explains its missing t inter
   expect_true(any(grepl("bias can go undetected", attr(p, "mfrm_notes"))))
   for (tab in list(b$table, b$pairwise)) {
     tested <- is.finite(tab$pValue)
-    expect_true(any(!tested) && any(tested))
-    expect_equal(unique(tab$NTested), sum(tested))
-    expect_equal(tab$pAdj[tested], p.adjust(tab$pValue[tested], "holm"))
-    expect_true(all(is.na(tab$Lower95[!tested]) & is.na(tab$Upper95[!tested])))
+    expect_flag(any(!tested) && any(tested))
+    expect_value(unique(tab$NTested), sum(tested))
+    expect_value(tab$pAdj[tested], p.adjust(tab$pValue[tested], "holm"))
+    expect_flag(all(is.na(tab$Lower95[!tested]) & is.na(tab$Upper95[!tested])))
   }
   expect_null(p$labels$caption)
   expect_true(any(grepl("degrees of freedom", attr(p, "mfrm_notes"))))
@@ -144,9 +144,9 @@ test_that("batch and single fit screens identify the same target and local inter
               "ObsExpAvg", "ActiveRows", "Lower95", "Upper95", "InferenceStatus")
   for (fit in list(fits[[1]], single)) {
     ref <- estimate_bias(fit, "Criterion", "Rater")$table
-    expect_equal(fit$local_bias[fields], ref[fields])
-    expect_true(all(ref$TargetSign == 1))
-    expect_equal(fit$local_bias$BiasEstimate, ref$BiasSize)
+    expect_value(fit$local_bias[fields], ref[fields])
+    expect_flag(all(ref$TargetSign == 1))
+    expect_value(fit$local_bias$BiasEstimate, ref$BiasSize)
   }
   expect_error(estimate_bias(single, "Rater", "Rater"), "distinct")
 })
@@ -159,8 +159,8 @@ test_that("each pair of facets has separate cell and contrast test counts", {
   for (tab in list(b$table, b$pairwise)) {
     expect_gt(length(unique(tab$NTested)), 1L)
     for (family in split(tab, tab$Pair)) {
-      expect_equal(unique(family$NTested), nrow(family))
-      expect_equal(family$pAdj, p.adjust(family$pValue, "bonferroni"))
+      expect_value(unique(family$NTested), nrow(family))
+      expect_value(family$pAdj, p.adjust(family$pValue, "bonferroni"))
     }
   }
   expect_match(paste(capture.output(print(b)), collapse = " "), "pAdj uses bonferroni")
@@ -173,7 +173,7 @@ test_that("separation denominators distinguish one eligible rater from none", {
     anchors <- data.frame(Facet = "Rater", Level = head(raters, length(raters) - n_free), Anchor = 0)
     fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "JML", anchors = anchors)
     row <- subset(diagnose_mfrm(fit)$reliability, Facet == "Rater")
-    expect_equal(c(row$NTotal, row$NModel, row$NReal), c(length(raters), n_free, n_free))
-    expect_true(is.na(row$ModelReliability) && is.na(row$RealSeparation) && is.na(row$pValue))
+    expect_value(c(row$NTotal, row$NModel, row$NReal), c(length(raters), n_free, n_free))
+    expect_flag(is.na(row$ModelReliability) && is.na(row$RealSeparation) && is.na(row$pValue))
   }
 })

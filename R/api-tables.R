@@ -6,9 +6,9 @@ fair_average_table <- function(fit, diagnostics = NULL, facets = NULL, umean = 0
     .mfrm_validate_fit(fit)
     level <- .mfrm_resolve_level(level, ci_level, "ci_level",
         level_supplied = !missing(level), alias_supplied = !missing(ci_level) && !is.null(ci_level))
-    if (!is.numeric(umean) || is.complex(umean) || !is.null(dim(umean)) || length(umean) != 1L || !is.finite(umean))
+    if (!.mfrm_finite_scalar(umean))
         stop("`umean` must be a single finite number.", call. = FALSE)
-    if (!is.numeric(uscale) || is.complex(uscale) || !is.null(dim(uscale)) || length(uscale) != 1L || !is.finite(uscale) ||
+    if (!.mfrm_finite_scalar(uscale) ||
         uscale <= 0)
         stop("`uscale` must be a finite positive number.", call. = FALSE)
     if (!is.null(diagnostics) && !identical(diagnostics$fit, fit))

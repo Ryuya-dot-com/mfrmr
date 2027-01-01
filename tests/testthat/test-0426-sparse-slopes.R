@@ -85,10 +85,10 @@ test_that("CR1S counts free population parameters and leaves other methods uncha
 
 test_that("CR1S refuses exhausted person degrees of freedom and unobserved steps", {
   d <- load_mfrmr_data("example_core")
-  fit <- function(x, slope) fit_mfrm(x, "Person", c("Rater", "Criterion"), "Score",
-    model = "GMFRM", slope_facet = slope, step_facet = "Rater", rating_min = 1, rating_max = 4)
   # 22 persons and 22 free parameters, despite 352 positive-weight rows.
-  f <- fit(d[d$Person %in% unique(d$Person)[1:22], ], c("Criterion", "Rater"))
+  f <- fit_mfrm(d[d$Person %in% unique(d$Person)[1:22], ], "Person", c("Rater", "Criterion"),
+    "Score", model = "GMFRM", slope_facet = c("Criterion", "Rater"), step_facet = "Rater",
+    rating_min = 1, rating_max = 4)
   expect_true(f$readiness$ready)
   expect_equal(c(f$n_person, f$n_free_par), c(22, 22))
   expect_true(all(is.finite(confint(f, "slopes", se_type = "sandwich"))))
@@ -97,8 +97,7 @@ test_that("CR1S refuses exhausted person degrees of freedom and unobserved steps
   expect_error(confint(f, "slopes", se_type = "sandwich", adjustment = "CR1p"),
     "CR1p|persons|parameters")
 
-  d$Score[d$Rater == "R01" & d$Score == 4L] <- 3L
-  held <- suppressWarnings(fit(d, "Rater"))
+  held <- make_missing_top_step_workflow()$fit
   expect_true("unobserved_step_category" %in% held$readiness$reason_codes)
   expect_error(confint(held, "slopes", se_type = "sandwich", adjustment = "CR1S"))
   expect_error(confint(held, "slopes", se_type = "sandwich", adjustment = "CR1p"))

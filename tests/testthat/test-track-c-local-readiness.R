@@ -15,29 +15,29 @@ test_that("C-1 isolates a single boundary-separated rater without blanking healt
                                    rating_min = 1, rating_max = 4))
     sm <- summary(f)
     expect_false(sm$readiness$ready)
-    expect_identical(sm$readiness$overall_status, "partial")
-    expect_true(all(c("ElementStatus", "ComponentId") %in% names(f$facets)))
-    expect_true("ComponentId" %in% names(f$person))
-    expect_identical(f$facets$ElementStatus[f$facets$Level == "R1"], "boundary_separated")
-    expect_true(all(f$facets$ElementStatus[f$facets$Level != "R1"] == "locally_identified"))
+    expect_exact(sm$readiness$overall_status, "partial")
+    expect_flag(all(c("ElementStatus", "ComponentId") %in% names(f$facets)))
+    expect_flag("ComponentId" %in% names(f$person))
+    expect_exact(f$facets$ElementStatus[f$facets$Level == "R1"], "boundary_separated")
+    expect_flag(all(f$facets$ElementStatus[f$facets$Level != "R1"] == "locally_identified"))
     expect_match(mfrmr:::.mfrm_review_action(sm$readiness$reason_codes, f$interactions, f$local_readiness),
                  "Rater:R1")
 
     # Strict scope keeps legacy full withholding
     diag_strict <- summary(diagnose_mfrm(f, readiness_scope = "strict"))
-    expect_true(all(is.na(diag_strict$fit_screen$Flagged)))
+    expect_flag(all(is.na(diag_strict$fit_screen$Flagged)))
 
     # Partial scope evaluates R2..R8 and isolates ONLY R1
     diag_part <- summary(diagnose_mfrm(f, readiness_scope = "partial"))
     sc <- diag_part$fit_screen
-    expect_true(is.na(sc$Flagged[sc$Level == "R1"]))
-    expect_identical(sc$InfitStatus[sc$Level == "R1"], "withheld")
-    expect_true(all(sc$InfitStatus[sc$Level != "R1"] != "withheld"))
+    expect_flag(is.na(sc$Flagged[sc$Level == "R1"]))
+    expect_exact(sc$InfitStatus[sc$Level == "R1"], "withheld")
+    expect_flag(all(sc$InfitStatus[sc$Level != "R1"] != "withheld"))
 
     # Contrasts involving separated R1 are withheld
     cmp <- mfrm_contrasts(f, list(bad = c(R1 = 1, R2 = -1)), "Rater")$estimates
-    expect_identical(cmp$Status[1], "no_finite_contrast_mle")
-    expect_true(is.na(cmp$SE[1]))
+    expect_exact(cmp$Status[1], "no_finite_contrast_mle")
+    expect_flag(is.na(cmp$SE[1]))
   }
 
   # Workflow step_mfrm_diagnose() with readiness_scope = "partial"
@@ -82,20 +82,20 @@ test_that("C-2 interaction_policy supports strict, observed_cells, and regulariz
       f <- fit_mfrm(tr, "Person", fs, "Score", model = "PCM", method = method,
                     step_facet = "Criterion", facet_interactions = fs,
                     spec = list(interaction_policy = "observed_cells"))
-      expect_true(summary(f)$readiness$ready)
-      expect_true(all(is.finite(f$person$FairM)))
+      expect_flag(summary(f)$readiness$ready)
+      expect_flag(all(is.finite(f$person$FairM)))
       dec <- mfrmr:::.tidymfrm_cut_decisions(f, 2.5)
-      expect_equal(dec$PassAvailable, nrow(f$person))
+      expect_value(dec$PassAvailable, nrow(f$person))
       unobs_row <- f$interactions$LevelA == id & f$interactions$LevelB == "Content"
-      expect_equal(sum(unobs_row), 1L)
-      expect_identical(f$interactions$ElementStatus[unobs_row], "unobserved")
-      expect_true(is.na(f$interactions$Estimate[unobs_row]))
-      expect_true(is.na(f$interactions$ModelSE[unobs_row]))
-      expect_true(all(is.finite(f$interactions$Estimate[!unobs_row])))
-      expect_true(all(is.finite(f$interactions$ModelSE[!unobs_row])))
+      expect_value(sum(unobs_row), 1L)
+      expect_exact(f$interactions$ElementStatus[unobs_row], "unobserved")
+      expect_flag(is.na(f$interactions$Estimate[unobs_row]))
+      expect_flag(is.na(f$interactions$ModelSE[unobs_row]))
+      expect_flag(all(is.finite(f$interactions$Estimate[!unobs_row])))
+      expect_flag(all(is.finite(f$interactions$ModelSE[!unobs_row])))
       expect_warning(pred <- predict(f, x[c("Person", fs)]), "48 prediction row\\(s\\) hit unobserved interaction cells")
-      expect_true(all(is.na(pred[missing])))
-      expect_true(all(is.finite(pred[!missing])))
+      expect_flag(all(is.na(pred[missing])))
+      expect_flag(all(is.finite(pred[!missing])))
       expect_equal(unname(pred[!missing]), unname(predict(f)), tolerance = 1e-7)
       key <- paste(ifelse(f$interactions$LevelA[!unobs_row] == id, "R01", f$interactions$LevelA[!unobs_row]),
                    f$interactions$LevelB[!unobs_row], sep = ":")
@@ -131,14 +131,14 @@ test_that("C-2 interaction_policy supports strict, observed_cells, and regulariz
                       step_facet = "Criterion", facet_interactions = fs,
                       spec = list(interaction_policy = "regularized"),
                       control = list(interaction_prior_sd = 1.5))
-    expect_true(summary(f_reg)$readiness$ready)
-    expect_true(all(is.finite(f_reg$person$FairM)))
-    expect_equal(f_reg$control$facet_l2_pen, 0)
+    expect_flag(summary(f_reg)$readiness$ready)
+    expect_flag(all(is.finite(f_reg$person$FairM)))
+    expect_value(f_reg$control$facet_l2_pen, 0)
     expect_equal(f_reg$control$interaction_l2_pen, 1 / (1.5^2), tolerance = 1e-12)
     unobs_row <- f_reg$interactions$LevelA == "R01" & f_reg$interactions$LevelB == "Content"
-    expect_identical(f_reg$interactions$ElementStatus[unobs_row], "regularized_unobserved")
-    expect_true(is.finite(f_reg$interactions$Estimate[unobs_row]))
-    expect_true(is.finite(f_reg$interactions$ModelSE[unobs_row]))
+    expect_exact(f_reg$interactions$ElementStatus[unobs_row], "regularized_unobserved")
+    expect_flag(is.finite(f_reg$interactions$Estimate[unobs_row]))
+    expect_flag(is.finite(f_reg$interactions$ModelSE[unobs_row]))
   }
 })
 

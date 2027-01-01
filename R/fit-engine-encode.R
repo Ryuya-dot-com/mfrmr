@@ -1223,8 +1223,7 @@
   pop_xlevels <- NULL
   pop_contrasts <- NULL
   if (!is.null(population_sd) &&
-      (!is.numeric(population_sd) || is.complex(population_sd) || !is.null(dim(population_sd)) ||
-       length(population_sd) != 1L || !is.finite(population_sd) || population_sd <= 0)) {
+      (!.mfrm_finite_scalar(population_sd) || population_sd <= 0)) {
     stop("`population_sd` must be NULL or a finite positive scalar.", call. = FALSE)
   }
   if (identical(method_in, "MML") && model_up == "GPCM" &&

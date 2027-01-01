@@ -47,9 +47,9 @@ test_that("Jeffreys JML requires panel links or anchors that identify the joint 
     expect_error(fit(panels, model), "joint information is numerically singular")
     expect_error(fit(panels, model, anchors[1L, ]), "joint information is numerically singular")
     for (identified in list(fit(bridged, model), fit(panels, model, anchors))) {
-      expect_true(identified$converged)
-      expect_true(all(is.finite(identified$person$ModelSE)))
-      expect_true(all(is.finite(vcov(identified, component = "facets", facet = "Rater"))))
+      expect_flag(identified$converged)
+      expect_flag(all(is.finite(identified$person$ModelSE)))
+      expect_flag(all(is.finite(vcov(identified, component = "facets", facet = "Rater"))))
     }
   }
   ref_bridged <- fit(bridged, "RSM")
@@ -59,10 +59,10 @@ test_that("Jeffreys JML requires panel links or anchors that identify the joint 
                              method = "JML_jeffreys", threads = th),
       "replicate 2.*joint information is numerically singular"
     )
-    expect_identical(vapply(bf_j, function(z) z$converged, logical(1)), c(TRUE, FALSE, TRUE))
+    expect_exact(vapply(bf_j, function(z) z$converged, logical(1)), c(TRUE, FALSE, TRUE))
     expect_equal(bf_j[[1L]]$facets$Estimate, ref_bridged$facets$Estimate, tolerance = 1e-10)
     expect_equal(bf_j[[3L]]$facets$Estimate, ref_bridged$facets$Estimate, tolerance = 1e-10)
-    expect_identical(attr(bf_j, "errors")$Replicate, 2L)
+    expect_exact(attr(bf_j, "errors")$Replicate, 2L)
     expect_match(attr(bf_j, "errors")$Error, "joint information is numerically singular")
     expect_false(summary(bf_j[[2L]])$readiness$ready)
   }
@@ -192,7 +192,7 @@ test_that("step_constraints, declarative category_support, and explanatory RSM w
       population_formula = if (m == "MML") ~ 1 else NULL,
       step_constraints = decl
     )
-    expect_true(fc$converged)
+    expect_flag(fc$converged)
     s1 <- fc$steps[fc$steps$StepIndex == 1L & fc$steps$ScaleLevel %in% crit_lvls[1:2], ]
     expect_equal(s1$Estimate[1L], s1$Estimate[2L], tolerance = 1e-12)
     expect_equal(s1$ModelSE[1L], s1$ModelSE[2L], tolerance = 1e-12)
@@ -478,9 +478,9 @@ test_that("shared-design batch fits retain each replication's ratings", {
 
   for (i in seq_along(shared)) {
     copy <- unserialize(serialize(shared[[i]], NULL))
-    expect_equal(as.numeric(logLik(copy)), as.numeric(logLik(separate[[i]])))
-    expect_equal(copy$encoding$retained_data$Score, scores[, i])
-    expect_equal(residuals(copy, type = "response"), residuals(separate[[i]], type = "response"))
+    expect_value(as.numeric(logLik(copy)), as.numeric(logLik(separate[[i]])))
+    expect_value(copy$encoding$retained_data$Score, scores[, i])
+    expect_value(residuals(copy, type = "response"), residuals(separate[[i]], type = "response"))
   }
 
   malformed <- scores
@@ -623,12 +623,22 @@ test_that("live GMFRM estimation supports one and two discrimination facets", {
     fit <- fit_mfrm(ratings, "Person", c("Rater", "Criterion"), "Score",
       model = "GMFRM", method = "MML", step_facet = "Criterion",
       slope_facet = slopes, spec = list(slope_reference = "Criterion"), quad_points = 31L)
-    expect_true(summary(fit)$readiness$ready)
-    expect_equal(nrow(fit$slopes), 4L * length(slopes))
+    expect_flag(summary(fit)$readiness$ready)
+    expect_value(nrow(fit$slopes), 4L * length(slopes))
     pr <- predict(fit, type = "probs")
     expect_equal(unname(rowSums(pr)), rep(1, nrow(ratings)), tolerance = 1e-10)
-    expect_true(all(is.finite(confint(fit, component = "slopes"))))
+    expect_flag(all(is.finite(confint(fit, component = "slopes"))))
     reference <- fit$slopes$Estimate[fit$slopes$Facet == "Criterion"]
     expect_equal(exp(mean(log(reference))), 1, tolerance = 1e-6)
   }
+})
+
+test_that("repeated checks retain type, value, missingness and attribute failures", {
+  expect_failure(expect_exact(1, 1L))
+  expect_failure(expect_exact(NA_real_, NaN))
+  expect_failure(expect_exact(c(a = 1), c(b = 1)))
+  expect_failure(expect_value(c(1, 2), c(1, 3)))
+  expect_failure(expect_flag(FALSE))
+  expect_failure(expect_flag(NA))
+  expect_identical(expect_value(1 + 1e-12, 1), 1 + 1e-12)
 })

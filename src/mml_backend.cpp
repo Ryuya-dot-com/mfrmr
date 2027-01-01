@@ -5008,7 +5008,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
         }
 
         // Integrate over Level-1 primary testlet m = 0 .. ng1 - 1
-        double log_Lt = 0.0;
+        double log_Lt = 0.0, marg1 = 0.0;
         if (ng1 == 1) {
           log_Lt = lt_m[0];
           if (gradient) pi1_m[0] = 1.0;
@@ -5027,13 +5027,8 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
           for (int m = 0; m < ng1; ++m) {
             sum1 += std::exp(lw1_tmp[static_cast<size_t>(m)] - mx1);
           }
-          const double marg1 = mx1 + std::log(sum1);
+          marg1 = mx1 + std::log(sum1);
           log_Lt = off1 + marg1;
-          if (gradient) {
-            for (int m = 0; m < ng1; ++m) {
-              pi1_m[static_cast<size_t>(m)] = std::exp(lw1_tmp[static_cast<size_t>(m)] - marg1);
-            }
-          }
         }
         ll_pq += log_Lt;
         if (saved) saved->log_Lt = log_Lt;
@@ -5043,16 +5038,29 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
           double sv0_t = 0.0;
           double g1_t = 0.0;
           double g2_t = 0.0;
-          for (int m = 0; m < ng1; ++m) {
-            const double w1 = pi1_m[static_cast<size_t>(m)];
-            const double sm = Stot_m[static_cast<size_t>(m)];
-            S0_t += w1 * sm;
-            if (curvature) sv0_t += w1 * (sm * sm + Ctot_m[m]);
-            if (var_t1 > 0.0) {
-              g1_t += w1 * sm * dz1[m];
+          // For positive variances at one level, score each node as its weight is formed.
+          // Preserve scalar multiply-add rounding in the reduction.
+          if (interior && !has_t2 && ng1 > 1) {
+#if defined(__clang__)
+#pragma clang loop vectorize(disable)
+#endif
+            for (int m = 0; m < ng1; ++m) {
+              const double w1 = std::exp(lw1_tmp[m] - marg1);
+              pi1_m[m] = w1;
+              S0_t += w1 * Stot_m[m];
+              g1_t += w1 * Stot_m[m] * dz1[m];
             }
-            if (has_t2) {
-              g2_t += w1 * gv2_tot_m[static_cast<size_t>(m)];
+          } else {
+            if (ng1 > 1) {
+              for (int m = 0; m < ng1; ++m) pi1_m[m] = std::exp(lw1_tmp[m] - marg1);
+            }
+            for (int m = 0; m < ng1; ++m) {
+              const double w1 = pi1_m[m];
+              const double sm = Stot_m[m];
+              S0_t += w1 * sm;
+              if (curvature) sv0_t += w1 * (sm * sm + Ctot_m[m]);
+              if (var_t1 > 0.0) g1_t += w1 * sm * dz1[m];
+              if (has_t2) g2_t += w1 * gv2_tot_m[m];
             }
           }
           if (var_t1 == 0.0) {

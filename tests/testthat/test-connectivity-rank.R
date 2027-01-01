@@ -40,8 +40,8 @@ test_that("a connected graph can have confounded person and facet effects", {
   expect_output(print(extra), "cannot be separated")
   expect_identical(summary(extra, "response")$design_rank, summary(extra)$design_rank)
   for (u in c("person", "response")) {
-    expect_identical(summary(id, u)$shared, summary(extra, u)$shared)
-    expect_identical(summary(id, u)$components, summary(extra, u)$components)
+    expect_exact(summary(id, u)$shared, summary(extra, u)$shared)
+    expect_exact(summary(id, u)$components, summary(extra, u)$components)
   }
   expect_equal(nrow(summary(id, "response")$components), 2L)
   expect_identical(rank_audit(model = "PCM", step_facet = "Criterion")$design_rank,
@@ -90,8 +90,8 @@ test_that("nested response levels and a wide design agree with independent QR", 
   for (x in list(d, d[-c(1, 2, 3, 4, 5, 6, 7), ])) {
     g <- rank_audit(x, c("Criterion", "Essay", "Rater"))
     X <- stats::model.matrix(~ factor(Writer) + factor(Criterion) + factor(Essay) + factor(Rater), x)
-    expect_identical(g$design_rank$rank, qr(X)$rank)
-    expect_identical(g$design_rank$columns, ncol(X))
+    expect_exact(g$design_rank$rank, qr(X)$rank)
+    expect_exact(g$design_rank$columns, ncol(X))
     expect_false(g$design_rank$full_rank)
   }
 })
@@ -109,9 +109,9 @@ test_that("fixed criteria on opposite panels resolve the split without changing 
   expect_identical(same$design_rank$rank, 66L)
   expect_identical(across$design_rank$rank, 67L)
   for (x in list(same, across)) {
-    expect_identical(x$design_rank$columns, 67L)
-    expect_equal(x$n_obs, 240)
-    expect_equal(sum(summary(x)$shared$Shared), 60)
+    expect_exact(x$design_rank$columns, 67L)
+    expect_value(x$n_obs, 240)
+    expect_value(sum(summary(x)$shared$Shared), 60)
   }
   expect_identical(same$graph, across$graph)
   expect_identical(same$rater_links, across$rater_links)
@@ -209,10 +209,10 @@ test_that("unsupported constraints return a reason and leave connectivity availa
   cov <- data.frame(Rater = c("A", "B", "C"), Experience = 1:3)
   for (g in list(rank_audit(model = "GPCM", step_facet = "Criterion"),
                  rank_audit(facet_formulas = list(Rater = ~ Experience), facet_data = list(Rater = cov)))) {
-    expect_true(g$connected)
-    expect_true(is.na(g$design_rank$full_rank))
-    expect_true(all(is.na(unlist(g$design_rank[c("rank", "columns", "deficit")]))))
-    expect_true(!is.na(g$design_rank$reason) && nzchar(g$design_rank$reason))
+    expect_flag(g$connected)
+    expect_flag(is.na(g$design_rank$full_rank))
+    expect_flag(all(is.na(unlist(g$design_rank[c("rank", "columns", "deficit")]))))
+    expect_flag(!is.na(g$design_rank$reason) && nzchar(g$design_rank$reason))
     expect_output(print(g), "not assessed")
   }
 })
@@ -307,7 +307,7 @@ test_that("fitted outputs explain only a method-specific finding", {
   for (method in c("JML", "CML", "MML")) {
     fit <- suppressWarnings(fit_mfrm(d, "Writer", facets, "Score", method = method))
     msg <- if (method == "MML") "rely on population assumptions" else "cannot be separated"
-    expect_true(fit$connectivity$connected)
+    expect_flag(fit$connectivity$connected)
     expect_output(print(fit), msg)
     expect_output(print(summary(fit)), msg)
     wf <- mfrm_workflow(d, "Writer", facets, "Score", fit = fit)

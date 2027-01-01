@@ -1818,11 +1818,11 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     const double* mean;
     int y;
   };
-  constexpr int row_block = 4;
+  constexpr int row_block = 8;
   std::vector<FixedRow> rows;
   const bool unit_rows = can_use_cell_table && !ctrl.posterior_only && n_free_obs == spec.n_obs &&
       std::all_of(spec.weight.begin(), spec.weight.end(), [](double w) { return w == 1.0; });
-  if (unit_rows && !has_slopes && spec.pop_mode == 1 && max_person_obs >= row_block) {
+  if (unit_rows && !has_slopes && spec.pop_mode == 1 && max_person_obs >= 4) {
     rows.reserve(spec.n_obs);
     for (int i : spec.p_obs_idx) {
       const int cid = obs_cell_id[i], y = spec.score[i];
@@ -1932,6 +1932,18 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
 
   std::vector<double> probs(static_cast<size_t>(C)), step_ea_acc(static_cast<size_t>(stride_sc));
   std::vector<double> log_post(static_cast<size_t>(Q)), W_q(static_cast<size_t>(Q)), th_q(static_cast<size_t>(Q));
+  auto max_log_post = [&]() {
+    // Only the maximum is order independent. Keep the first node
+    // as the initial value in every lane, including when it is NaN.
+    double peaks[4] = {log_post[0], log_post[0], log_post[0], log_post[0]};
+    int node = 1;
+    for (; node <= Q - 4; node += 4) {
+      for (int k = 0; k < 4; ++k) peaks[k] = std::max(peaks[k], log_post[node + k]);
+    }
+    double max_lp = *std::max_element(peaks, peaks + 4);
+    for (; node < Q; ++node) max_lp = std::max(max_lp, log_post[node]);
+    return max_lp;
+  };
   std::vector<double> dlogL_dth(static_cast<size_t>(Q), 0.0);
   std::vector<double> p_grad_local(static_cast<size_t>(dim), 0.0);
   std::vector<double> dG_dphi(ctrl.adaptive_quad ? static_cast<size_t>(dim) : 0, 0.0);
@@ -2318,11 +2330,17 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
               cell_e_sc[static_cast<size_t>(cid) * Q + q] = esc;
             }
             if (person_scores_out && n_sc > 0) {
+              // A default step column is one for the interior categories
+              // above its threshold, zero elsewhere. Preserve the forward sum.
               for (int m_idx = 0; m_idx < n_sc; ++m_idx) {
-                int c_loc = scols[static_cast<size_t>(m_idx)];
                 double ea = 0.0;
-                for (int k = ag; k <= bg; ++k) {
-                  ea += pk_q[k] * smap.cum_B[(static_cast<size_t>(sg) * C + k) * qs + c_loc];
+                if (levels && !spec.has_custom_step_map) {
+                  for (int k = m_idx + 1; k < bg; ++k) ea += pk_q[k];
+                } else {
+                  const int c_loc = scols[m_idx];
+                  for (int k = ag; k <= bg; ++k) {
+                    ea += pk_q[k] * smap.cum_B[(static_cast<size_t>(sg) * C + k) * qs + c_loc];
+                  }
                 }
                 cell_step_ea[(static_cast<size_t>(cid) * stride_sc + m_idx) * Q + q] = ea;
               }
@@ -2385,6 +2403,13 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
                 dlogL_dth[q] = g;
               }
             }
+            for (; loc < m_obs_p; ++loc) {
+              const auto& row = rows[beg + loc];
+              for (int q = 0; q < Q; ++q) {
+                log_post[q] += row.log_p[q];
+                dlogL_dth[q] += row.y - row.mean[q];
+              }
+            }
           }
           for (; loc < m_obs_p; ++loc) {
             int i = spec.p_obs_idx[static_cast<size_t>(beg + loc)];
@@ -2418,12 +2443,11 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
             }
           }
 
-          double max_lp = log_post[0];
-          for (int q = 1; q < Q; ++q) if (log_post[static_cast<size_t>(q)] > max_lp) max_lp = log_post[static_cast<size_t>(q)];
+          const double max_lp = max_log_post();
           if (!std::isfinite(max_lp)) return kInf;
           sum_exp = 0.0;
           for (int q = 0; q < Q; ++q) {
-            W_q[q] = log_post[q] == max_lp ? 1.0 : std::exp(log_post[q] - max_lp);
+            W_q[q] = std::exp(log_post[q] - max_lp);
             sum_exp += W_q[static_cast<size_t>(q)];
           }
           log_marg = max_lp + std::log(sum_exp);
@@ -2677,19 +2701,20 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       }
 
       double mp = mu_p[static_cast<size_t>(p)];
+      const double sp = adap_scale[p];
+      const double log_ratio = adaptive_active ? std::log(sp / sigma) : 0.0;
       for (int q = 0; q < Q; ++q) {
         double z = z_nodes[static_cast<size_t>(q)];
         if (!adaptive_active) {
           th_q[static_cast<size_t>(q)] = mp + sigma * z;
           log_post[static_cast<size_t>(q)] = log_w_nodes[static_cast<size_t>(q)];
         } else {
-          double sp = adap_scale[static_cast<size_t>(p)];
           double tq = adap_mode[static_cast<size_t>(p)] + sp * z;
           th_q[static_cast<size_t>(q)] = tq;
           double diff = tq - mp;
           log_post[static_cast<size_t>(q)] =
               log_w_nodes[static_cast<size_t>(q)] + 0.5 * z * z +
-              std::log(sp / sigma) - 0.5 * diff * diff * inv_sig2;
+              log_ratio - 0.5 * diff * diff * inv_sig2;
         }
         dlogL_dth[static_cast<size_t>(q)] = 0.0;
       }
@@ -2848,8 +2873,7 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         }
       }
 
-      double max_lp = log_post[0];
-      for (int q = 1; q < Q; ++q) if (log_post[static_cast<size_t>(q)] > max_lp) max_lp = log_post[static_cast<size_t>(q)];
+      const double max_lp = max_log_post();
       if (!std::isfinite(max_lp)) return kInf;
       double sum_exp = 0.0;
       for (int q = 0; q < Q; ++q) {
@@ -2859,10 +2883,10 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       double log_marg = max_lp + std::log(sum_exp);
       total_nll -= log_marg;
       double inv_sum = 1.0 / sum_exp;
+      for (double& wq : W_q) wq *= inv_sum;
       double eap = 0.0;
-      for (int q = 0; q < Q; ++q) {
-        W_q[static_cast<size_t>(q)] *= inv_sum;
-        eap += W_q[static_cast<size_t>(q)] * th_q[static_cast<size_t>(q)];
+      if (eap_out || psd_out) {
+        for (int q = 0; q < Q; ++q) eap += W_q[q] * th_q[q];
       }
       if (eap_out) (*eap_out)[static_cast<size_t>(p)] = eap;
       if (psd_out) {

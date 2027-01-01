@@ -24,26 +24,26 @@ test_that("Same X, standardized and group means use the joint covariance and dis
   # Independent integral and numerical derivative reference for the same ratings.
   for (basis in c("model", "sandwich")) {
     a <- mfrm_group_contrasts(f, "G", "X", at, 0, standardize = c(1, 2, 5), se_type = basis)
-    expect_identical(a$Target, c(rep("same_x", 3), "standardized", "group_means"))
-    expect_true(all(a$Status == "provided"))
+    expect_exact(a$Target, c(rep("same_x", 3), "standardized", "group_means"))
+    expect_flag(all(a$Status == "provided"))
     expect_equal(a$Estimate[c(1:3, 5)], c(-.48565515, .11621578, .71808671, .57454130), tolerance = 1e-5)
     expect_equal(a$SE[c(1:3, 5)], if (basis == "model")
       c(.45338581, .26884250, .46239225, .25887449) else
       c(.50461800, .26310471, .45372224, .25360168), tolerance = 1e-5)
     L <- cbind(0, c(0, 0, 0, 0, .75), 1, c(at, .75, .375))
-    expect_equal(a$Estimate, drop(L %*% f$population$coefficients))
+    expect_value(a$Estimate, drop(L %*% f$population$coefficients))
     V <- vcov(f, component = "population", se_type = basis)[1:4, 1:4]
-    expect_equal(a$SE, sqrt(diag(L %*% V %*% t(L))))
-    expect_equal(a$Lower, a$Estimate - qnorm(.975) * a$SE)
-    expect_equal(a$Upper, a$Estimate + qnorm(.975) * a$SE)
+    expect_value(a$SE, sqrt(diag(L %*% V %*% t(L))))
+    expect_value(a$Lower, a$Estimate - qnorm(.975) * a$SE)
+    expect_value(a$Upper, a$Estimate + qnorm(.975) * a$SE)
     expect_lt(a$Lower[2], 0)
     expect_gt(a$Lower[5], 0)
-    expect_equal(attr(a, "support", exact = TRUE)$Mean, c(-.375, .375))
-    expect_equal(attr(a, "raters", exact = TRUE)$ReferenceN, rep(24L, 4))
-    expect_equal(attr(a, "points", exact = TRUE)$FocalN, c(6, 0, 18))
+    expect_value(attr(a, "support", exact = TRUE)$Mean, c(-.375, .375))
+    expect_value(attr(a, "raters", exact = TRUE)$ReferenceN, rep(24L, 4))
+    expect_value(attr(a, "points", exact = TRUE)$FocalN, c(6, 0, 18))
     rev <- mfrm_group_contrasts(f, "G", "X", at, 1, standardize = c(1, 2, 5), se_type = basis)
-    expect_equal(rev$Estimate, -a$Estimate)
-    expect_equal(rev$Upper, -a$Lower)
+    expect_value(rev$Estimate, -a$Estimate)
+    expect_value(rev$Upper, -a$Lower)
   }
 })
 
@@ -122,8 +122,8 @@ test_that("A single person's ratings cannot sustain a group link or a sandwich d
   expect_warning(f <- group_fit(z), "P049")
   for (type in c("model", "sandwich")) {
     a <- mfrm_group_contrasts(f, "G", "X", -1, 0, se_type = type)
-    expect_equal(attr(a, "support", exact = TRUE)$LinkedPersons, c(24L, 1L))
-    expect_true(all(a$Status == "single_person_link" & is.na(a$Estimate)))
+    expect_value(attr(a, "support", exact = TRUE)$LinkedPersons, c(24L, 1L))
+    expect_flag(all(a$Status == "single_person_link" & is.na(a$Estimate)))
   }
   z <- group_case()
   z$p$X[] <- -.5

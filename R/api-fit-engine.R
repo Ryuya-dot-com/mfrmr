@@ -601,9 +601,7 @@
   max_categories <- .mfrm_validate_max_categories(max_categories)
   interaction_policy <- match.arg(interaction_policy %||% "strict", c("strict", "observed_cells", "regularized"))
   if (!is.null(interaction_prior_sd)) {
-    if (!is.numeric(interaction_prior_sd) || is.complex(interaction_prior_sd) ||
-        !is.null(dim(interaction_prior_sd)) || length(interaction_prior_sd) != 1L ||
-        !is.finite(interaction_prior_sd) || interaction_prior_sd <= 0) {
+    if (!.mfrm_finite_scalar(interaction_prior_sd) || interaction_prior_sd <= 0) {
       stop("`interaction_prior_sd` must be NULL or a finite positive scalar.", call. = FALSE)
     }
     if (!identical(interaction_policy, "regularized")) {
@@ -860,9 +858,7 @@ mfrm_batch_fit <- function(data,
   .mfrm_validate_numerics(quad_points, maxit, reltol, slope_prior_sd, facet_prior_sd, xtreme)
   interaction_policy <- match.arg(interaction_policy %||% "strict", c("strict", "observed_cells", "regularized"))
   if (!is.null(interaction_prior_sd)) {
-    if (!is.numeric(interaction_prior_sd) || is.complex(interaction_prior_sd) ||
-        !is.null(dim(interaction_prior_sd)) || length(interaction_prior_sd) != 1L ||
-        !is.finite(interaction_prior_sd) || interaction_prior_sd <= 0) {
+    if (!.mfrm_finite_scalar(interaction_prior_sd) || interaction_prior_sd <= 0) {
       stop("`interaction_prior_sd` must be NULL or a finite positive scalar.", call. = FALSE)
     }
     if (!identical(interaction_policy, "regularized")) {

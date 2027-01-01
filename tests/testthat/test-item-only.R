@@ -14,9 +14,9 @@ test_that("one item facet reproduces Rasch, RSM, PCM, 2PL and GPCM calibrations"
         step_facet = if (family != "RSM") "Item", slope_facet = if (free) "Item",
         population_sd = if (free) 1,
         spec = if (free) list(noncenter_facet = "Item", gpcm_mml_identification = "unconstrained_slopes"))
-      expect_true(f$readiness$ready)
-      expect_identical(f$facets$Level, colnames(X))
-      expect_identical(f$person$Person, rownames(X))
+      expect_flag(f$readiness$ready)
+      expect_exact(f$facets$Level, colnames(X))
+      expect_exact(f$person$Person, rownames(X))
       # TAM fixes the mean of the population. Its item origins are free.
       shift <- if (method == "MML" && !free) unname(f$population$coefficients[1]) else 0
       expect_lt(abs(as.numeric(logLik(f)) - ref$ll), 1e-4)
@@ -35,7 +35,7 @@ test_that("one item facet reproduces Rasch, RSM, PCM, 2PL and GPCM calibrations"
 
       info <- compute_information(f, c(-1, 1) + shift, 3L, by = "Item")
       curve <- info$level_curves
-      expect_identical(curve$Level, rep(grid$Item, ncol(prob)))
+      expect_exact(curve$Level, rep(grid$Item, ncol(prob)))
       expect_equal(curve$Probability, as.vector(prob), tolerance = 1e-12)
       p <- exp(t(apply(cbind(0, expected), 1, cumsum)))
       p <- p / rowSums(p)
@@ -46,8 +46,8 @@ test_that("one item facet reproduces Rasch, RSM, PCM, 2PL and GPCM calibrations"
       batch <- score_mfrm_bundle(mfrm_calibration_bundle(f, model), d, "Item", cut_scores = 0)
       reduced <- predict(f, d[d$Item != "I1", ], type = "wle")
       change <- subset(batch$influence, Level == "I1")
-      expect_equal(change$Estimate, reduced$Estimate)
-      expect_equal(change$SE, reduced$SE)
+      expect_value(change$Estimate, reduced$Estimate)
+      expect_value(change$SE, reduced$SE)
     }
   }
 })
