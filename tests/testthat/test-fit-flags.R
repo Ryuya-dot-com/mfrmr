@@ -189,9 +189,9 @@ test_that("the selected MML basis reaches the screen, checks and workbook", {
   for (metric in c("InfitMnSq", "OutfitMnSq", "InfitZSTD", "OutfitZSTD")) {
     a <- posterior$fit_checks
     b <- plugin$fit_checks
-    expect_equal(a$Value[a$Statistic == metric], d$measures[[paste0("Post", metric)]])
-    expect_equal(d$measures[[metric]], d$measures[[paste0("Post", metric)]])
-    expect_equal(b$Value[b$Statistic == metric], d$measures[[paste0("Plugin", metric)]])
+    expect_value(a$Value[a$Statistic == metric], d$measures[[paste0("Post", metric)]])
+    expect_value(d$measures[[metric]], d$measures[[paste0("Post", metric)]])
+    expect_value(b$Value[b$Statistic == metric], d$measures[[paste0("Plugin", metric)]])
   }
   expect_true(all(plugin$fit_checks$Agree, na.rm = TRUE))
   legacy <- d
@@ -236,15 +236,15 @@ test_that("MML tables and plots use the same rater statistics as the selected sc
   for (x in list(post, point)) {
     basis <- x$diagnostics$fit_method
     meta <- summary(x)$metadata$calibration
-    expect_identical(meta$FitBasis, basis)
-    expect_identical(meta$Whexact, basis == "posterior")
-    expect_false(meta$PluginWhexact)
-    expect_false(grepl("plugin_infit|post_infit", format_mfrm_table(x, "raters")))
-    expect_equal(summary(x)$measurement_facets$InfitZSTD, tidy(x, "facets")$infit_zstd)
-    expect_equal(tidy(x, "persons")$infit_zstd, tidy(f, "persons", fit_method = basis)$infit_zstd)
-    expect_equal(plot(x, "persons", draw = FALSE)$data$InfitMnSq, tidy(x, "persons")$infit_mnsq)
+    expect_exact(meta$FitBasis, basis)
+    expect_exact(meta$Whexact, basis == "posterior")
+    expect_flag(meta$PluginWhexact, FALSE)
+    expect_flag(grepl("plugin_infit|post_infit", format_mfrm_table(x, "raters")), FALSE)
+    expect_value(summary(x)$measurement_facets$InfitZSTD, tidy(x, "facets")$infit_zstd)
+    expect_value(tidy(x, "persons")$infit_zstd, tidy(f, "persons", fit_method = basis)$infit_zstd)
+    expect_value(plot(x, "persons", draw = FALSE)$data$InfitMnSq, tidy(x, "persons")$infit_mnsq)
     qc <- plot(x, "qc", draw = FALSE)$data
-    expect_equal(qc$Y[qc$Panel == "1. Facet Infit MnSq"], tidy(x, "facets")$infit_mnsq)
+    expect_value(qc$Y[qc$Panel == "1. Facet Infit MnSq"], tidy(x, "facets")$infit_mnsq)
     expect_match(format_mfrm_table(x, "fit"), basis)
   }
   f$facets$PostInfitZSTD[1L] <- NA_real_
@@ -290,8 +290,8 @@ test_that("rater and criterion summaries reproduce the individual feedback and r
   expected <- as.numeric(fitted(fit, type = "response"))
   for (i in seq_len(nrow(x))) {
     use <- data$Rater == x$Level[i] & data$Criterion == x$Criterion[i]
-    expect_equal(x$SDScore[i], sd(data$Score[use]))
-    expect_equal(x$ResidualExpectedCorrelation[i], cor(data$Score[use] - expected[use], expected[use]))
+    expect_value(x$SDScore[i], sd(data$Score[use]))
+    expect_value(x$ResidualExpectedCorrelation[i], cor(data$Score[use] - expected[use], expected[use]))
   }
   wf <- step_mfrm_diagnose(mfrm_workflow(data, "Person", c("Rater", "Criterion"), "Score", fit = fit))
   feedback <- .mfrm_rater_card(wf, "R01", "Criterion", 3)$tables[["Central tendency screen"]]
@@ -312,9 +312,9 @@ test_that("rater concentration counts do not treat binary rows as top two", {
   f <- fit_mfrm(d, "Person", c("Rater","Criterion"), "Score", method = "MML")
   pat <- diagnose_mfrm(f, rater_facet = "Rater", criterion_facet = "Criterion")$rating_patterns
   for (x in pat[c("by_rater", "by_criterion")]) {
-    expect_equal(sum(x$RatingRows), nrow(d))
-    expect_equal(sum(x$AtMaximum), sum(d$Score))
-    expect_equal(sum(x$RowsWith3Plus), 0)
-    expect_true(all(is.na(x$TopTwoPercent) & is.na(x$BottomTwoPercent)))
+    expect_value(sum(x$RatingRows), nrow(d))
+    expect_value(sum(x$AtMaximum), sum(d$Score))
+    expect_value(sum(x$RowsWith3Plus), 0)
+    expect_flag(all(is.na(x$TopTwoPercent) & is.na(x$BottomTwoPercent)))
   }
 })

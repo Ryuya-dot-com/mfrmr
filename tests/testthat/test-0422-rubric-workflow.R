@@ -21,16 +21,16 @@ test_that("declared grades and original missing codes survive each workflow entr
   attached <- mfrm_workflow(x, "Person", fs, "Score", fit = via_spec$fit,
     expected_design = plan) |> step_mfrm_gtheory() |> step_mfrm_diagnose(cut_scores = 1.75)
   for (w in list(staged, via_spec, unserialize(serialize(attached, NULL)))) {
-    expect_identical(w$spec$rating_levels, grades)
-    expect_equal(w$fit$encoding$score0, ref$fit$encoding$score0)
-    expect_equal(sum(w$fit$encoding$row_events$Reason == "missing_code"), 1)
-    expect_equal(w$planned_coverage$MissingExpectedCells, 1)
-    expect_equal(w$gtheory$g_study_summary$AbsSEM, ref$gtheory$g_study_summary$AbsSEM / 2)
-    expect_equal(w$gtheory$d_study$G, ref$gtheory$d_study$G)
-    expect_equal(w$gtheory$d_study$RelSEM, ref$gtheory$d_study$RelSEM / 2)
-    expect_equal(w$diagnostics$decisions$CutLogit, ref$diagnostics$decisions$CutLogit)
-    expect_equal(w$diagnostics$decisions$PassCount, ref$diagnostics$decisions$PassCount)
-    expect_equal(augment(w)$Observed, as.numeric(x$Score[-4]))
+    expect_exact(w$spec$rating_levels, grades)
+    expect_value(w$fit$encoding$score0, ref$fit$encoding$score0)
+    expect_value(sum(w$fit$encoding$row_events$Reason == "missing_code"), 1)
+    expect_value(w$planned_coverage$MissingExpectedCells, 1)
+    expect_value(w$gtheory$g_study_summary$AbsSEM, ref$gtheory$g_study_summary$AbsSEM / 2)
+    expect_value(w$gtheory$d_study$G, ref$gtheory$d_study$G)
+    expect_value(w$gtheory$d_study$RelSEM, ref$gtheory$d_study$RelSEM / 2)
+    expect_value(w$diagnostics$decisions$CutLogit, ref$diagnostics$decisions$CutLogit)
+    expect_value(w$diagnostics$decisions$PassCount, ref$diagnostics$decisions$PassCount)
+    expect_value(augment(w)$Observed, as.numeric(x$Score[-4]))
   }
   expect_error(step_mfrm_measure(plan_wf, rating_levels = grades + 1), "workflow rubric")
   expect_error(mfrm_workflow(x, "Person", fs, "Score", fit = via_spec$fit,
@@ -74,7 +74,7 @@ test_that("uneven grades drive Fair(M), decisions, row summaries, cards and plot
   default_report <- render_mfrm_report(w, style = "default")
   expect_match(default_report, "0.5 to 3.5", fixed = TRUE)
   for (context in list(NULL, x[1, fs]))
-    expect_equal(levels(plot(w, type = "category_curves", newdata = context, draw = FALSE)$data$Category),
+    expect_value(levels(plot(w, type = "category_curves", newdata = context, draw = FALSE)$data$Category),
                  as.character(grade))
   cuts <- attr(plot(w, type = "cut_sensitivity", draw = FALSE), "cut_table")$CutFairM
   expect_equal(range(cuts), c(.62, 3.38))
@@ -115,11 +115,11 @@ test_that("MH matches index totals and compares means in declared grade units", 
   for (h in c(.5, 1e-9)) {
     dec <- mh(h * (1:4))
     for (field in c("Contrast", "SE")) {
-      expect_equal(dec$two$table[[field]] / h, base$two$table[[field]])
-      expect_equal(dec$three$pairwise[[field]] / h, base$three$pairwise[[field]])
+      expect_value(dec$two$table[[field]] / h, base$two$table[[field]])
+      expect_value(dec$three$pairwise[[field]] / h, base$three$pairwise[[field]])
     }
-    expect_equal(dec$three$table$Statistic, base$three$table$Statistic)
-    expect_identical(dec$two$strata_counts$MirrorLevel, c("R02", "R01"))
+    expect_value(dec$three$table$Statistic, base$three$table$Statistic)
+    expect_exact(dec$two$strata_counts$MirrorLevel, c("R02", "R01"))
   }
 
   grades <- c(.5, 1, 1.5, 3.5)

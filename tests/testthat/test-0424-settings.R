@@ -21,15 +21,15 @@ test_that("nested measurement settings survive both workflow entries and refitti
   expect_identical(staged$spec$rating_min, 1)
   expect_equal(staged$spec$rating_max, 4)
   for (w in list(staged, full, update(unserialize(serialize(full, NULL))))) {
-    expect_identical(w$spec$method, "CML")
-    expect_identical(w$spec$model, "PCM")
-    expect_identical(w$spec$step_facet, "Criterion")
-    expect_identical(w$fit$encoding$retained_rows, which(d$w > 0))
-    expect_false(w$fit$provenance$specification$warn_connectivity)
-    expect_equal(w$fit$facets, ref$facets)
-    expect_equal(w$fit$steps, ref$steps)
-    expect_equal(w$fit$loglik, ref$loglik)
-    expect_equal(w$fit$person, ref$person)
+    expect_exact(w$spec$method, "CML")
+    expect_exact(w$spec$model, "PCM")
+    expect_exact(w$spec$step_facet, "Criterion")
+    expect_exact(w$fit$encoding$retained_rows, which(d$w > 0))
+    expect_flag(w$fit$provenance$specification$warn_connectivity, FALSE)
+    expect_value(w$fit$facets, ref$facets)
+    expect_value(w$fit$steps, ref$steps)
+    expect_value(w$fit$loglik, ref$loglik)
+    expect_value(w$fit$person, ref$person)
   }
 })
 
@@ -40,8 +40,8 @@ test_that("person scoring, estimator-specific controls and benchmark settings ar
   ref <- fit_mfrm(d, "Person", fs, "Score", person_score = "WLE")
   for (w in list(step_mfrm_measure(wf, control = list(person_score = "WLE")),
                  mfrm_analysis(d, "Person", fs, "Score", measure = list(control = list(person_score = "WLE"))))) {
-    expect_identical(w$fit$score_method, "WLE")
-    expect_equal(w$fit$person, ref$person)
+    expect_exact(w$fit$score_method, "WLE")
+    expect_value(w$fit$person, ref$person)
   }
   mixed <- suppressWarnings(step_mfrm_measure(wf, spec = list(method = "CML", population_sd = .8),
     control = list(quad_points = 21L, mml_integration = "fixed"), compare_methods = "MML"))

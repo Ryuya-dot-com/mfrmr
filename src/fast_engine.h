@@ -1387,6 +1387,9 @@ inline WleResult score_wle_persons(const FastDesignSpec& spec,
 
     double left = kInf, right = -kInf, range = 0, min_a = kInf, sum_a = 0;
     double info_bound = 0;
+    // The tighter exclusion test is only for unit-weight, zero-based
+    // all-minimum patterns. Other patterns retain the original search.
+    bool lower_end = alpha_obs_ptr && C >= 2 && C <= 9;
     bool valid = true;
     auto slope = [&](int i) {
       return (alpha_obs_ptr && i < static_cast<int>(alpha_obs_ptr->size()))
@@ -1400,6 +1403,8 @@ inline WleResult score_wle_persons(const FastDesignSpec& spec,
     for (int idx = beg; idx < end; ++idx) {
       const int i = spec.p_obs_idx[idx], sg = spec.step_group[i];
       if (spec.weight[i] <= 0.0) continue;
+      if (spec.weight[i] != 1.0 || spec.score[i] != 0 || s_min[sg] != 0)
+        lower_end = false;
       const double a = slope(i);
       if (!(a > 0) || !std::isfinite(a) || !std::isfinite(base_eta_obs[i])) {
         valid = false;
@@ -1494,6 +1499,71 @@ inline WleResult score_wle_persons(const FastDesignSpec& spec,
       best.value = -kInf;
       bool tied = false, failed = false;
       const double tol = 1e-10;
+      // When all responses are zero, g = -M + I'/(2 I), where M is
+      // the sum of the slope-scaled means. With v_jk = a^2 (j-k)^2 p_j p_k,
+      // I = sum(v_jk) and I' = sum(v_jk a (j+k-2 mean)) over rows and j<k.
+      // Bound the positive terms separately, without subtracting close
+      // scores. This can rule out roots when the steepest rows saturate.
+      auto excludes_zero = [&](double t, double radius) {
+        constexpr double eps = std::numeric_limits<double>::epsilon();
+        constexpr double tiny = std::numeric_limits<double>::min();
+        const double margin = 64 * eps * C * C * (end - beg);
+        if (!(min_a > std::sqrt(eps) && range < 1.0 / std::sqrt(eps))) return false;
+        double m_lo = 0, m_hi = 0, i_lo = 0, i_hi = 0;
+        double pos_lo = 0, pos_hi = 0, neg_lo = 0, neg_hi = 0;
+        for (int idx = beg; idx < end; ++idx) {
+          const int i = spec.p_obs_idx[idx], sg = spec.step_group[i];
+          if (spec.weight[i] <= 0.0) continue;
+          const double a = slope(i), be = base_eta_obs[i];
+          const double* sc = step_cum_mat.data() + static_cast<size_t>(sg) * C;
+          const int last = s_max[sg];
+          double step = 0;
+          for (int k = 0; k <= last; ++k) {
+            if (!std::isfinite(sc[k])) return false;
+            step = std::max(step, std::abs(sc[k]));
+          }
+          const double span = a * last;
+          // |d log(p_k)/dt| <= span. Allow for logit arithmetic, the
+          // normalization and the positive sums, and widen underflowed
+          // probabilities by a full normal double at the lower limit.
+          const double magnitude = span * std::abs(t) +
+              (sform == 1 ? 1.0 : a) * (last * std::abs(be) + step);
+          const double delta = span * radius + 64 * eps * (1 + magnitude + C);
+          if (!(delta <= 1.0)) return false;
+          const double factor = std::exp(delta);
+          eval_gpcm_probs_and_moments<1>(t, be, a, sform, sc, C, 0, probs.data(), 0, last);
+          double lo[9], hi[9], ml = 0, mh = 0;
+          for (int k = 0; k <= last; ++k) {
+            if (!(probs[k] >= 0.0 && probs[k] <= 1.0)) return false;
+            lo[k] = std::max(0.0, probs[k] - tiny) / factor;
+            hi[k] = (probs[k] + tiny) * factor;
+            ml += k * lo[k];
+            mh += k * hi[k];
+          }
+          m_lo += a * ml;
+          m_hi += a * mh;
+          for (int k = 1; k <= last; ++k) {
+            for (int j = 0; j < k; ++j) {
+              const double d = a * (k - j);
+              const double vl = d * d * lo[j] * lo[k];
+              const double vh = d * d * hi[j] * hi[k];
+              i_lo += vl;
+              i_hi += vh;
+              pos_lo += vl * a * (j + k);
+              pos_hi += vh * a * (j + k);
+              neg_lo += vl * a * ml;
+              neg_hi += vh * a * mh;
+            }
+          }
+        }
+        const double rhs_lo = 2 * (neg_lo + i_lo * m_lo);
+        const double rhs_hi = 2 * (neg_hi + i_hi * m_hi);
+        // Roundoff in the sums and subnormal products must not create
+        // a gap. Fall back to subdivision whenever the bounds overlap.
+        if (!(i_lo > std::sqrt(tiny) && std::isfinite(pos_hi) && std::isfinite(rhs_hi))) return false;
+        const double guard = margin * std::max(pos_hi, rhs_hi) + std::sqrt(tiny);
+        return pos_lo > rhs_hi + guard || rhs_lo > pos_hi + guard;
+      };
       auto search = [&](auto&& self, const Point& l, const Point& r, int depth) -> void {
         if (failed || l.score < -0.5 * range || r.score > 0.5 * range) return;
         const double h = 0.5 * (r.t - l.t);
@@ -1521,6 +1591,9 @@ inline WleResult score_wle_persons(const FastDesignSpec& spec,
             }
             return;
           }
+          if (lower_end && ((l.g > 0 && m.g > 0 && r.g > 0) ||
+                            (l.g < 0 && m.g < 0 && r.g < 0)) &&
+              excludes_zero(m.t, std::max(m.t - l.t, r.t - m.t))) return;
         }
         self(self, l, m, depth + 1);
         self(self, m, r, depth + 1);

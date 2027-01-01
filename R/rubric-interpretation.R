@@ -214,18 +214,19 @@
   cap <- paste0("0 = allowed but unused", legend, ". Counts are retained ratings.")
   if (any(d$RangeSource != "declared", na.rm = TRUE))
     cap <- paste(cap, "Check inferred endpoints.")
-  p <- ggplot2::ggplot(d, ggplot2::aes(x = .data$Category, y = .data$Rater)) +
-    ggplot2::geom_tile(ggplot2::aes(fill = .data$Fill), width = 0.96, height = 0.93) +
-    ggplot2::geom_text(ggplot2::aes(label = .data$Label, colour = .data$Ink), size = base_size * .34) +
-    ggplot2::scale_colour_identity() +
-    ggplot2::scale_fill_viridis_c(limits = c(0, max(d$Count)), na.value = "#eef2f4", guide = "none") +
-    ggplot2::scale_x_discrete(expand = ggplot2::expansion(add = 0.5)) +
-    ggplot2::scale_y_discrete(expand = ggplot2::expansion(add = 0.5)) +
-    ggplot2::labs(x = "Rubric grade", y = "Rater", caption = cap) +
-    ggplot2::theme_classic(base_size = base_size) +
+  p <- ggplot2::ggplot(d, ggplot2::aes(x = .data$Category, y = .data$Rater)) + list(
+    ggplot2::geom_tile(ggplot2::aes(fill = .data$Fill), width = 0.96, height = 0.93),
+    ggplot2::geom_text(ggplot2::aes(label = .data$Label, colour = .data$Ink), size = base_size * .34),
+    ggplot2::scale_colour_identity(),
+    ggplot2::scale_fill_viridis_c(limits = c(0, max(d$Count)), na.value = "#eef2f4", guide = "none"),
+    ggplot2::scale_x_discrete(expand = ggplot2::expansion(add = 0.5)),
+    ggplot2::scale_y_discrete(expand = ggplot2::expansion(add = 0.5)),
+    ggplot2::labs(x = "Rubric grade", y = "Rater", caption = cap),
+    ggplot2::theme_classic(base_size = base_size),
     ggplot2::theme(axis.line = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank(),
       axis.text = ggplot2::element_text(colour = "#172839"),
       plot.caption = ggplot2::element_text(hjust = 0, colour = "#475569"))
+  )
   attr(p, "mfrm_notes") <- note
   p
 }
@@ -245,8 +246,10 @@
                "dff_pairwise","facet_precision") && length(notes) == 4L) notes[3L],
              if (type %in% c("persons","cut_sensitivity")) utils::tail(notes, 1L))
   caption <- paste(c(strwrap(lines, width = 78L), p$labels$caption), collapse = "\n")
-  p <- p + ggplot2::labs(caption = caption) +
+  p <- p + list(
+    ggplot2::labs(caption = caption),
     ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0, colour = "#475569", size = ggplot2::rel(.8)))
+  )
   attr(p, "mfrm_direction") <- notes
   p
 }

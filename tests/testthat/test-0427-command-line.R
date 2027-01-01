@@ -26,9 +26,9 @@ test_that("R compares nested models on the same ratings and checks estimator sen
   changed$Score[1] <- changed$Score[1] %% 4L + 1L
   for (other in list(pcm(changed), fits$CML)) {
     expect_warning(blocked <- compare_mfrm(fits$MML, other, nested = TRUE), "Nested LRT")
-    expect_false(blocked$comparison_basis$ic_comparable)
-    expect_true(all(is.na(blocked$table[c("DeltaAIC", "DeltaBIC")])))
-    expect_identical(blocked$comparison_basis$lrt_status, "ineligible")
+    expect_flag(blocked$comparison_basis$ic_comparable, FALSE)
+    expect_flag(all(is.na(blocked$table[c("DeltaAIC", "DeltaBIC")])))
+    expect_exact(blocked$comparison_basis$lrt_status, "ineligible")
     expect_null(blocked$lrt)
   }
 
@@ -36,13 +36,13 @@ test_that("R compares nested models on the same ratings and checks estimator sen
   gaps <- lapply(fits, mfrm_contrasts, contrasts = pair, facet = "Rater")
   for (m in names(fits)) {
     fit <- fits[[m]]
-    expect_identical(glance(fit)$method, m)
+    expect_exact(glance(fit)$method, m)
     gap <- summary(gaps[[m]])
     beta <- coef(fit, "facets")
     V <- vcov(fit, facet = "Rater")
-    expect_identical(gap$Status, "provided")
-    expect_equal(gap$Estimate, unname(beta["Rater:R04"] - beta["Rater:R01"]))
-    expect_equal(gap$SE^2, V["R04", "R04"] + V["R01", "R01"] - 2 * V["R04", "R01"])
+    expect_exact(gap$Status, "provided")
+    expect_value(gap$Estimate, unname(beta["Rater:R04"] - beta["Rater:R01"]))
+    expect_value(gap$SE^2, V["R04", "R04"] + V["R01", "R01"] - 2 * V["R04", "R01"])
     expect_gt(gap$Lower, 0)
   }
   decisions <- vapply(c(.20, .30, .80), function(tol) {
@@ -121,16 +121,16 @@ test_that("rater contrasts and feedback respect the facet that owns the threshol
                     step_facet = step, rating_min = 1, rating_max = 4)
     w <- step_mfrm_diagnose(mfrm_workflow(d, "Person", facets, "Score", fit = fit))
     gap <- summary(mfrm_contrasts(fit, pair, "Rater"))
-    expect_identical(gap$Status, "provided")
+    expect_exact(gap$Status, "provided")
     report <- render_mfrm_report(w, facet_contrasts = pair, contrast_facet = "Rater",
                                  include_rater_cards = TRUE)
     card <- render_mfrm_report(w, rater = "R04")
     if (step == "Rater") {
       expect_match(gap$PositiveLocation, "higher in location")
       expect_match(report, "Thresholds can vary by Rater")
-      expect_false(grepl("Higher values indicate stricter ratings|predicted to assign lower ratings", report))
+      expect_flag(grepl("Higher values indicate stricter ratings|predicted to assign lower ratings", report), FALSE)
       expect_match(card, "locations alone cannot rank expected ratings")
-      expect_false(grepl("RankFromLeastSevere|RankFromHighestExpectedRating", card))
+      expect_flag(grepl("RankFromLeastSevere|RankFromHighestExpectedRating", card), FALSE)
     } else {
       expect_match(gap$PositiveLocation, "more severe")
       expect_match(report, "predicted to assign lower ratings")

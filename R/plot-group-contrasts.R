@@ -28,17 +28,18 @@
   pts$Position <- ifelse(pts$Outside, "Outside overlap", "In overlap")
   s$Row <- c(3, 2)
   cols <- .mfrm_cvd_palette(4, palette)[c(1L, 2L)]
-  p <- ggplot2::ggplot(pts, ggplot2::aes(x = .data$X)) +
+  p <- ggplot2::ggplot(pts, ggplot2::aes(x = .data$X)) + list(
     ggplot2::geom_segment(data = s, inherit.aes = FALSE, linewidth = 1.6, colour = cols[2L],
-      ggplot2::aes(x = .data$Minimum, xend = .data$Maximum, y = .data$Row, yend = .data$Row)) +
-    ggplot2::geom_point(data = s, ggplot2::aes(x = .data$Minimum, y = .data$Row), colour = cols[2L], size = 3) +
-    ggplot2::geom_point(data = s, ggplot2::aes(x = .data$Maximum, y = .data$Row), colour = cols[2L], size = 3) +
-    ggplot2::geom_point(ggplot2::aes(y = 1, shape = .data$Position), colour = cols[1L], size = 3, stroke = 1.1) +
-    ggplot2::scale_shape_manual(values = c("In overlap" = 16, "Outside overlap" = 4)) +
+      ggplot2::aes(x = .data$Minimum, xend = .data$Maximum, y = .data$Row, yend = .data$Row)),
+    ggplot2::geom_point(data = s, ggplot2::aes(x = .data$Minimum, y = .data$Row), colour = cols[2L], size = 3),
+    ggplot2::geom_point(data = s, ggplot2::aes(x = .data$Maximum, y = .data$Row), colour = cols[2L], size = 3),
+    ggplot2::geom_point(ggplot2::aes(y = 1, shape = .data$Position), colour = cols[1L], size = 3, stroke = 1.1),
+    ggplot2::scale_shape_manual(values = c("In overlap" = 16, "Outside overlap" = 4)),
     ggplot2::scale_y_continuous(breaks = 1:3, limits = c(.6, 3.4),
-      labels = c("Requested", rev(sprintf("%s (n = %d)", s$Group, s$Persons)))) +
-    ggplot2::labs(x = paste(covariate, "  (observed ranges and requested values)"), y = NULL, shape = NULL) +
+      labels = c("Requested", rev(sprintf("%s (n = %d)", s$Group, s$Persons)))),
+    ggplot2::labs(x = paste(covariate, "  (observed ranges and requested values)"), y = NULL, shape = NULL),
     .mfrm_gg_theme(base_size)
+  )
   attr(p, "mfrm_notes") <- c("Ranges count people. A value inside both ranges may have little local support.",
     "Check the counts at each point. Any positive weight outside the overlap precludes standardization.")
   p
@@ -104,18 +105,19 @@
   limits <- range(c(0, d$Estimate, d$Lower, d$Upper), finite = TRUE)
   if (!any(is.finite(d$Estimate))) limits <- c(-1, 1)
   p <- ggplot2::ggplot(d, ggplot2::aes(x = .data$Estimate, y = .data$Row,
-                                          colour = .data$Series, shape = .data$Series)) +
-    ggplot2::geom_vline(xintercept = 0, linetype = 2, colour = "grey45") +
+                                          colour = .data$Series, shape = .data$Series)) + list(
+    ggplot2::geom_vline(xintercept = 0, linetype = 2, colour = "grey45"),
     (if (sensitivity) ggplot2::geom_point(size = 2.6, na.rm = TRUE) else
        ggplot2::geom_pointrange(ggplot2::aes(xmin = .data$Lower, xmax = .data$Upper),
-                                orientation = "y", na.rm = TRUE)) +
-    ggplot2::scale_x_continuous(limits = limits) +
-    ggplot2::scale_y_continuous(breaks = -seq_len(n), labels = labels, expand = ggplot2::expansion(add = .52)) +
-    ggplot2::scale_colour_manual(values = .mfrm_cvd_palette(4, palette)[seq_along(series)]) +
-    ggplot2::scale_shape_manual(values = c(16, 17)[seq_along(series)]) +
+                                orientation = "y", na.rm = TRUE)),
+    ggplot2::scale_x_continuous(limits = limits),
+    ggplot2::scale_y_continuous(breaks = -seq_len(n), labels = labels, expand = ggplot2::expansion(add = .52)),
+    ggplot2::scale_colour_manual(values = .mfrm_cvd_palette(4, palette)[seq_along(series)]),
+    ggplot2::scale_shape_manual(values = c(16, 17)[seq_along(series)]),
     ggplot2::labs(x = paste0(x$Focal[1L], " minus ", x$Reference[1L], "  (logits)\n", interval),
-                  colour = NULL, shape = NULL, y = NULL) +
+                  colour = NULL, shape = NULL, y = NULL),
     .mfrm_gg_theme(base_size)
+  )
   attr(p, "mfrm_notes") <- c(note, if (any(x$Target == "standardized"))
     "Common weights use one distribution. Own group means include group composition.")
   .mfrm_plot_pages(p, d$Index, per_page, page, ask, unit = "Comparisons")

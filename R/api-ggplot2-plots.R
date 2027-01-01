@@ -109,8 +109,10 @@
 }
 
 .mfrm_empty_mnsq_plot <- function(data, levels, statistics) {
-  p <- ggplot2::ggplot(data) + ggplot2::theme_void() +
+  p <- ggplot2::ggplot(data) + list(
+    ggplot2::theme_void(),
     ggplot2::annotate("text", x = 0, y = 0, label = "No reportable measure and fit pair.")
+  )
   note <- paste("No elements have both a finite measure and a finite",
                 paste(statistics, collapse = " or "), "MnSq on the selected basis.")
   message(note)
@@ -133,6 +135,17 @@
   list(ggplot2::guides(colour = key, shape = key, linetype = key),
        ggplot2::theme(legend.title.position = "top", legend.byrow = TRUE,
                       legend.key.spacing.y = grid::unit(1, "pt")))
+}
+
+# The pathway and rater views use identical reference lines in this order.
+.mfrm_mnsq_reference_layers <- function(mnsq_range, ref_list) {
+  list(
+    ggplot2::geom_vline(xintercept = 1.0, linetype = "solid", colour = "#999999", linewidth = 0.35),
+    ggplot2::geom_vline(xintercept = mnsq_range, linetype = "dashed", colour = "#666666", linewidth = 0.4),
+    ggplot2::geom_hline(yintercept = 0.0, linetype = "dotted", colour = "#888888", linewidth = 0.35),
+    lapply(ref_list, function(rb)
+      ggplot2::geom_vline(xintercept = rb, linetype = "dotdash", colour = "#888888", linewidth = 0.35))
+  )
 }
 
 .mfrm_gg_pathway <- function(facets_df, mnsq_range = c(0.70, 1.30), palette = "okabe_ito", base_size = 11,
@@ -186,13 +199,7 @@
   df$Low <- df$Estimate - .mfrm_z95 * se_use
   df$High <- df$Estimate + .mfrm_z95 * se_use
   if (!nrow(df)) return(.mfrm_empty_mnsq_plot(df, facets_df$Level, statistics))
-  reference <- list(
-    ggplot2::geom_vline(xintercept = 1.0, linetype = "solid", colour = "#999999", linewidth = 0.35),
-    ggplot2::geom_vline(xintercept = mnsq_range, linetype = "dashed", colour = "#666666", linewidth = 0.4),
-    ggplot2::geom_hline(yintercept = 0.0, linetype = "dotted", colour = "#888888", linewidth = 0.35),
-    lapply(ref_list, function(rb)
-      ggplot2::geom_vline(xintercept = rb, linetype = "dotdash", colour = "#888888", linewidth = 0.35))
-  )
+  reference <- .mfrm_mnsq_reference_layers(mnsq_range, ref_list)
 
   if (compare) {
     basis_lvls <- c("Posterior-integrated", "Plug-in")
@@ -514,21 +521,17 @@
   p <- ggplot2::ggplot(sens_df, ggplot2::aes(
     x = .data$HalfWidth, y = .data$FlaggedCount,
     colour = .data$RuleDirection, linetype = .data$RuleDirection
-  )) +
-    ggplot2::geom_vline(xintercept = c(0.20, 0.50), linetype = "dotted", colour = "#888888", linewidth = 0.35) +
-    ggplot2::geom_step(linewidth = 0.75, direction = "hv", na.rm = TRUE)
-  if (!is.null(active_hw)) {
-    p <- p + ggplot2::geom_vline(xintercept = active_hw, linetype = "dashed", colour = "#555555", linewidth = 0.45)
-  }
-  if (nrow(anchors) > 0L) {
-    p <- p + ggplot2::geom_point(
+  )) + list(
+    ggplot2::geom_vline(xintercept = c(0.20, 0.50), linetype = "dotted", colour = "#888888", linewidth = 0.35),
+    ggplot2::geom_step(linewidth = 0.75, direction = "hv", na.rm = TRUE),
+    if (!is.null(active_hw)) ggplot2::geom_vline(
+      xintercept = active_hw, linetype = "dashed", colour = "#555555", linewidth = 0.45),
+    if (nrow(anchors) > 0L) ggplot2::geom_point(
       data = anchors,
       ggplot2::aes(shape = .data$RuleDirection),
       size = 2.4,
       na.rm = TRUE
-    )
-  }
-  p <- p + list(
+    ),
     ggplot2::scale_colour_manual(values = cols, drop = FALSE),
     ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE),
     ggplot2::scale_shape_manual(values = shapes, drop = FALSE),
@@ -542,11 +545,9 @@
       y = "Flagged Element Count"
     ),
     .mfrm_gg_theme(base_size = base_size),
-    .mfrm_screen_legend(3L)
+    .mfrm_screen_legend(3L),
+    if (length(bases) > 1L) ggplot2::facet_wrap(~ FitBasis)
   )
-  if (length(bases) > 1L) {
-    p <- p + ggplot2::facet_wrap(~ FitBasis)
-  }
   attr(p, "sensitivity_table") <- sens_df
   attr(p, "mfrm_notes") <- c(
     sprintf("Evaluates symmetric %s MnSq intervals [1 - d, 1 + d] with |ZSTD| >= %s.", stat_nm, .mfrm_screen_number(zstd_limit, 1L)),
@@ -636,22 +637,17 @@
   p <- ggplot2::ggplot(long_df, ggplot2::aes(
     x = .data$CutFairM, y = .data$Value,
     colour = .data$Series, linetype = .data$Series
-  )) +
-    ggplot2::geom_line(linewidth = 0.8, na.rm = TRUE)
-  if (nrow(pts_df) > 0L) {
-    p <- p + ggplot2::geom_point(
+  )) + list(
+    ggplot2::geom_line(linewidth = 0.8, na.rm = TRUE),
+    if (nrow(pts_df) > 0L) ggplot2::geom_point(
       data = pts_df,
       ggplot2::aes(shape = .data$Series),
       size = 2.3, na.rm = TRUE
-    )
-  }
-  if (length(cut_scores)) {
-    p <- p + ggplot2::geom_vline(
+    ),
+    if (length(cut_scores)) ggplot2::geom_vline(
       xintercept = cut_scores,
       linetype = "dashed", colour = "#555555", linewidth = 0.45
-    )
-  }
-  p <- p + list(
+    ),
     ggplot2::facet_wrap(~ Panel, ncol = 1L, scales = "free_y"),
     ggplot2::scale_colour_manual(values = cols, drop = FALSE),
     ggplot2::scale_linetype_manual(values = ltypes, drop = FALSE),
@@ -770,8 +766,10 @@
 }
 
 .mfrm_withheld_panel <- function(message, rows = NULL) {
-  p <- ggplot2::ggplot(rows) + ggplot2::theme_void() +
+  p <- ggplot2::ggplot(rows) + list(
+    ggplot2::theme_void(),
     ggplot2::annotate("text", x = 0, y = 0, label = message, size = 3.5)
+  )
   attr(p, "mfrm_notes") <- message
   p
 }
@@ -867,29 +865,29 @@
   } else {
     colour <- .mfrm_cvd_palette(1L, palette)
     refs <- unique(df[shown, c("Facet", "FamilyGM"), drop = FALSE])
-    p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$Estimate, y = .data$Elem)) +
+    p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$Estimate, y = .data$Elem)) + list(
       ggplot2::geom_vline(data = refs, ggplot2::aes(xintercept = .data$FamilyGM),
-                          linetype = "dashed", colour = "#526171", linewidth = .5) +
-      ggplot2::labs(x = "Discrimination (alpha)", y = NULL) +
-      .mfrm_gg_theme(base_size) +
+                          linetype = "dashed", colour = "#526171", linewidth = .5),
+      ggplot2::labs(x = "Discrimination (alpha)", y = NULL),
+      .mfrm_gg_theme(base_size),
       ggplot2::theme(panel.grid.major.x = ggplot2::element_blank(),
                      panel.border = ggplot2::element_blank(),
-                     axis.line.x = ggplot2::element_line(colour = "#475569"))
-    if (any(bars)) {
-      rows <- df[bars, , drop = FALSE]
-      p <- p + ggplot2::geom_segment(data = rows,
-        ggplot2::aes(x = .data$Low, xend = .data$High, yend = .data$Elem),
-        colour = colour, linewidth = .7) +
-        ggplot2::geom_point(data = rows, colour = colour, size = 2.8)
-    }
-    if (any(shown & !bars))
-      p <- p + ggplot2::geom_point(data = df[shown & !bars, , drop = FALSE],
-        colour = "#526171", shape = 1L, size = 2.8, stroke = .85)
-    if (any(!shown))
-      p <- p + ggplot2::geom_text(data = df[!shown, , drop = FALSE],
-        x = stats::median(df$Estimate[shown]), label = "Withheld", colour = "#526171", size = 3)
-    if (length(unique(df$Facet)) > 1L)
-      p <- p + ggplot2::facet_wrap(~ Facet, scales = "free_y")
+                     axis.line.x = ggplot2::element_line(colour = "#475569")),
+      if (any(bars)) {
+        rows <- df[bars, , drop = FALSE]
+        list(
+          ggplot2::geom_segment(data = rows,
+            ggplot2::aes(x = .data$Low, xend = .data$High, yend = .data$Elem),
+            colour = colour, linewidth = .7),
+          ggplot2::geom_point(data = rows, colour = colour, size = 2.8)
+        )
+      },
+      if (any(shown & !bars)) ggplot2::geom_point(data = df[shown & !bars, , drop = FALSE],
+        colour = "#526171", shape = 1L, size = 2.8, stroke = .85),
+      if (any(!shown)) ggplot2::geom_text(data = df[!shown, , drop = FALSE],
+        x = stats::median(df$Estimate[shown]), label = "Withheld", colour = "#526171", size = 3),
+      if (length(unique(df$Facet)) > 1L) ggplot2::facet_wrap(~ Facet, scales = "free_y")
+    )
   }
   # Put the interpretation and any hold in the figure itself, including
   # static exports and widgets created without optional notes.
@@ -908,10 +906,12 @@
     if (review) "For review only. The scale is weakly identified (scale_weakly_identified).",
     if (any(bars)) "Interval coverage can be lower in sparse panels."
   )
-  p <- p + ggplot2::labs(caption = paste(strwrap(visible, width = 76L), collapse = "\n")) +
+  p <- p + list(
+    ggplot2::labs(caption = paste(strwrap(visible, width = 76L), collapse = "\n")),
     ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0, size = ggplot2::rel(.82),
                                                        colour = "#475569"),
                    plot.caption.position = "plot")
+  )
   attr(p, "mfrm_notes") <- unique(c(visible, notes))
   attr(p, "mfrm_visible_notes") <- visible
   p
@@ -1082,8 +1082,10 @@
   if (!length(notes)) return(p)
   cap <- paste(vapply(notes, function(s) paste(strwrap(s, width = 95L), collapse = "\n"), character(1)),
                collapse = "\n")
-  p + ggplot2::labs(caption = paste(c(p$labels$caption, cap), collapse = "\n")) +
+  p + list(
+    ggplot2::labs(caption = paste(c(p$labels$caption, cap), collapse = "\n")),
     ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0, size = ggplot2::rel(0.82), colour = "#475569"))
+  )
 }
 
 
@@ -1329,8 +1331,10 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
             empty <- data.frame(ThetaIdx = integer(), CatIdx = integer(), ScaleGroup = character(),
                                 LinearMeasure = numeric(), Category = character(), Probability = numeric())
             # A held curve has no data layers, even when notes are hidden.
-            p <- ggplot2::ggplot(empty) + ggplot2::theme_void(base_size = base_size) +
+            p <- ggplot2::ggplot(empty) + list(
+              ggplot2::theme_void(base_size = base_size),
                 ggplot2::labs(caption = "Category curves withheld. Check step and discrimination identification.")
+            )
             return(with_plot_notes(p))
         }
         p <- .mfrm_gg_ccc(x$step_cumulative[keep, , drop = FALSE],
@@ -1450,19 +1454,19 @@ plot.mfrm_fit <- function(x, type = c("wright", "pathway", "steps", "category_cu
                       x = if (all(missing_se)) "Person Measure (Logits)" else
                         paste0("Person Measure (Logits, ", format(100 * level, trim = TRUE), "% Real-SE interval)"),
                       y = "Fair Average Score Fair(M)"),
-        .mfrm_gg_theme(base_size = base_size)
+        .mfrm_gg_theme(base_size = base_size),
+        if (length(cuts)) list(
+            ggplot2::geom_hline(yintercept = cuts, linetype = "dashed", colour = "#555555", linewidth = 0.45),
+            ggplot2::facet_wrap(~ DecisionSummary),
+            if (nrow(dec) == 1L && is.finite(dec$CutLogit))
+                ggplot2::geom_vline(xintercept = dec$CutLogit,
+                                    linetype = "dotted", colour = "#333333", linewidth = 0.45),
+            if (any(pt$Pending))
+                ggplot2::geom_point(data = pt[pt$Pending, , drop = FALSE],
+                                    shape = 1, size = 4.6, stroke = 0.7, colour = "#222222")
+        )
     )
     if (length(cuts)) {
-        p <- p + ggplot2::geom_hline(
-            yintercept = cuts,
-            linetype = "dashed", colour = "#555555", linewidth = 0.45
-        ) + ggplot2::facet_wrap(~ DecisionSummary)
-        if (nrow(dec) == 1L && is.finite(dec$CutLogit))
-            p <- p + ggplot2::geom_vline(xintercept = dec$CutLogit,
-                                         linetype = "dotted", colour = "#333333", linewidth = 0.45)
-        if (any(pt$Pending))
-            p <- p + ggplot2::geom_point(data = pt[pt$Pending, , drop = FALSE],
-                                         shape = 1, size = 4.6, stroke = 0.7, colour = "#222222")
         attr(p, "cut_table") <- as.data.frame(dec)
         attr(p, "person_decisions") <- decisions
     }
@@ -1992,8 +1996,10 @@ plot.mfrm_information <- function(x,
       attr(p, "mfrm_direction") <- x$direction_note
     }
     lines <- unique(unlist(lapply(strsplit(text, "\n", fixed = TRUE), strwrap, width = 72L)))
-    p <- p + ggplot2::labs(caption = paste(lines, collapse = "\n")) +
+    p <- p + list(
+      ggplot2::labs(caption = paste(lines, collapse = "\n")),
       ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0, size = ggplot2::rel(0.82)))
+    )
     attr(p, "mfrm_notes") <- c(p$labels$caption, extra)
     .mfrm_apply_plot_notes(p, show_notes = show_notes)
   }
@@ -2098,8 +2104,10 @@ plot.mfrm_drift <- function(x,
     else if (bars && !identical(x$settings$drift_mode, "static"))
       "Bars show 95% total-SE intervals for changes from baseline."
     note <- c(scope, caution, p$labels$caption)
-    p + ggplot2::labs(caption = paste(note, collapse = "\n")) +
+    p + list(
+      ggplot2::labs(caption = paste(note, collapse = "\n")),
       ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0, size = ggplot2::rel(0.82)))
+    )
   }
   if (identical(type, "contrasts")) {
     ci <- confint.mfrm_drift(x, parm = "contrasts")
@@ -2205,10 +2213,12 @@ plot.mfrm_drift <- function(x,
 # Keep every row in the overlay so position_dodge uses the same rater slots.
 .mfrm_mark_predictions <- function(p, position, note) {
   if (!any(p$data$NeedsPrediction)) return(p)
-  p + ggplot2::geom_point(ggplot2::aes(alpha = .data$NeedsPrediction),
-        shape = 1, size = 4.8, colour = "#333333", position = position, show.legend = FALSE) +
-    ggplot2::scale_alpha_manual(values = c("FALSE" = 0, "TRUE" = 1), guide = "none") +
+  p + list(
+    ggplot2::geom_point(ggplot2::aes(alpha = .data$NeedsPrediction),
+        shape = 1, size = 4.8, colour = "#333333", position = position, show.legend = FALSE),
+    ggplot2::scale_alpha_manual(values = c("FALSE" = 0, "TRUE" = 1), guide = "none"),
     ggplot2::labs(caption = paste(strwrap(note, width = 60L), collapse = "\n"))
+  )
 }
 
 .mfrm_gstudy_plot_moments <- function(x,
@@ -2262,19 +2272,18 @@ plot.mfrm_multivariate_d_study <- function(x,
   df$Metric <- factor(df$Metric, levels = unique(df$Metric))
   cols <- stats::setNames(.mfrm_d_colours(nlevels(df$Metric), palette), levels(df$Metric))
   p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$Scenario, y = .data$Value,
-    group = .data$Metric, colour = .data$Metric, linetype = .data$Metric, shape = .data$Metric)) +
-    .mfrm_d_target_layers(df, view, base_size)
-  if (nlevels(df$Scenario) > 1L) p <- p + ggplot2::geom_line(linewidth = .8, na.rm = TRUE)
-  p <- p + list(
+    group = .data$Metric, colour = .data$Metric, linetype = .data$Metric, shape = .data$Metric)) + list(
+    .mfrm_d_target_layers(df, view, base_size),
+    if (nlevels(df$Scenario) > 1L) ggplot2::geom_line(linewidth = .8, na.rm = TRUE),
     ggplot2::geom_point(size = 2.7, na.rm = TRUE),
     ggplot2::scale_colour_manual(values = cols),
     ggplot2::scale_linetype_manual(values = if (view == "overlay") c("solid", "dashed") else c("solid", "solid")),
     ggplot2::scale_shape_manual(values = c(16L, 17L)),
     ggplot2::labs(colour = "Coefficient", shape = "Coefficient", linetype = "Coefficient",
-                  x = "D-study scenario", y = "Projected coefficient")
+                  x = "D-study scenario", y = "Projected coefficient"),
+    if (view == "overlay") ggplot2::facet_wrap(~ Score) else ggplot2::facet_grid(Score ~ Metric),
+    if (view != "overlay") ggplot2::theme(legend.position = "none")
   )
-  if (view == "overlay") p <- p + ggplot2::facet_wrap(~ Score)
-  else p <- p + ggplot2::facet_grid(Score ~ Metric) + ggplot2::theme(legend.position = "none")
   p <- .mfrm_d_scope_caption(p, df)
   attr(p, "mfrm_notes") <- .mfrm_d_plot_notes(df)
   .mfrm_apply_plot_notes(p, show_notes = show_notes)

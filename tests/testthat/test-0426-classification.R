@@ -24,15 +24,15 @@ test_that("an EAP pass requires an attainable total, independent of the evaluati
     yes <- run(g, 2.2)
     a <- no$eap_normal
     b <- yes$eap_normal
-    expect_identical(a$basis, "eap_by_category_sum")
+    expect_exact(a$basis, "eap_by_category_sum")
     expect_equal(max(a$decisions$Estimate), top, tolerance = 1e-9)
-    expect_true(all(diff(a$decisions$Estimate) > 0))
-    expect_equal(a$marginal$Accuracy, .5)
-    expect_equal(subset(a$table, Theta == 4)$Accuracy, 0)
+    expect_flag(all(diff(a$decisions$Estimate) > 0))
+    expect_value(a$marginal$Accuracy, .5)
+    expect_value(subset(a$table, Theta == 4)$Accuracy, 0)
     expect_equal(subset(b$table, Theta == 4)$Accuracy, ptop(4), tolerance = 1e-10)
-    expect_equal(b$marginal$Accuracy, subset(yes$marginal, Method == "lee_sum")$Accuracy)
-    expect_equal(sum(b$classification_matrix$Probability), 1)
-    expect_equal(no$scores, yes$scores)
+    expect_value(b$marginal$Accuracy, subset(yes$marginal, Method == "lee_sum")$Accuracy)
+    expect_value(sum(b$classification_matrix$Probability), 1)
+    expect_value(no$scores, yes$scores)
   }
 })
 
@@ -72,11 +72,11 @@ test_that("a total cannot replace a slope-weighted or block response pattern", {
   expect_identical(ts$eap_normal$status, "eap_requires_testlet_patterns")
   for (out in list(gs, ts)) {
     e <- out$eap_normal
-    expect_true(all(e$table$Status == e$status))
-    expect_true(all(is.na(e$classification_matrix$Probability)))
-    expect_true(all(is.na(e$table$Accuracy)))
-    expect_true(all(is.finite(out$marginal$Accuracy)))
-    expect_true(any(grepl(e$status, out$notes, fixed = TRUE)))
+    expect_flag(all(e$table$Status == e$status))
+    expect_flag(all(is.na(e$classification_matrix$Probability)))
+    expect_flag(all(is.na(e$table$Accuracy)))
+    expect_flag(all(is.finite(out$marginal$Accuracy)))
+    expect_flag(any(grepl(e$status, out$notes, fixed = TRUE)))
   }
   same <- run(f, plan[1:2, ])
   expect_identical(same$eap_normal$status, "available")
@@ -131,14 +131,14 @@ test_that("automatic refinement preserves checks across fixed and adaptive order
   manual <- run("fixed")
   for (step in auto$quadrature_check$fixed_history) {
     manual <- .mfrm_refine_quadrature_once(manual)
-    expect_identical(step, manual$quadrature_check)
+    expect_exact(step, manual$quadrature_check)
   }
   expect_false(manual$quadrature_check$stable)
   expect_false(manual$readiness$ready)
   reference <- .mfrm_run_quad_sequence(manual, adaptive = TRUE, limit = 255, initial = 5L)
   expect_identical(auto$quadrature_check$history, reference$quadrature_check$history)
   for (k in c("population", "person", "facets", "steps", "readiness", "xi_covariance_model"))
-    expect_identical(auto[[k]], reference[[k]])
+    expect_exact(auto[[k]], reference[[k]])
 })
 
 test_that("a WLE pilot keeps primary scores and full diagnostics across bootstrap draws", {

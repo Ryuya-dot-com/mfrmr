@@ -16,27 +16,27 @@ test_that("CML checks conditional limits even after an unsuccessful optimizer st
   for (i in 1:2) {
     f <- .boundary_panel(c("all_categories", "unused")[i], "CML", "PCM")
     bounds <- f$boundary_audit$category_bounds
-    expect_true("structural_likelihood_boundary" %in% f$readiness$reason_codes)
-    expect_identical("unobserved_step_category" %in% f$readiness$reason_codes, i == 2L)
-    expect_equal(bounds, data.frame(StepGroup = "1", Category = i - 1L,
+    expect_flag("structural_likelihood_boundary" %in% f$readiness$reason_codes)
+    expect_exact("unobserved_step_category" %in% f$readiness$reason_codes, i == 2L)
+    expect_value(bounds, data.frame(StepGroup = "1", Category = i - 1L,
       Observed = 2L - i, Minimum = 2L - i, Maximum = c(24L, 44L)[i]))
     expect_lt(abs(f$boundary_audit$support_gap), 1e-7)
     expect_gt(f$boundary_audit$gain, 0)
     check <- .boundary_gap(f)
-    expect_identical(check$estimates$Decision, "hold")
-    expect_true(is.na(check$estimates$Estimate))
+    expect_exact(check$estimates$Decision, "hold")
+    expect_flag(is.na(check$estimates$Estimate))
     expect_match(check$calibration_note, "attainable count")
-    expect_identical(check$estimates$Interpretation, c("Fit at boundary", "Unused category")[i])
+    expect_exact(check$estimates$Interpretation, c("Fit at boundary", "Unused category")[i])
 
     old <- unserialize(serialize(f, NULL))
     old$converged <- FALSE
     old$boundary_audit <- list(detected = FALSE, status = "not_converged")
     old$readiness$category_bounds <- NULL
     fresh <- summary(old)$readiness
-    expect_identical(fresh$category_bounds, bounds)
-    expect_true("optimizer_not_converged" %in% fresh$reason_codes)
-    expect_false(any(fresh$local$facets$LocalReady))
-    expect_identical(.boundary_gap(old)$calibration_note, check$calibration_note)
+    expect_exact(fresh$category_bounds, bounds)
+    expect_flag("optimizer_not_converged" %in% fresh$reason_codes)
+    expect_flag(any(fresh$local$facets$LocalReady), FALSE)
+    expect_exact(.boundary_gap(old)$calibration_note, check$calibration_note)
   }
   stopped <- .boundary_panel("random", "CML", control = list(maxit = 1L))
   expect_false(stopped$converged)
@@ -92,6 +92,6 @@ test_that("attainable counts match enumeration with shifted and heterogeneous su
           all(c(b$Category, b$Minimum, b$Maximum) == c(at, lo[at], hi[at]))
       }, logical(1)))
     }, logical(1))
-    expect_true(all(ok))
+    expect_flag(all(ok))
   }
 })

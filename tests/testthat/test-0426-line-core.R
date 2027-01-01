@@ -13,22 +13,22 @@ test_that("linked ratings keep the rubric, scorer and decision through reuse", {
     }
     link <- function(...) anchor_to_baseline(d, f, "Person", facets, "Score", "Teacher", ...)$fit
     a <- unserialize(serialize(link(), NULL))
-    expect_identical(a$direction, rubric)
-    expect_identical(summary(a)$category_use$Rater, sort(unique(as.character(d$Teacher))))
-    expect_identical(update(a)$direction, rubric)
-    expect_identical(link(direction=NULL)$direction, rubric)
+    expect_exact(a$direction, rubric)
+    expect_exact(summary(a)$category_use$Rater, sort(unique(as.character(d$Teacher))))
+    expect_exact(update(a)$direction, rubric)
+    expect_exact(link(direction=NULL)$direction, rubric)
     expect_error(link(direction=modifyList(rubric,list(decision=if(rule=="lower") "higher" else "lower"))),
                  "original direction")
     if (rule=="lower") expect_error(link(rating_min=0), "original rating bounds")
     b <- mfrm_calibration_bundle(a, "linked")
-    expect_identical(b$direction, rubric)
+    expect_exact(b$direction, rubric)
     cuts <- list(logit=0)
     if (rule=="none") {
       expect_error(score_mfrm_bundle(b,d,cut_scores=cuts),"none")
       expect_error(classification_table(a),"higher-is-passing")
     } else {
       s <- score_mfrm_bundle(b,d,cut_scores=cuts)$scores
-      expect_equal(s$Category, 1L + if (rule=="lower") (s$Estimate>0) else (s$Estimate>=0))
+      expect_value(s$Category, 1L + if (rule=="lower") (s$Estimate>0) else (s$Estimate>=0))
     }
     a$direction <- NULL
     expect_error(mfrm_calibration_bundle(a, "damaged"), "direction")
@@ -45,11 +45,11 @@ test_that("a held calibration never retains covariate tests in a saved summary",
   expect_true(is.finite(summary(good)$explanatory$pValue))
   expect_warning(dup <- fit(rbind(d,d[1,])), "Repeated")
   for(f in list(dup,fit(d,control=list(maxit=1L)),fit(d,rating_records=list(dependence="halo")))) {
-    expect_true(is.finite(f$explanatory$Estimate))
-    expect_true(all(is.na(f$explanatory[c("z","pValue")])))
+    expect_flag(is.finite(f$explanatory$Estimate))
+    expect_flag(all(is.na(f$explanatory[c("z","pValue")])))
     f$explanatory <- good$explanatory
-    expect_true(all(is.na(summary(f)$explanatory[c("ModelSE","SandwichSE","z","pValue")])))
-    expect_true(is.na(tidy(f,"explanatory")$std.error))
+    expect_flag(all(is.na(summary(f)$explanatory[c("ModelSE","SandwichSE","z","pValue")])))
+    expect_flag(is.na(tidy(f,"explanatory")$std.error))
   }
   w <- mfrm_workflow(d, "Person",fs,"Score",fit=f)
   expect_true(is.na(summary(w)$explanatory$pValue))
@@ -101,8 +101,8 @@ test_that("three-group pairwise Wald tests are distinguished from omnibus LRTs",
   for (method in c("mml_lrt","cml_lrt","logistic")) {
     x <- analyze_dff(f,facet="Rater",group="Grp",method=method)
     z <- x$pairwise
-    expect_true(all(grepl("Wald z",z$Method)))
-    expect_true(all(grepl("LRT",x$omnibus$Method)))
-    expect_equal(z$pValue,2*pnorm(-abs(z$Contrast/z$SE)))
+    expect_flag(all(grepl("Wald z",z$Method)))
+    expect_flag(all(grepl("LRT",x$omnibus$Method)))
+    expect_value(z$pValue,2*pnorm(-abs(z$Contrast/z$SE)))
   }
 })

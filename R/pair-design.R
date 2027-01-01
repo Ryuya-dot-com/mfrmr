@@ -182,20 +182,21 @@ plot.mfrm_pair_design <- function(x, ..., base_size = 11) {
     d$Label[i] <- paste0(d$Label[i], "*")
   }
   d$Percent <- ifelse(d$Total > 0, 100 * d$Identifiable / d$Total, NA_real_)
-  ggplot2::ggplot(d, ggplot2::aes(y = .data$Target)) +
+  ggplot2::ggplot(d, ggplot2::aes(y = .data$Target)) + list(
     ggplot2::geom_col(ggplot2::aes(x = .data$Percent, fill = .data$Stage),
-                      width = .56, orientation = "y", na.rm = TRUE) +
+                      width = .56, orientation = "y", na.rm = TRUE),
     ggplot2::geom_text(ggplot2::aes(label = .data$Label), x = 104, hjust = 0,
-                       size = base_size / 3.4) +
-    ggplot2::facet_wrap(~ Stage, ncol = 1) +
-    ggplot2::scale_fill_viridis_d(begin = .2, end = .62, guide = "none") +
+                       size = base_size / 3.4),
+    ggplot2::facet_wrap(~ Stage, ncol = 1),
+    ggplot2::scale_fill_viridis_d(begin = .2, end = .62, guide = "none"),
     ggplot2::scale_y_discrete(labels = c(Individual = "Individual ability", Conversation = "Conversation",
-                                        Pair = "Shared pair effect", Rater = "Rater severity")) +
-    ggplot2::scale_x_continuous(breaks = seq(0, 100, 25), expand = c(0, 0)) +
-    ggplot2::coord_cartesian(xlim = c(0, 100), clip = "off") +
+                                        Pair = "Shared pair effect", Rater = "Rater severity")),
+    ggplot2::scale_x_continuous(breaks = seq(0, 100, 25), expand = c(0, 0)),
+    ggplot2::coord_cartesian(xlim = c(0, 100), clip = "off"),
     ggplot2::labs(x = "Comparisons identifiable from assignments (%)", y = NULL,
       caption = if (separated)
-        "* Separation in switched pairs.\nWithhold the rater severity comparison.") +
-    .mfrm_gg_theme(base_size) +
+        "* Separation in switched pairs.\nWithhold the rater severity comparison."),
+    .mfrm_gg_theme(base_size),
     ggplot2::theme(plot.margin = ggplot2::margin(8, 9 * base_size, 8, 8))
+  )
 }

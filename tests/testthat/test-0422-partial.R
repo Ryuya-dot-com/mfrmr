@@ -19,19 +19,19 @@ test_that("CML separates a joint count boundary from a finite rater contrast", {
                      high1401 = c(.0127071613, .1594243357))
   for (id in rownames(reference)) {
     y <- panels[[id]]
-    expect_equal(tabulate(y[, 1:2] + 1, 6)[1:2], c(1, 2))
+    expect_value(tabulate(y[, 1:2] + 1, 6)[1:2], c(1, 2))
     # Each first-criterion mark above 1 consumes at least two points.
     lower <- pmax(0, rowSums(!is.na(y[, 1:2])) - rowSums(y, na.rm = TRUE) %/% 2)
-    expect_equal(rowSums(y[, 1:2] <= 1, na.rm = TRUE), lower)
+    expect_value(rowSums(y[, 1:2] <= 1, na.rm = TRUE), lower)
     f <- .partial_pcm(y)
-    expect_true("structural_likelihood_boundary" %in% f$readiness$reason_codes)
-    expect_false("unobserved_step_category" %in% f$readiness$reason_codes)
+    expect_flag("structural_likelihood_boundary" %in% f$readiness$reason_codes)
+    expect_flag("unobserved_step_category" %in% f$readiness$reason_codes, FALSE)
     expect_null(f$boundary_audit$category_bounds)
     strict <- .partial_gap(f)$estimates
-    expect_identical(strict$Decision, "hold")
-    expect_true(is.na(strict$Estimate) && is.na(strict$SE))
+    expect_exact(strict$Decision, "hold")
+    expect_flag(is.na(strict$Estimate) && is.na(strict$SE))
     partial <- .partial_gap(f, readiness_scope = "partial")
-    expect_identical(partial$estimates$Status, "provided")
+    expect_exact(partial$estimates$Status, "provided")
     expect_match(partial$design$CovarianceBasis, "partial")
     expect_lt(max(abs(c(partial$estimates$Estimate, partial$estimates$SE) - reference[id, ])), 1e-5)
   }
@@ -47,13 +47,13 @@ test_that("CML withholds unused step categories even when a rater difference can
   expect_true("unobserved_step_category" %in% f$readiness$reason_codes)
   for (scope in c("strict", "partial")) {
     a <- .partial_gap(f, readiness_scope = scope)$estimates
-    expect_identical(a$Interpretation, "Unused category")
-    expect_true(is.na(a$Estimate) && is.na(a$SE))
+    expect_exact(a$Interpretation, "Unused category")
+    expect_flag(is.na(a$Estimate) && is.na(a$SE))
   }
   regular <- .partial_pcm(panels$regular)
   for (scope in c("strict", "partial")) {
     a <- .partial_gap(regular, readiness_scope = scope)$estimates
-    expect_identical(a$Status, "provided")
+    expect_exact(a$Status, "provided")
     expect_lt(max(abs(c(a$Estimate, a$SE) - c(1.4502900124, .2570634484))), 1e-5)
   }
 })
@@ -66,8 +66,8 @@ test_that("CML withholds a separated rater contrast even when both raters use ev
   f <- .partial_pcm(y)
   for (scope in c("strict", "partial")) {
     a <- .partial_gap(f, readiness_scope = scope)
-    expect_identical(a$estimates$Status, "no_finite_contrast_mle")
-    expect_identical(a$estimates$Decision, "hold")
-    expect_true(is.na(a$estimates$Estimate) && is.na(a$estimates$SE) && is.na(vcov(a)[1, 1]))
+    expect_exact(a$estimates$Status, "no_finite_contrast_mle")
+    expect_exact(a$estimates$Decision, "hold")
+    expect_flag(is.na(a$estimates$Estimate) && is.na(a$estimates$SE) && is.na(vcov(a)[1, 1]))
   }
 })

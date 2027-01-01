@@ -6,7 +6,7 @@ test_that("rater and pathway plots hide absolute locations when one level moves 
     f <- make_endpoint_fit(d, fs)
     w <- step_mfrm_diagnose(mfrm_workflow(d, "Person", fs, "Score", fit = f),
                             readiness_scope = "partial")
-    expect_true(all(is.na(tidy(w, "raters")$estimate)))
+    expect_flag(all(is.na(tidy(w, "raters")$estimate)))
     dg <- diagnose_mfrm(f, readiness_scope = "partial")
     views <- suppressMessages(list(
       plot(w, "raters", draw = FALSE),
@@ -14,22 +14,22 @@ test_that("rater and pathway plots hide absolute locations when one level moves 
       plot(w, "pathway", facet = "Rater", draw = FALSE),
       plot(f, "raters", fit_method = "both"),
       plot(dg, facet = "Rater")))
-    expect_true(all(c("RealLow", "RealHigh", "PlotInfit", "FitZSTD") %in% names(views[[1]]$data)))
+    expect_flag(all(c("RealLow", "RealHigh", "PlotInfit", "FitZSTD") %in% names(views[[1]]$data)))
     for (p in views[-1])
-      expect_true(all(c("Low", "High", "FitMnSq", "FitZSTD") %in% names(p$data)))
+      expect_flag(all(c("Low", "High", "FitMnSq", "FitZSTD") %in% names(p$data)))
     for (p in views) {
-      expect_equal(nrow(p$data), 0)
+      expect_value(nrow(p$data), 0)
       expect_match(p$labels$caption, "origin")
       expect_no_error(ggplot2::ggplot_build(p))
     }
-    expect_true(any(grepl("0/3 (1 withheld)", attr(views[[1L]], "mfrm_notes"), fixed = TRUE)))
+    expect_flag(any(grepl("0/3 (1 withheld)", attr(views[[1L]], "mfrm_notes"), fixed = TRUE)))
     all_facets <- plot(f, "pathway")
-    expect_identical(unique(all_facets$data$Facet), "Criterion")
+    expect_exact(unique(all_facets$data$Facet), "Criterion")
     expect_match(all_facets$labels$caption, "4 of 8")
     if (endpoint == 4L && requireNamespace("plotly", quietly = TRUE)) {
       h <- suppressMessages(plot(w, "raters", draw = FALSE, interactive = TRUE))
       expect_match(as.character(h$prepend[[1L]]), "origin")
-      expect_false(any(vapply(h$x$data, function(z) identical(z$mode, "markers"), TRUE)))
+      expect_flag(any(vapply(h$x$data, function(z) identical(z$mode, "markers"), TRUE)), FALSE)
     }
   }
 })
@@ -42,9 +42,9 @@ test_that("paired fit segments use the same endpoints as the plotted symbols", {
     p <- plot(w, t, facet = "Rater", fit_statistic = "both", fit_method = "both", draw = FALSE)
     layer <- which(vapply(p$layers, function(x) inherits(x$geom, "GeomSegment"), TRUE))
     g <- ggplot2::ggplot_build(p)$data[[layer]]
-    expect_equal(g$x, c(r$InfitMnSq, r$OutfitMnSq))
-    expect_equal(g$xend, c(r$PostInfitMnSq, r$PostOutfitMnSq))
-    expect_equal(g$y, g$yend)
+    expect_value(g$x, c(r$InfitMnSq, r$OutfitMnSq))
+    expect_value(g$xend, c(r$PostInfitMnSq, r$PostOutfitMnSq))
+    expect_value(g$y, g$yend)
   }
 })
 

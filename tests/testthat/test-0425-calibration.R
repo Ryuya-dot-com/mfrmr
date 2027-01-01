@@ -8,24 +8,24 @@ test_that("informative loss constrains the entire free calibration across method
     fit_mfrm(x, "Person", fs, "Score", method = method, rating_records = records)
   for (method in c("MML", "JML", "JML_jeffreys", "CML")) {
     f <- fit(method)
-    expect_true(f$converged)
-    expect_false(f$readiness$ready)
-    expect_false(any(f$local_readiness$facets$LocalReady))
-    expect_true(all(is.finite(coef(f, "facets"))))
-    expect_true(all(is.na(c(f$facets$ModelSE, f$steps$ModelSE, f$person$ModelSE,
+    expect_flag(f$converged)
+    expect_flag(f$readiness$ready, FALSE)
+    expect_flag(any(f$local_readiness$facets$LocalReady), FALSE)
+    expect_flag(all(is.finite(coef(f, "facets"))))
+    expect_flag(all(is.na(c(f$facets$ModelSE, f$steps$ModelSE, f$person$ModelSE,
                             f$population$table$ModelSE, f$xi_covariance_model,
                             f$xi_covariance_sandwich))))
-    expect_true(all(is.na(confint(f))))
+    expect_flag(all(is.na(confint(f))))
     expect_error(vcov(f), class = "mfrm_selection_withheld")
     expect_error(make_anchor_table(f, readiness_policy = "review"), class = "mfrm_selection_withheld")
     expect_error(mfrm_contrasts(f, list(ab = c(R01 = 1, R02 = -1)), "Rater",
                                 readiness_scope = "partial"), class = "mfrm_selection_withheld")
-    expect_true(all(is.na(tidy(f)$std.error)))
-    expect_true(all(is.finite(confint(fit(method, utils::modifyList(rec, list(missing = "random")))))))
+    expect_flag(all(is.na(tidy(f)$std.error)))
+    expect_flag(all(is.finite(confint(fit(method, utils::modifyList(rec, list(missing = "random")))))))
   }
   f <- fit("MML")
   for (part in c("population", "free", "steps", "person"))
-    expect_true(all(is.na(confint(f, component = part))))
+    expect_flag(all(is.na(confint(f, component = part))))
   expect_true(all(is.na(confint(f, se_type = "profile"))))
   expect_error(vcov(f, se_type = "sandwich"), class = "mfrm_selection_withheld")
   fair <- fair_average_table(f, reference_plan = unique(d[fs]), fair_se = TRUE)$reference_scores
@@ -50,14 +50,14 @@ test_that("group refits cannot undo a hold on the source observations", {
   for (m in c("mml_lrt", "cml_lrt")) for (ng in 2:3) {
     screen <- function(f, purify = FALSE) analyze_dff(f, "Rater", "Form", method = m,
       reference = if (ng == 2L) "A", focal = if (ng == 2L) "B", purify = purify)
-    expect_true(all(is.finite(screen(ok)$table$pAdj)))
+    expect_flag(all(is.finite(screen(ok)$table$pAdj)))
     z <- screen(bad, TRUE)
-    expect_true(all(is.na(z$table$pAdj) & is.na(z$table$Flagged)))
-    expect_true(all(grepl("score_dependent_missing", z$table$InferenceReason)))
-    expect_false(z$purification$enabled)
+    expect_flag(all(is.na(z$table$pAdj) & is.na(z$table$Flagged)))
+    expect_flag(all(grepl("score_dependent_missing", z$table$InferenceReason)))
+    expect_flag(z$purification$enabled, FALSE)
     if (ng == 3L) {
-      expect_true(all(is.na(z$pairwise$pAdjGlobal)))
-      expect_true(all(is.na(summary(z)$group_estimates$SE)))
+      expect_flag(all(is.na(z$pairwise$pAdjGlobal)))
+      expect_flag(all(is.na(summary(z)$group_estimates$SE)))
     }
   }
 })

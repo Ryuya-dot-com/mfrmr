@@ -18,14 +18,14 @@ test_that("EAP comparisons require verified posterior scores on both sides", {
     for (cmp in list(compare(f, b), compare(b, f))) {
       p <- cmp$persons
       use <- is.finite(eap$SE[match(p$Person, eap$Person)])
-      expect_identical(p$Comparable, use)
-      expect_identical(p$InferenceReason == "person_quadrature_not_verified", !use)
-      expect_true(all(is.finite(p$FirstEAP) & is.finite(p$SecondEAP)))
-      expect_identical(is.finite(p$Change), use)
-      expect_identical(!is.na(p$DecisionChanged), use)
-      expect_equal(cmp$classification$Comparable, sum(use))
-      expect_equal(cmp$score_summary$Changed, if (any(use)) 0L else NA_integer_)
-      expect_true(all(is.finite(cmp$table$DeltaAIC)) && all(is.finite(cmp$facets$Change)))
+      expect_exact(p$Comparable, use)
+      expect_exact(p$InferenceReason == "person_quadrature_not_verified", !use)
+      expect_flag(all(is.finite(p$FirstEAP) & is.finite(p$SecondEAP)))
+      expect_exact(is.finite(p$Change), use)
+      expect_exact(!is.na(p$DecisionChanged), use)
+      expect_value(cmp$classification$Comparable, sum(use))
+      expect_value(cmp$score_summary$Changed, if (any(use)) 0L else NA_integer_)
+      expect_flag(all(is.finite(cmp$table$DeltaAIC)) && all(is.finite(cmp$facets$Change)))
     }
   }
   expect_equal(compare(coarse, b)$score_summary$Comparable, 0)
@@ -52,8 +52,8 @@ test_that("EAP comparisons require verified posterior scores on both sides", {
   b$person$SD[1:2] <- c(NA, 0)
   for (cmp in list(compare(good, b), compare(b, good))) {
     fail <- cmp$persons$Person %in% b$person$Person[1:2]
-    expect_identical(cmp$persons$InferenceReason == "eap_precision_unavailable", fail)
-    expect_equal(cmp$classification$Comparable, 46)
+    expect_exact(cmp$persons$InferenceReason == "eap_precision_unavailable", fail)
+    expect_value(cmp$classification$Comparable, 46)
   }
 })
 

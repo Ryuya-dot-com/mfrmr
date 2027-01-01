@@ -27,19 +27,19 @@ test_that("companion models retain the observation process without discarding po
   reason <- "local_dependence"
   for (key in c("testlet", "drift")) {
     z <- held[[key]]
-    expect_identical(glance(z)$inference_ready, key == "testlet")
-    expect_identical(glance(z)$person_interval_status, "withheld")
-    expect_identical(glance(z)$person_interval_reason, reason)
+    expect_exact(glance(z)$inference_ready, key == "testlet")
+    expect_exact(glance(z)$person_interval_status, "withheld")
+    expect_exact(glance(z)$person_interval_reason, reason)
     expect_output(print(z), reason)
     expect_output(print(summary(z)), reason)
-    expect_identical(glance(ok[[key]])$person_interval_status, "conditional")
+    expect_exact(glance(ok[[key]])$person_interval_status, "conditional")
     p <- tidy(z, "persons")
     q <- tidy(ok[[key]], "persons")
-    expect_equal(p$estimate, q$estimate)
-    expect_true(all(is.finite(q$std.error) & is.finite(q$conf.low) & is.finite(q$conf.high)))
-    expect_true(all(is.na(p$std.error) & is.na(p$conf.low) & is.na(p$conf.high)))
-    expect_true(all(p$inference_status == "withheld" & p$inference_reason == reason))
-    if (key == "testlet") expect_equal(tidy(z), tidy(ok[[key]]))
+    expect_value(p$estimate, q$estimate)
+    expect_flag(all(is.finite(q$std.error) & is.finite(q$conf.low) & is.finite(q$conf.high)))
+    expect_flag(all(is.na(p$std.error) & is.na(p$conf.low) & is.na(p$conf.high)))
+    expect_flag(all(p$inference_status == "withheld" & p$inference_reason == reason))
+    if (key == "testlet") expect_value(tidy(z), tidy(ok[[key]]))
   }
   expect_true(held$drift$checks$NumericalReady)
   expect_identical(glance(held$drift)$record_issue, reason)
@@ -52,9 +52,9 @@ test_that("companion models retain the observation process without discarding po
   expect_match(plot(held$drift)$labels$caption, "halo")
   expect_true(all(is.finite(confint(ok$drift, "contrasts")$Lower)))
   for (type in c("total", "conditional")) {
-    expect_true(all(is.na(vcov(held$drift, type))))
+    expect_flag(all(is.na(vcov(held$drift, type))))
     for (part in c("severity", "contrasts", "steps", "facets", "population", "drift_sd"))
-      expect_true(all(is.na(confint(held$drift, part, se_type = type)$Lower)))
+      expect_flag(all(is.na(confint(held$drift, part, se_type = type)$Lower)))
   }
   expect_true(all(is.na(predict(held$drift)$ThetaPSD)))
   expect_true(all(is.finite(predict(ok$drift)$ThetaPSD)))
@@ -69,13 +69,13 @@ test_that("companion models retain the observation process without discarding po
   wave$Person <- paste0("new-", wave$Person)
   for (nd in list(NULL, wave)) {
     fair <- predict(held$testlet, nd, type = "fair_score", level = 0.90)
-    expect_equal(fair$Estimate, predict(ok$testlet, nd, type = "fair_score")$Estimate)
-    expect_true(all(is.finite(fair$Estimate) & is.na(fair$Lower) & is.na(fair$Upper)))
+    expect_value(fair$Estimate, predict(ok$testlet, nd, type = "fair_score")$Estimate)
+    expect_flag(all(is.finite(fair$Estimate) & is.na(fair$Lower) & is.na(fair$Upper)))
     decision <- function(w) predict(w$testlet, nd, type = "decision", cut_scores = list(logit = 0))
     b <- decision(held)
-    expect_true(all(is.finite(b$Estimate) & is.na(b$PassProb) & is.na(b$Decision) & is.na(b$Category)))
-    expect_true(all(is.finite(decision(ok)$PassProb)))
-    expect_equal(attr(b, "summary")$DecisionEligible, 0L)
+    expect_flag(all(is.finite(b$Estimate) & is.na(b$PassProb) & is.na(b$Decision) & is.na(b$Category)))
+    expect_flag(all(is.finite(decision(ok)$PassProb)))
+    expect_value(attr(b, "summary")$DecisionEligible, 0L)
   }
   frozen <- function(w) {
     bundle <- unserialize(serialize(mfrm_calibration_bundle(w$testlet, "saved"), NULL))

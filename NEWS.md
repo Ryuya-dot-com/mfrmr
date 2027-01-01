@@ -2,6 +2,13 @@
 
 Unreleased.
 
+- For all-minimum response patterns with very different discriminations,
+  WLE can exclude intervals without a stationary point using bounds on
+  category probabilities. Uncertain intervals still use the full search.
+  Tied maxima still withhold the estimate.
+- Nested testlet models can evaluate four unit-weight ratings together
+  when no slope scores or boundary curvature are needed.
+
 - The viewer prepares R code without drawing unrequested figures. HTML
   reports still render every figure.
 - Testlet profile intervals reuse converged interior endpoints on a

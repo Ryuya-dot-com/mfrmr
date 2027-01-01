@@ -22,20 +22,20 @@ test_that("DFF checks the split contrast before using a sandwich test for purifi
                                          se_type = se)$estimates
     expect_equal(r$Contrast, direct("model")$Estimate, tolerance = 1e-5)
     expect_equal(r$SE, direct("model")$SE, tolerance = 1e-5)
-    expect_identical(is.finite(r$SandwichSE), is.finite(direct("sandwich")$SE))
-    expect_identical(is.finite(r$SandwichPAdj), n == 2L)
-    expect_identical(r$SandwichReason, if (n == 1L) "single_person_facet" else "")
-    expect_true(all(is.finite(a$table$SandwichP[a$table$Level != "R01"])))
+    expect_exact(is.finite(r$SandwichSE), is.finite(direct("sandwich")$SE))
+    expect_exact(is.finite(r$SandwichPAdj), n == 2L)
+    expect_exact(r$SandwichReason, if (n == 1L) "single_person_facet" else "")
+    expect_flag(all(is.finite(a$table$SandwichP[a$table$Level != "R01"])))
     if (n == 1L) {
       s <- summary(unserialize(serialize(a, NULL)))
       expect_match(s$review$NextCheck[s$review$Level == "R01"], "one person")
       p <- analyze_dff(f, "Rater", "Group", method = "mml_lrt", purify = TRUE)
-      expect_identical(p$purification$criterion, "sandwich")
-      expect_false("R01" %in% p$purification$split_elements)
+      expect_exact(p$purification$criterion, "sandwich")
+      expect_flag("R01" %in% p$purification$split_elements, FALSE)
       a$table$SandwichReason <- NULL
       legacy <- summary(a)$table
-      expect_true(all(is.na(legacy$SandwichP)))
-      expect_identical(legacy$pValue, a$table$pValue)
+      expect_flag(all(is.na(legacy$SandwichP)))
+      expect_exact(legacy$pValue, a$table$pValue)
     }
   }
 })
@@ -65,7 +65,7 @@ test_that("selecting groups retains the population mean space without empty or a
       reference = pair[1], focal = pair[2])$table
     x <- extract(all_groups)
     y <- extract(fit(droplevels(d[d$Group %in% pair, ])))
-    expect_true(all(is.finite(x$SandwichSE)))
+    expect_flag(all(is.finite(x$SandwichSE)))
     fields <- c("Level", "Contrast", "SE", "pAdj", "SandwichSE", "SandwichPAdj")
     expect_equal(x[fields], y[fields], tolerance = 1e-5)
   }
@@ -85,27 +85,27 @@ test_that("regression coefficients and supported combinations have separate sand
       contrast <- mfrm_group_contrasts(f, "G", "X", 0:1, "A", se_type = se)
       ci <- confint(f, component = "population", se_type = se)
       expect_equal(unname(ci["Pop:GB", ]), c(contrast$Lower[1], contrast$Upper[1]), tolerance = 1e-5)
-      expect_true(is.finite(contrast$SE[2]))
-      expect_identical(is.finite(contrast$SE[1]), n == 2L || se == "model")
+      expect_flag(is.finite(contrast$SE[2]))
+      expect_exact(is.finite(contrast$SE[1]), n == 2L || se == "model")
     }
     if (n == 2L) next
     keys <- c("Pop:GB", "Pop:X:GB")
-    expect_identical(unname(attr(ci, "reason_code")[keys]), rep("single_person_regression", 2))
-    expect_true(all(is.na(confint(f, component = "free", se_type = "sandwich")[keys, ])))
+    expect_exact(unname(attr(ci, "reason_code")[keys]), rep("single_person_regression", 2))
+    expect_flag(all(is.na(confint(f, component = "free", se_type = "sandwich")[keys, ])))
     for (part in c("design", "population", "reported_population")) {
       v <- vcov(f, component = part, se_type = "sandwich")
-      expect_true(all(is.na(v[keys, ])) && all(is.na(v[, keys])))
-      expect_true(all(is.finite(diag(v)[!rownames(v) %in% keys])))
+      expect_flag(all(is.na(v[keys, ])) && all(is.na(v[, keys])))
+      expect_flag(all(is.finite(diag(v)[!rownames(v) %in% keys])))
     }
-    expect_true(all(is.na(f$population$table$SandwichSE[3:4])))
+    expect_flag(all(is.na(f$population$table$SandwichSE[3:4])))
     # An older fit cached only the facet checks.
     f$single_person_population <- NULL
     f$population$table$SandwichSE[3:4] <- 1
     f <- unserialize(serialize(f, NULL))
-    expect_true(all(is.na(summary(f)$population$table$SandwichSE[3:4])))
+    expect_flag(all(is.na(summary(f)$population$table$SandwichSE[3:4])))
     tb <- tidy(f, component = "population", se_type = "sandwich")
-    expect_identical(tb$inference_reason[3:4], rep("single_person_regression", 2))
-    expect_true(all(is.na(tb$sandwich.se[3:4])) && all(is.finite(tb$estimate)))
-    expect_true(is.finite(mfrm_group_contrasts(f, "G", "X", 1, "A", se_type = "sandwich")$SE[1]))
+    expect_exact(tb$inference_reason[3:4], rep("single_person_regression", 2))
+    expect_flag(all(is.na(tb$sandwich.se[3:4])) && all(is.finite(tb$estimate)))
+    expect_flag(is.finite(mfrm_group_contrasts(f, "G", "X", 1, "A", se_type = "sandwich")$SE[1]))
   }
 })

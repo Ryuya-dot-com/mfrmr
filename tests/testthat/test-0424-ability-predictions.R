@@ -7,9 +7,9 @@ test_that("a finished person calculation cannot rescue a failed calibration", {
   b <- mfrm_calibration_bundle(f, "failed")
   for (p in list(predict(f, type = "eap"), predict(f, type = "wle"),
                  predict(f, d, type = "wle"), predict(b, d))) {
-    expect_identical(p$Person, f$person$Person)
-    expect_true(all(is.na(p$Estimate) & is.na(p$SE)))
-    expect_true(all(grepl("optimizer_not_converged", p$Status, fixed = TRUE)))
+    expect_exact(p$Person, f$person$Person)
+    expect_flag(all(is.na(p$Estimate) & is.na(p$SE)))
+    expect_flag(all(grepl("optimizer_not_converged", p$Status, fixed = TRUE)))
   }
 })
 
@@ -19,11 +19,11 @@ test_that("fitted EAP and WLE predictions distinguish anchors and computed score
   f <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", method = "MML", anchors = anchors)
   for (type in c("eap", "wle")) {
     p <- predict(f, type = type)
-    expect_identical(p$Estimate, f$person[[toupper(type)]])
-    expect_identical(p$SE, if (type == "eap") f$person$PosteriorSD else f$person$WLE_SE)
-    expect_identical(p$Status[1], "fixed_anchor")
-    expect_true(is.na(p$SE[1]))
-    expect_true(all(p$Status[-1] == "converged" & is.finite(p$SE[-1])))
+    expect_exact(p$Estimate, f$person[[toupper(type)]])
+    expect_exact(p$SE, if (type == "eap") f$person$PosteriorSD else f$person$WLE_SE)
+    expect_exact(p$Status[1], "fixed_anchor")
+    expect_flag(is.na(p$SE[1]))
+    expect_flag(all(p$Status[-1] == "converged" & is.finite(p$SE[-1])))
   }
 })
 
@@ -54,12 +54,12 @@ test_that("response and link SEs respect the origin of the ability", {
   nd <- d[match(f$person$Person[rows], d$Person), ]
   for (type in c("response", "link")) {
     fitted <- predict(f, type = type, se.fit = TRUE)
-    expect_identical(is.na(fitted$se.fit), held[f$encoding$person0 + 1L])
+    expect_exact(is.na(fitted$se.fit), held[f$encoding$person0 + 1L])
     conditional <- predict(f, nd, type = type, se.fit = TRUE)
-    expect_identical(is.na(conditional$se.fit), c(TRUE, FALSE))
+    expect_exact(is.na(conditional$se.fit), c(TRUE, FALSE))
     given <- predict(f, nd, type = type, theta = f$person$Estimate[rows], se.fit = TRUE)
-    expect_identical(given$fit, conditional$fit)
-    expect_true(all(is.finite(given$se.fit)))
+    expect_exact(given$fit, conditional$fit)
+    expect_flag(all(is.finite(given$se.fit)))
   }
 })
 
@@ -72,10 +72,10 @@ test_that("repeated or weighted calibration cannot certify person precision", {
   for (type in c("eap", "wle")) {
     w <- predict(weighted, type = type)
     r <- predict(repeated, type = type)
-    expect_true(all(is.finite(w$Estimate) & is.finite(r$Estimate)))
-    expect_true(all(is.na(w$SE) & is.na(r$SE)))
-    expect_true(all(w$Status == "point_only/nonunit_observation_weights_inference_unvalidated"))
-    expect_true(all(r$Status == "point_only/repeated_rating_cells_require_review"))
+    expect_flag(all(is.finite(w$Estimate) & is.finite(r$Estimate)))
+    expect_flag(all(is.na(w$SE) & is.na(r$SE)))
+    expect_flag(all(w$Status == "point_only/nonunit_observation_weights_inference_unvalidated"))
+    expect_flag(all(r$Status == "point_only/repeated_rating_cells_require_review"))
   }
   # The saved calibration does not retain individual calibration weights.
   # A unit-weight scoring wave must still respect the fit-time review.

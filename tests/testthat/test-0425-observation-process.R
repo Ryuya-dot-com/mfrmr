@@ -18,13 +18,13 @@ test_that("equal overlap cannot cancel a score-dependent retention ratio", {
   expect_equal(.observation_gap(balanced, random)$Estimate, 0, tolerance = 1e-7)
   for (removed in 0:1) {
     f <- fit(p$b != removed | p$i <= 20, "score")
-    expect_equal(f$n_obs, balanced$n_obs)
+    expect_value(f$n_obs, balanced$n_obs)
     expect_equal(-diff(f$facets$Estimate), (1 - 2 * removed) * log(4), tolerance = 1e-6)
-    expect_true("score_dependent_missing" %in% f$readiness$reason_codes)
+    expect_flag("score_dependent_missing" %in% f$readiness$reason_codes)
     expect_error(.observation_gap(f), class = "mfrm_selection_withheld")
     expect_error(.observation_gap(f, random), class = "mfrm_selection_withheld")
-    expect_true(all(is.na(confint(f))))
-    expect_true(all(is.na(tidy(f, "facets")$std.error)))
+    expect_flag(all(is.na(confint(f))))
+    expect_flag(all(is.na(tidy(f, "facets")$std.error)))
     expect_error(make_anchor_table(f), "score_dependent_missing")
   }
   # A complete, reconciled calibration has no lost scores to condition on.
@@ -71,13 +71,13 @@ test_that("retention of the first mark and selection for the next one are distin
   for (x in list(d, lost_second)) {
     f <- fit(x)
     by <- f$person_intervals$by_person
-    expect_equal(sum(by$InitialObserved), n)
-    expect_equal(sum(by$AdditionalPlanned), 1245)
-    expect_equal(sum(by$AdditionalObserved), nrow(x) - n)
+    expect_value(sum(by$InitialObserved), n)
+    expect_value(sum(by$AdditionalPlanned), 1245)
+    expect_value(sum(by$AdditionalObserved), nrow(x) - n)
     g <- .observation_gap(f, s)
-    expect_identical(g$SelectionStatus, "candidate")
-    expect_equal(g[c("Estimate", "Lower", "Upper")], .observation_gap(f)[c("Estimate", "Lower", "Upper")])
-    expect_true(g$Lower < 0 && g$Upper > 0)
+    expect_exact(g$SelectionStatus, "candidate")
+    expect_value(g[c("Estimate", "Lower", "Upper")], .observation_gap(f)[c("Estimate", "Lower", "Upper")])
+    expect_flag(g$Lower < 0 && g$Upper > 0)
   }
   expect_equal(g$MatchedBlocks, 623)
   changed <- s
@@ -93,8 +93,8 @@ test_that("retention of the first mark and selection for the next one are distin
   rec <- list(plan = full[c("id", "r")], rater = "r", sharing = "random", missing = "score")
   for (m in c("CML", "MML", "JML", "JML_jeffreys")) {
     x <- fit(selective, rec, m)
-    expect_true("score_dependent_missing" %in% x$readiness$reason_codes)
-    expect_true(all(is.na(x$facets$ModelSE)))
+    expect_flag("score_dependent_missing" %in% x$readiness$reason_codes)
+    expect_flag(all(is.na(x$facets$ModelSE)))
     expect_error(.observation_gap(x), class = "mfrm_selection_withheld")
   }
 })

@@ -6,29 +6,29 @@ test_that("explicit cells project the fitted components, independently of labels
     g <- mfrm_g_study(one, "Score", facets = c(Personnel = "Rater"), method = method)
     v <- g$variance_components$Estimate
     z <- mfrm_d_study(g, plan = plans)
-    expect_equal(z$RelErrorVar, v[3] / (1:4))
-    expect_equal(z$AbsErrorVar, (v[2] + v[3]) / (1:4))
-    expect_equal(z$PairG, z$G)
-    expect_equal(mfrm_d_study(g, plan = transform(plans[[2]], Residual = Rater, Personnel = Person))$G,
+    expect_value(z$RelErrorVar, v[3] / (1:4))
+    expect_value(z$AbsErrorVar, (v[2] + v[3]) / (1:4))
+    expect_value(z$PairG, z$G)
+    expect_value(mfrm_d_study(g, plan = transform(plans[[2]], Residual = Rater, Personnel = Person))$G,
                  z$G[2])
     g <- mfrm_g_study(d, "Score", facets = c("Rater", "Criterion"), method = method)
     v <- g$variance_components$Estimate
     pl <- expand.grid(Person = LETTERS[1:3], Rater = 1:2, Criterion = 1:3)
     z <- mfrm_d_study(g, plan = pl)
-    expect_equal(z$RelErrorVar, v[4]/2 + v[5]/3 + v[7]/6)
-    expect_equal(z$AbsErrorVar - z$RelErrorVar, v[2]/2 + v[3]/3 + v[6]/6)
+    expect_value(z$RelErrorVar, v[4]/2 + v[5]/3 + v[7]/6)
+    expect_value(z$AbsErrorVar - z$RelErrorVar, v[2]/2 + v[3]/3 + v[6]/6)
     # Without separate replication, duplicating every row adds no new cell.
-    expect_equal(mfrm_d_study(g, plan = rbind(pl, pl))$G, z$G)
+    expect_value(mfrm_d_study(g, plan = rbind(pl, pl))$G, z$G)
     g <- mfrm_g_study(d, "Score", facets = c("Rater", "Criterion"), method = method,
                       facet_roles = c(Rater = "random", Criterion = "fixed"))
     grid <- mfrm_d_study(g, data.frame(Rater = 2L))
     pl <- expand.grid(Person = LETTERS[1:2], Rater = 1:2, Criterion = unique(d$Criterion))
     z <- mfrm_d_study(g, plan = pl)
     cc <- if (is.data.frame(grid)) grid else grid$coefficients
-    expect_equal(z$G, cc$G[1])
-    expect_equal(z$Phi, cc$Phi[1])
+    expect_value(z$G, cc$G[1])
+    expect_value(z$Phi, cc$Phi[1])
     if (method != "reml") {
-      expect_equal(mfrm_d_study(g, plan = plans[[2]][1:8, ])$MeanRatingsPerPerson, 8)
+      expect_value(mfrm_d_study(g, plan = plans[[2]][1:8, ])$MeanRatingsPerPerson, 8)
       expect_error(mfrm_d_study(g, plan = pl[-1, ]), "fixed-level")
     }
   }
@@ -86,10 +86,10 @@ test_that("nested levels and independent replicate errors have distinct multipli
     v <- g$variance_components$Estimate
     pl <- expand.grid(Person = 1:3, Rater = 1:2)
     z <- mfrm_d_study(g, plan = rbind(pl, pl))
-    expect_equal(z$RelErrorVar, v[3]/2 + v[4]/4)
-    expect_equal(z$AbsErrorVar - z$RelErrorVar, v[2]/2)
+    expect_value(z$RelErrorVar, v[3]/2 + v[4]/4)
+    expect_value(z$AbsErrorVar - z$RelErrorVar, v[2]/2)
     expect_error(mfrm_d_study(g, weights = factor(2)), "weights")
-    expect_true(any(grepl("PairG", attr(plot(g, draw = FALSE), "mfrm_notes"))))
+    expect_flag(any(grepl("PairG", attr(plot(g, draw = FALSE), "mfrm_notes"))))
   }
 })
 
@@ -100,11 +100,11 @@ test_that("all workflow planning views explain which comparison needs assignment
   wf <- step_mfrm_gtheory(wf, d_study_grid = expand.grid(Rater = 1:3, Criterion = 2:4))
   for (type in c("dstudy", "dstudy_frontier", "gstudy")) {
     p <- plot(wf, type, draw = FALSE, show_notes = TRUE)
-    expect_true(any(grepl("PairG", attr(p, "mfrm_notes"))))
+    expect_flag(any(grepl("PairG", attr(p, "mfrm_notes"))))
   }
   for (p in list(plot(wf, "dstudy", draw = FALSE), plot(wf$gtheory))) {
-    expect_identical(p$theme$legend.box, "vertical")
-    expect_identical(unname(p$scales$get_scales("colour")$labels), as.character(2:4))
+    expect_exact(p$theme$legend.box, "vertical")
+    expect_exact(unname(p$scales$get_scales("colour")$labels), as.character(2:4))
   }
   expect_match(render_mfrm_report(wf), "PairG")
 })

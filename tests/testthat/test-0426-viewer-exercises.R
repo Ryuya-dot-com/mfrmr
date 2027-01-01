@@ -13,10 +13,10 @@ test_that("each exercise reproduces its ratings from its saved expression", {
     ex <- exercise_viewer$problem_examples[[id]]
     code <- deparse(ex$source, control = c("keepInteger", "niceNames", "digits17"))
     x <- exercise_data[[id]]
-    expect_identical(eval(parse(text = code), baseenv()), x)
-    expect_identical(names(x), c("Person", "Rater", "Criterion", "Score"))
+    expect_exact(eval(parse(text = code), baseenv()), x)
+    expect_exact(names(x), c("Person", "Rater", "Criterion", "Score"))
     expect_setequal(unique(x$Score), 1:4)
-    expect_true(is.character(ex$answer) && length(ex$answer) == 1L && nzchar(ex$answer))
+    expect_flag(is.character(ex$answer) && length(ex$answer) == 1L && nzchar(ex$answer))
   }
 })
 
@@ -48,16 +48,16 @@ test_that("confounding and disconnected groups are distinguishable before MML st
                                      rating_max = 4L, model = "RSM", design_rank = TRUE)
     rank <- links$design_rank
     design <- stats::model.matrix(~ Person + Rater + Criterion, x)
-    expect_equal(rank$rank, qr(design)$rank)
+    expect_value(rank$rank, qr(design)$rank)
     findings <- exercise_viewer$viewer_identification(x, "Person", facets, rank)
     if (id == "confounded") {
-      expect_equal(links$n_subsets, 1)
-      expect_true(all(table(x$Person, x$Rater) == 1L))
-      expect_identical(findings$Findings, "One-to-one confounding")
-      expect_identical(findings$Effects, "Rater + Criterion")
+      expect_value(links$n_subsets, 1)
+      expect_flag(all(table(x$Person, x$Rater) == 1L))
+      expect_exact(findings$Findings, "One-to-one confounding")
+      expect_exact(findings$Effects, "Rater + Criterion")
     } else {
-      expect_equal(links$n_subsets, 2)
-      expect_true(all(findings$Findings == "Disconnected groups"))
+      expect_value(links$n_subsets, 2)
+      expect_flag(all(findings$Findings == "Disconnected groups"))
       expect_setequal(findings$Effects, c("Person + Rater", "Person + Criterion", "Rater + Criterion"))
     }
     expect_error(exercise_fit(x), "rank-deficient")

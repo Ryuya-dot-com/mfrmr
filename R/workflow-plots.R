@@ -108,14 +108,8 @@
   if (label_effect) df$DiagnosticFlag <- .mfrm_rating_flag(df$DiagnosticFlag)
   st <- .tidymfrm_flag_styles(palette = palette, label_effect = label_effect)
 
-  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$PlotInfit, y = .data$Estimate)) +
-    ggplot2::geom_vline(xintercept = 1.0, linetype = "solid", colour = "#999999", linewidth = 0.35) +
-    ggplot2::geom_vline(xintercept = mnsq_range, linetype = "dashed", colour = "#666666", linewidth = 0.4) +
-    ggplot2::geom_hline(yintercept = 0.0, linetype = "dotted", colour = "#888888", linewidth = 0.35)
-  for (rb in ref_list) {
-    p <- p + ggplot2::geom_vline(xintercept = rb, linetype = "dotdash", colour = "#888888", linewidth = 0.35)
-  }
-  p <- p + list(
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$PlotInfit, y = .data$Estimate)) + list(
+    .mfrm_mnsq_reference_layers(mnsq_range, ref_list),
     ggplot2::geom_errorbar(
       ggplot2::aes(ymin = .data$RealLow, ymax = .data$RealHigh,
                    colour = .data$DiagnosticFlag, linetype = .data$DiagnosticFlag),
@@ -686,9 +680,10 @@ plot.tidymfrm <- function(x,
       lines[long] <- sub(" (", "\n(", lines[long], fixed = TRUE)
       paste(strwrap(unlist(strsplit(lines, "\n", fixed = TRUE)), width = width), collapse = "\n")
     }
-    p + ggplot2::labs(x = wrap(p$labels$x, cell[1L] - .6),
-                      y = wrap(p$labels$y, cell[2L] - .35),
-                      caption = attr(p, "compact_caption", exact = TRUE) %||% p$labels$caption) +
+    p + list(
+      ggplot2::labs(x = wrap(p$labels$x, cell[1L] - .6),
+                    y = wrap(p$labels$y, cell[2L] - .35),
+                    caption = attr(p, "compact_caption", exact = TRUE) %||% p$labels$caption),
       ggplot2::theme(
         text = ggplot2::element_text(size = size),
         axis.text = ggplot2::element_text(size = ggplot2::rel(.9)),
@@ -698,6 +693,7 @@ plot.tidymfrm <- function(x,
         legend.key.size = grid::unit(12, "pt"), legend.key.spacing.x = grid::unit(4, "pt"),
         plot.margin = ggplot2::margin(4, 6, 4, 4)
       )
+    )
   })
   # Modify only the cloned scales created by adding the theme above.
   axis <- panels$wright$scales$get_scales("x")

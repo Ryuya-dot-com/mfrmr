@@ -22,27 +22,27 @@ test_that("common persons can hide disjoint criterion assignments even under fix
   for (n in c(0L, 2L, 8L)) {
     anchors <- if (n) link_fixed[seq_len(n), ]
     g <- link_check(d, anchors)
-    expect_true(g$connected)
-    expect_identical(g$rater_links, data.frame(Through = c("Person", "Criterion"),
+    expect_flag(g$connected)
+    expect_exact(g$rater_links, data.frame(Through = c("Person", "Criterion"),
       Levels = c(8L, 4L), SharedLevels = c(8L, 0L), CommonToAll = c(8L, 0L), Groups = 1:2))
-    expect_identical(g$rater_groups$Group, c(1L, 1L, 1L, 2L))
-    expect_identical(g$design_rank$fixed_persons, n)
-    expect_identical(g$design_rank$columns, if (n) 13L - n else 12L)
-    expect_identical(g$design_rank$deficit, 1L)
+    expect_exact(g$rater_groups$Group, c(1L, 1L, 1L, 2L))
+    expect_exact(g$design_rank$fixed_persons, n)
+    expect_exact(g$design_rank$columns, if (n) 13L - n else 12L)
+    expect_exact(g$design_rank$deficit, 1L)
     expect_match(g$diagnosis, "2 groups through Criterion")
     expect_match(g$diagnosis, "severity is confounded with Criterion")
     link_summary <- summary(g)
-    expect_identical(link_summary$rater_links, g$rater_links)
-    expect_identical(link_summary$rater_groups, g$rater_groups)
+    expect_exact(link_summary$rater_links, g$rater_links)
+    expect_exact(link_summary$rater_groups, g$rater_groups)
     expect_output(print(link_summary), "CommonToAll")
     subtitle <- plot(g)$labels$subtitle
     expect_match(subtitle, "Person 1.*Criterion 2")
     if (n) expect_match(subtitle, "Fixed abilities")
     changed <- link_check(link_assignment(TRUE), anchors)
-    expect_identical(changed$rater_links$Groups, c(1L, 1L))
-    expect_identical(changed$rater_links$CommonToAll, c(8L, 2L))
-    expect_true(changed$design_rank$full_rank)
-    expect_false(grepl("confounded", changed$diagnosis))
+    expect_exact(changed$rater_links$Groups, c(1L, 1L))
+    expect_exact(changed$rater_links$CommonToAll, c(8L, 2L))
+    expect_flag(changed$design_rank$full_rank)
+    expect_flag(grepl("confounded", changed$diagnosis), FALSE)
   }
   pcm <- link_check(d, link_fixed, model = "PCM", step_facet = "Criterion")
   expect_identical(pcm$design_rank, link_check(d, link_fixed)$design_rank)
@@ -117,13 +117,13 @@ test_that("JML with known persons distinguishes within and across criterion grou
     cts <- mfrm_contrasts(f, list(C12 = c(C1=1,C2=-1), C13 = c(C1=1,C3=-1)),
                           "Criterion")$estimates
     status <- if (exchange) "provided" else "unidentified_contrast"
-    expect_identical(r$Status, status)
-    expect_identical(cts$Status, c("provided", status))
-    expect_identical(is.finite(r$NonuniqueValue), !exchange)
-    expect_identical(is.finite(cts$NonuniqueValue), c(FALSE, !exchange))
+    expect_exact(r$Status, status)
+    expect_exact(cts$Status, c("provided", status))
+    expect_exact(is.finite(r$NonuniqueValue), !exchange)
+    expect_exact(is.finite(cts$NonuniqueValue), c(FALSE, !exchange))
     if (!exchange) {
-      expect_true(is.na(r$Estimate) && is.na(r$SE))
-      expect_identical(summary(f)$rater_links, link_check(d)$rater_links)
+      expect_flag(is.na(r$Estimate) && is.na(r$SE))
+      expect_exact(summary(f)$rater_links, link_check(d)$rater_links)
       expect_output(print(f), "groups through Criterion")
       expect_output(print(summary(f)), "groups through Criterion")
     }

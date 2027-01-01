@@ -5,10 +5,10 @@ test_that("agreement counts steps on the rubric and differences in score units",
                     Score = rubric[grades])
     a <- describe_mfrm_data(d, "Person", "Rater", "Score", rating_levels = rubric)$agreement
     ref <- interrater_agreement(d, categories = rubric, metric = "exact")
-    expect_equal(a$pairs$AdjacentCount, 2)
-    expect_equal(a$pairs$Adjacent, ref$pairwise$AdjacentAgreement)
-    expect_equal(a$summary$AdjacentAgreement, .5)
-    expect_equal(a$pairs$MAD, mean(abs(d$Score[1:4] - d$Score[5:8])))
+    expect_value(a$pairs$AdjacentCount, 2)
+    expect_value(a$pairs$Adjacent, ref$pairwise$AdjacentAgreement)
+    expect_value(a$summary$AdjacentAgreement, .5)
+    expect_value(a$pairs$MAD, mean(abs(d$Score[1:4] - d$Score[5:8])))
   }
 
   d <- data.frame(Person = rep(1:5, each = 2), Rater = c("A", "B"),
@@ -89,8 +89,8 @@ test_that("a display limit preserves pair order including zero overlap and the f
   expect_equal(full$summary$ExactAgreement, .5)
   for (n in c(1, 4, 10)) {
     top <- inspect(d, n)$agreement
-    expect_identical(top$pairs, head(full$pairs, n))
-    expect_identical(top$summary, full$summary)
+    expect_exact(top$pairs, head(full$pairs, n))
+    expect_exact(top$summary, full$summary)
   }
 })
 
@@ -100,15 +100,15 @@ test_that("selecting one metric preserves pairwise kappa and unused rubric posit
   for (w in c("quadratic", "linear", "unweighted")) {
     run <- function(m, grades = 0:7) interrater_agreement(d, categories = grades, metric = m, weights = w)
     full <- run("all")
-    expect_equal(full$pairwise$AdjacentAgreement, 4/6)
+    expect_value(full$pairwise$AdjacentAgreement, 4/6)
     for (m in c("exact", "kappa", "icc", "gwet_ac2", "krippendorff_alpha")) {
       z <- run(m)
-      expect_equal(z$pairwise, full$pairwise)
-      expect_equal(z$summary, full$summary[full$summary$Metric %in% z$summary$Metric, ])
+      expect_value(z$pairwise, full$pairwise)
+      expect_value(z$summary, full$summary[full$summary$Metric %in% z$summary$Metric, ])
     }
     wide <- run("icc", 0:800)
-    expect_equal(wide$summary, full$summary[full$summary$Metric %in% wide$summary$Metric, ])
-    expect_equal(wide$pairwise, full$pairwise)
+    expect_value(wide$summary, full$summary[full$summary$Metric %in% wide$summary$Metric, ])
+    expect_value(wide$pairwise, full$pairwise)
   }
 })
 

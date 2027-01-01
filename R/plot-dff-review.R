@@ -63,24 +63,25 @@
       .mfrm_cvd_palette(3, palette)[c(1, 2, 3, 3, 3)]
     states <- c("not_flagged", "flagged", "unavailable", "excluded", "tested")
     method <- .mfrm_dff_method_label(ov$Method)
-    p <- ggplot2::ggplot(d, ggplot2::aes(y = .data$Row)) +
-      ggplot2::geom_text(ggplot2::aes(label = .data$GrpTxt), x = cols[1], size = text_size) +
-      ggplot2::geom_text(ggplot2::aes(label = .data$MinObsTxt), x = cols[2], size = text_size) +
-      ggplot2::geom_text(ggplot2::aes(label = .data$Value), x = cols[3], size = text_size) +
-      ggplot2::geom_text(ggplot2::aes(label = .data$P), x = cols[4], size = text_size) +
+    p <- ggplot2::ggplot(d, ggplot2::aes(y = .data$Row)) + list(
+      ggplot2::geom_text(ggplot2::aes(label = .data$GrpTxt), x = cols[1], size = text_size),
+      ggplot2::geom_text(ggplot2::aes(label = .data$MinObsTxt), x = cols[2], size = text_size),
+      ggplot2::geom_text(ggplot2::aes(label = .data$Value), x = cols[3], size = text_size),
+      ggplot2::geom_text(ggplot2::aes(label = .data$P), x = cols[4], size = text_size),
       ggplot2::geom_text(ggplot2::aes(label = .data$Decision, colour = .data$Status),
-                         x = cols[5], size = text_size, fontface = "bold") +
-      ggplot2::scale_colour_manual(values = stats::setNames(colours, states)) +
+                         x = cols[5], size = text_size, fontface = "bold"),
+      ggplot2::scale_colour_manual(values = stats::setNames(colours, states)),
       ggplot2::scale_x_continuous(limits = c(0.4, 6.9), breaks = cols, labels = headers,
-                                  position = "top", expand = c(0, 0)) +
+                                  position = "top", expand = c(0, 0)),
       ggplot2::labs(y = NULL, x = sprintf("%s   |   %s (%d groups: %s; omnibus)\n%s",
-                                          method, ov$Facet, ov$GroupCount, ov$Groups, adjust)) +
-      ggplot2::theme_classic(base_size = base_size) +
+                                          method, ov$Facet, ov$GroupCount, ov$Groups, adjust)),
+      ggplot2::theme_classic(base_size = base_size),
       ggplot2::theme(legend.position = "none", axis.ticks = ggplot2::element_blank(),
         axis.line.y = ggplot2::element_blank(),
         axis.text.y = ggplot2::element_text(colour = "grey15"),
         axis.text.x.top = ggplot2::element_text(face = "bold", colour = "grey15", margin = ggplot2::margin(b = 5)),
         axis.title.x = ggplot2::element_text(size = ggplot2::rel(.88), margin = ggplot2::margin(t = 7)))
+    )
     attr(p, "mfrm_notes") <- c(sign_note, .mfrm_dff_counts(ov),
                                 unique(d$Reason[!is.na(d$Reason) & nzchar(d$Reason)]))
     return(.mfrm_plot_pages(p, seq_len(nrow(d)), per_page, page, ask, total))
@@ -202,34 +203,35 @@
   colours <- if (palette == "viridis") grDevices::hcl.colors(9, "viridis")[c(4, 1, 3, 3, 3)] else
     .mfrm_cvd_palette(3, palette)[c(1, 2, 3, 3, 3)]
   states <- c("not_flagged", "flagged", "unavailable", "excluded", "tested")
-  p <- ggplot2::ggplot(d, ggplot2::aes(y = .data$Row)) +
-    ggplot2::geom_blank(ggplot2::aes(x = 0)) +
-    (if (has_points) ggplot2::geom_vline(xintercept = 0, linetype = "dashed", colour = "grey55", linewidth = .35)) +
+  p <- ggplot2::ggplot(d, ggplot2::aes(y = .data$Row)) + list(
+    ggplot2::geom_blank(ggplot2::aes(x = 0)),
+    (if (has_points) ggplot2::geom_vline(xintercept = 0, linetype = "dashed", colour = "grey55", linewidth = .35)),
     ggplot2::geom_errorbar(ggplot2::aes(xmin = .data$Low, xmax = .data$High, colour = .data$Status),
-                           orientation = "y", width = 0, linewidth = .65, na.rm = TRUE) +
+                           orientation = "y", width = 0, linewidth = .65, na.rm = TRUE),
     ggplot2::geom_point(ggplot2::aes(x = .data$Est, shape = .data$Status, colour = .data$Status),
-                        size = 2.6, na.rm = TRUE) +
+                        size = 2.6, na.rm = TRUE),
     (if (show_matching) .mfrm_matching_layers(d, stages, span, text_size, palette) else list(
       ggplot2::geom_text(ggplot2::aes(label = .data$RefN), x = cols[1], size = text_size),
-      ggplot2::geom_text(ggplot2::aes(label = .data$FocalN), x = cols[2], size = text_size))) +
-    ggplot2::geom_text(ggplot2::aes(label = .data$Value), x = cols[4], size = text_size) +
-    ggplot2::geom_text(ggplot2::aes(label = .data$P), x = cols[5], size = text_size) +
+      ggplot2::geom_text(ggplot2::aes(label = .data$FocalN), x = cols[2], size = text_size))),
+    ggplot2::geom_text(ggplot2::aes(label = .data$Value), x = cols[4], size = text_size),
+    ggplot2::geom_text(ggplot2::aes(label = .data$P), x = cols[5], size = text_size),
     ggplot2::geom_text(ggplot2::aes(label = .data$Decision, colour = .data$Status),
-                       x = cols[6], size = text_size, fontface = "bold") +
-    ggplot2::scale_colour_manual(values = stats::setNames(colours, states)) +
-    ggplot2::scale_shape_manual(values = stats::setNames(c(16, 17, 4, 4, 16), states)) +
+                       x = cols[6], size = text_size, fontface = "bold"),
+    ggplot2::scale_colour_manual(values = stats::setNames(colours, states)),
+    ggplot2::scale_shape_manual(values = stats::setNames(c(16, 17, 4, 4, 16), states)),
     ggplot2::scale_x_continuous(limits = bounds[1] + span * c(if (show_matching) -1.77 else -.61, 2.74),
       breaks = ticks, expand = c(0, 0), sec.axis = ggplot2::dup_axis(name = NULL,
-        breaks = if (show_matching) c(stages, cols[-(1:2)]) else cols, labels = headers)) +
+        breaks = if (show_matching) c(stages, cols[-(1:2)]) else cols, labels = headers)),
     ggplot2::labs(y = NULL, x = paste(paste(method, groups, direction, sep = "   |   "),
-                                     paste(adjust, detail, sep = "   |   "), sep = "\n")) +
-    ggplot2::theme_classic(base_size = base_size) +
+                                     paste(adjust, detail, sep = "   |   "), sep = "\n")),
+    ggplot2::theme_classic(base_size = base_size),
     ggplot2::theme(legend.position = "none", axis.ticks = ggplot2::element_blank(),
       axis.line.y = ggplot2::element_blank(),
       axis.text.x.bottom = if (!has_points) ggplot2::element_blank(),
       axis.text.y = ggplot2::element_text(colour = "grey15"),
       axis.text.x.top = ggplot2::element_text(face = "bold", colour = "grey15", margin = ggplot2::margin(b = 5)),
       axis.title.x = ggplot2::element_text(size = ggplot2::rel(.88), margin = ggplot2::margin(t = 7)))
+  )
   attr(p, "mfrm_notes") <- c(sign_note, .mfrm_dff_counts(ov), .mfrm_adjustment_note(tb),
                               unique(d$Reason[!is.na(d$Reason) & nzchar(d$Reason)]))
   .mfrm_plot_pages(p, seq_len(nrow(d)), per_page, page, ask, total)

@@ -671,6 +671,67 @@ test_that("Warm scores follow a change of origin and report failed root searches
   expect_true(all(is.na(wle$theta[-1L]) & is.na(wle$se[-1L])))
 })
 
+test_that("WLE retains the larger maximum when one rating saturates early", {
+  # Two binary observations with very different discriminations.
+  a <- c(0.05, 20)
+  b <- c(0, 4)
+  result <- mfrmr:::mfrm_cpp_fast_wle(
+    1L, 2L, c(0L, 0L), c(0L, 0L), c(1, 1), -b, matrix(0, 1, 2),
+    c(0L, 0L), 0L, 1L, a, 0L
+  )
+  # Solve each branch independently using the Bernoulli information.
+  target <- function(theta, derivative = TRUE) {
+    p <- plogis(a * (theta - b))
+    info <- a^2 * p * (1 - p)
+    if (derivative) return(-sum(a * p) + sum(a * (1 - 2 * p) * info) / (2 * sum(info)))
+    sum(log1p(-p)) + 0.5 * log(sum(info))
+  }
+  left <- uniroot(target, c(-40, -5), tol = 1e-12)$root
+  right <- uniroot(target, c(3.9, 4), tol = 1e-12)$root
+  expect_gt(target(right, FALSE), target(left, FALSE))
+  expect_identical(result$status, 0L)
+  expect_equal(result$theta, right, tolerance = 1e-10)
+  p <- plogis(a * (right - b))
+  expect_equal(result$se, 1 / sqrt(sum(a^2 * p * (1 - p))), tolerance = 1e-10)
+})
+
+test_that("roundoff at the upper endpoint cannot authorize a WLE", {
+  a <- c(1, 20)
+  w <- c(1e16, 1)
+  # In the upper tail, subtracting the mean from one loses a residual
+  # that is nonnegligible once weighted. Evaluate the complement directly.
+  score <- function(theta) {
+    q <- plogis(-a * theta)
+    info <- w * a^2 * q * (1 - q)
+    sum(w * a * q) + sum(a * (2 * q - 1) * info) / (2 * sum(info))
+  }
+  center <- log(2e16 + 1)
+  expect_gt(score(center - 0.02), 0)
+  expect_lt(score(center + 0.02), 0)
+  result <- mfrmr:::mfrm_cpp_fast_wle(
+    1L, 2L, c(0L, 0L), c(1L, 1L), w, c(0, 0), matrix(0, 1, 2),
+    c(0L, 0L), 0L, 1L, a, 0L
+  )
+  expect_identical(result$status, 3L)
+  expect_true(is.na(result$theta) && is.na(result$se))
+})
+
+test_that("WLE retains a tie and switches branches on either side", {
+  # At this separation the two stationary maxima of the binary
+  # weighted likelihood agree to the solver's 1e-10 tolerance.
+  run <- function(delta) mfrmr:::mfrm_cpp_fast_wle(
+    1L, 2L, c(0L, 0L), c(0L, 0L), c(1, 1), c(0, -(119.83432622315422 + delta)),
+    matrix(0, 1, 2), c(0L, 0L), 0L, 1L, c(0.05, 20), 0L)
+  tie <- run(0)
+  left <- run(1e-7)
+  right <- run(-1e-7)
+  expect_identical(tie$status, 4L)
+  expect_true(is.na(tie$theta) && is.na(tie$se))
+  expect_identical(c(left$status, right$status), c(0L, 0L))
+  expect_equal(left$theta, -21.972245786, tolerance = 1e-8)
+  expect_equal(right$theta, 119.779062451, tolerance = 1e-8)
+})
+
 test_that("a step ladder has one owner even with multiple slope families", {
   d <- gmfrm_review_panel(n = 12L)
   fit <- function(..., model = "GMFRM", method = "MML") {

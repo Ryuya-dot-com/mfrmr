@@ -16,11 +16,11 @@ test_that("the first calibration and saved reports exclude the last zero-weight 
   legacy$planned_coverage <- plan$planned_coverage
   for (a in list(first, unserialize(serialize(legacy, NULL)))) {
     s <- summary(a)
-    expect_identical(s$connectivity$rater_linkage, attached$connectivity$rater_linkage)
-    expect_identical(s$planned_coverage, attached$planned_coverage)
-    expect_identical(s$missing_by_level, attached$missing_by_level)
-    expect_equal(s$planned_coverage$ObservedCells, 384)
-    expect_equal(s$planned_coverage$MissingExpectedCells, 1)
+    expect_exact(s$connectivity$rater_linkage, attached$connectivity$rater_linkage)
+    expect_exact(s$planned_coverage, attached$planned_coverage)
+    expect_exact(s$missing_by_level, attached$missing_by_level)
+    expect_value(s$planned_coverage$ObservedCells, 384)
+    expect_value(s$planned_coverage$MissingExpectedCells, 1)
     text_report <- render_mfrm_report(a)
     expect_match(text_report, "Person-by-Rater graph: 2 connected")
     html_report <- render_mfrm_report(a, "html")
@@ -57,11 +57,11 @@ test_that("G studies use the same codes across stages and keep separate inputs i
   grid <- ref$gtheory$d_study
   expect_true(grid$MeetsTargetG[grid$Rater == 2 & grid$Criterion == 4])
   for (w in list(steps, direct, spec, step_mfrm_gtheory(old))) {
-    expect_equal(w$fit$n_obs, 764L)
-    expect_equal(w$gtheory$n_obs, 764L)
-    expect_equal(as.data.frame(w$gtheory$d_study), as.data.frame(grid))
-    expect_equal(augment(w)$.row_id, 5:768)
-    expect_equal(sum(w$fit$encoding$row_events$Reason == "missing_code"), 4)
+    expect_value(w$fit$n_obs, 764L)
+    expect_value(w$gtheory$n_obs, 764L)
+    expect_value(as.data.frame(w$gtheory$d_study), as.data.frame(grid))
+    expect_value(augment(w)$.row_id, 5:768)
+    expect_value(sum(w$fit$encoding$row_events$Reason == "missing_code"), 4)
   }
 })
 

@@ -10,20 +10,20 @@ test_that("G and D studies follow their own scores and rows on read and update",
     saved <- unserialize(serialize(study(w), NULL))
     changed <- saved
     changed$data[[score]][rows] <- 5L - d[[score]][rows]
-    expect_identical(fitted(changed), fitted(saved))
-    expect_true(is.na(glance(changed)$g_coef) && is.na(glance(changed)$phi_coef))
+    expect_exact(fitted(changed), fitted(saved))
+    expect_flag(is.na(glance(changed)$g_coef) && is.na(glance(changed)$phi_coef))
     expect_match(summary(changed)$gtheory_reason, "step_mfrm_gtheory")
-    expect_equal(nrow(tidy(changed, "g_study")), 0L)
+    expect_value(nrow(tidy(changed, "g_study")), 0L)
     expect_null(tidy(changed, "d_study"))
     expect_error(mfrm_d_study(changed), "step_mfrm_gtheory")
     expect_null(update(changed)[["gtheory"]])
     fresh <- study(mfrm_workflow(changed$data, "Person", c("Rater", "Criterion"),
                                  "Score", fit = w$fit))
-    expect_equal(glance(study(changed))$g_coef, glance(fresh)$g_coef)
-    expect_false(isTRUE(all.equal(glance(fresh)$g_coef, glance(saved)$g_coef)))
+    expect_value(glance(study(changed))$g_coef, glance(fresh)$g_coef)
+    expect_flag(isTRUE(all.equal(glance(fresh)$g_coef, glance(saved)$g_coef)), FALSE)
     separate <- step_mfrm_gtheory(saved, g_data = d, g_scores = score)
     separate$data <- changed$data
-    expect_equal(glance(separate)$g_coef, glance(saved)$g_coef)
+    expect_value(glance(separate)$g_coef, glance(saved)$g_coef)
   }
   only <- step_mfrm_gtheory(start, g_scores = "Other")
   only$data$Other[rows] <- 5L - d$Score[rows]
@@ -71,15 +71,15 @@ test_that("input row references follow excluded records without moving calibrati
     if (legacy) x$design_basis <- NULL
     x$data <- d[-1L, ]
     obs <- augment(x)
-    expect_identical(obs$.row_id, seq_len(nrow(x$data)))
-    expect_identical(obs$.calibration_row, which(d$W > 0))
-    expect_equal(obs$Observed, x$data$Score[obs$.row_id])
+    expect_exact(obs$.row_id, seq_len(nrow(x$data)))
+    expect_exact(obs$.calibration_row, which(d$W > 0))
+    expect_value(obs$Observed, x$data$Score[obs$.row_id])
     cases <- summary(x)$unexpected_top10
     expect_gt(nrow(cases), 0L)
-    expect_equal(cases$.row_id, cases$.calibration_row - 1L)
+    expect_value(cases$.row_id, cases$.calibration_row - 1L)
     x$data <- rbind(transform(d[1:2, ], Score = NA), x$data)
-    expect_identical(augment(x)$.row_id, which(!is.na(x$data$Score)))
-    expect_equal(augment(x), augment(step_mfrm_diagnose(x)))
+    expect_exact(augment(x)$.row_id, which(!is.na(x$data$Score)))
+    expect_value(augment(x), augment(step_mfrm_diagnose(x)))
   }
 })
 
@@ -120,14 +120,14 @@ test_that("a recorded plan alone includes completely absent people in roster rev
     attached <- mfrm_workflow(data, "Person", fs, "Score", fit = w$fit,
                               expected_design = plan) |> decide()
     s <- summary(w)$decisions
-    expect_equal(s, summary(attached)$decisions)
-    expect_equal(s$TotalPersons, 48L - absent)
-    expect_equal(s$ExpectedPersons, 48L)
-    expect_equal(s$ExpectedOnlyPersons, as.integer(absent))
-    expect_identical(s$InferenceStatus, if (absent) "review_required" else "ready")
+    expect_value(s, summary(attached)$decisions)
+    expect_value(s$TotalPersons, 48L - absent)
+    expect_value(s$ExpectedPersons, 48L)
+    expect_value(s$ExpectedOnlyPersons, as.integer(absent))
+    expect_exact(s$InferenceStatus, if (absent) "review_required" else "ready")
     if (absent) expect_match(s$InferenceReason, "roster_person_mismatch")
     old <- w
     old$planned_coverage <- old$design_basis$roster <- NULL
-    expect_equal(summary(old)$decisions, s)
+    expect_value(summary(old)$decisions, s)
   }
 })

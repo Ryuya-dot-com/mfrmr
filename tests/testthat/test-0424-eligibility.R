@@ -1,18 +1,18 @@
 test_that("unconverged optimizer endpoints cannot determine pass or fail", {
   for (method in c("MML", "JML", "CML")) {
     w <- make_unconverged_decisions(method)
-    expect_false(w$fit$converged)
+    expect_flag(w$fit$converged, FALSE)
     tab <- w$diagnostics$decisions
-    expect_equal(tab$DecisionEligible, 0L)
-    expect_equal(tab$PendingCount, 48L)
-    expect_true(all(is.na(c(tab$PassCount, tab$PassRatePct, tab$CutLogit))))
+    expect_value(tab$DecisionEligible, 0L)
+    expect_value(tab$PendingCount, 48L)
+    expect_flag(all(is.na(c(tab$PassCount, tab$PassRatePct, tab$CutLogit))))
     expect_match(tab$InferenceReason, "optimizer_not_converged")
-    expect_false(grepl("cut_outside_open", tab$InferenceReason))
+    expect_flag(grepl("cut_outside_open", tab$InferenceReason), FALSE)
     # Old output could contain definite decisions even after a failed fit.
     w$diagnostics$decisions$PassCount <- 24L
-    expect_equal(summary(w)$decisions, tab)
+    expect_value(summary(w)$decisions, tab)
     p <- plot(w, "persons", draw = FALSE)
-    expect_true(all(attr(p, "person_decisions")$Decision == "Pending"))
+    expect_flag(all(attr(p, "person_decisions")$Decision == "Pending"))
     expect_match(unique(p$data$DecisionSummary), "did not converge")
     expect_error(plot(w, "cut_sensitivity", draw = FALSE), "did not converge")
   }
@@ -23,9 +23,9 @@ test_that("unconverged optimizer endpoints cannot determine pass or fail", {
       rating_min = 1, rating_max = 4, measure = list(control = list(maxit = k)),
       cut_scores = list(fair = 2.5)))
     decisions <- attr(plot(op, "persons", draw = FALSE), "person_decisions")
-    expect_identical(op$fit$converged, k == 400L)
-    expect_equal(sum(decisions$Decision == "Pending"), if (k == 1L) 48L else 0L)
-    expect_equal(op$diagnostics$decisions$PassCount, if (k == 1L) NA_integer_ else 19L)
+    expect_exact(op$fit$converged, k == 400L)
+    expect_value(sum(decisions$Decision == "Pending"), if (k == 1L) 48L else 0L)
+    expect_value(op$diagnostics$decisions$PassCount, if (k == 1L) NA_integer_ else 19L)
   }
 })
 

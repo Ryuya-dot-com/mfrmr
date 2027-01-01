@@ -4606,7 +4606,9 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
   // right derivatives at zero, including a collapsed inner grid.
   const bool interior = var_theta > 0.0 && var_t1 > 0.0;
   const bool curvature = gradient && (!interior || (has_t2 && ng2 == 1));
-  const bool unit_scores = gradient && interior && !has_t2 && !has_slopes && unit_entries;
+  // The grouped score kernel also applies within a nested leaf when all
+  // active variances are interior and no curvature terms are needed.
+  const bool unit_scores = gradient && !curvature && !has_slopes && unit_entries;
 
   // Within a fixed q, identical ordered designs, responses and weights
   // give the same block integral and individual scores.
@@ -4875,7 +4877,8 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
           // A lone first-level block already occupies the complete m grid.
           double* ll = direct ? lt_m.data() : lc_b.data();
           double* score = direct ? Stot_m.data() : S2_b.data();
-          if (!direct) {
+          const bool group_leaf = unit_scores && t2_ent[b + 1] - t2_ent[b] >= 4;
+          if (!direct && !group_leaf) {
             std::fill(lc_b.begin(), lc_b.end(), 0.0);
             if (gradient) std::fill(S2_b.begin(), S2_b.end(), 0.0);
           }
@@ -4896,7 +4899,7 @@ writable::list mfrm_cpp_hier_testlet_eval(doubles_matrix<> design_X,
                 lp[j] = cell_logp.data() + (d * k_cat + cat) * n_mr;
                 mean[j] = cell_mean.data() + d * n_mr;
               }
-              if (grouped && e == t2_ent[b]) {
+              if (e == t2_ent[b]) {
                 for (size_t m = 0; m < n_mr; ++m) {
                   ll[m] = lp[0][m] + lp[1][m] + lp[2][m] + lp[3][m];
                   score[m] = (y[0] - mean[0][m]) + (y[1] - mean[1][m]) +
