@@ -2677,12 +2677,7 @@ print.tidymfrm <- function(x, ...) {
     if (!NROW(x$diagnostics$decisions) && !is.null(fit_summary$person_intervals))
       cat("  Person intervals:", fit_summary$person_intervals$status,
           paste(fit_summary$person_intervals$reason_codes, collapse = ", "), "\n")
-    nb <- fit_summary$near_boundary
-    if (is.data.frame(nb) && nrow(nb) > 0L) {
-      cat("  Near-boundary concentration:",
-          paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
-                collapse = ", "), "\n")
-    }
+    .mfrm_print_near_boundary(fit_summary$near_boundary, indent = TRUE)
     if (!isTRUE(readiness$ready)) {
       next_cmd <- .mfrm_next_command(readiness$reason_codes, is_workflow = TRUE)
       if (!is.null(next_cmd)) cat("  Next check:", next_cmd, "\n")
@@ -2913,12 +2908,7 @@ print.summary.tidymfrm <- function(x, digits = 3L, max_rows = 12L, ...) {
                 if (nzchar(rsn)) paste0(" (", rsn, ")") else ""))
   }
   .mfrm_print_person_intervals(x[["person_intervals"]])
-  nb <- x$near_boundary
-  if (is.data.frame(nb) && nrow(nb) > 0L) {
-    cat("  Near-boundary concentration:",
-        paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
-              collapse = ", "), "\n")
-  }
+  .mfrm_print_near_boundary(x$near_boundary, indent = TRUE)
 
   facet_title <- if (identical(x$fit_basis, "posterior")) {
     "Facet Estimates (posterior-integrated MML fit):"

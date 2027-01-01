@@ -144,7 +144,7 @@ test_that("automatic refinement preserves checks across fixed and adaptive order
 test_that("a WLE pilot keeps primary scores and full diagnostics across bootstrap draws", {
   d <- load_mfrmr_data("example_core")
   facets <- c("Rater", "Criterion")
-  fit <- fit_mfrm(d, "Person", facets, "Score", person_score = "WLE")
+  fit <- make_core_wle()
   pilot <- unserialize(serialize(fit, NULL))
   a <- unique(d[d$Rater == "R01", facets])
   b <- transform(a, Rater = "R02")

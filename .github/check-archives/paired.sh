@@ -7,7 +7,7 @@ candidate=$MFRMR_CHECK_ARCHIVE
 out=validation-results/release-check
 series=validation-results/paired
 mkdir -p "$series"
-echo "6101aef1e82250c55e6c252a89e542bb2cdb5b8b2ac9901534a9eabee63ff71c  $base" | sha256sum -c -
+echo "0595bed7aab58d4724bcae4553eb4b561bb79b2e2a1a02f6d4b7e70c32743962  $base" | sha256sum -c -
 echo 'Pair,Period,Role,Exit' > "$series/order.csv"
 check_one() {
   local period=$1 role=$2 archive=$3 code=0

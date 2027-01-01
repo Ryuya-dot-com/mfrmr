@@ -25,8 +25,7 @@ classification_table <- function(fit, rating_plan = NULL, cut_scores = 0, score_
         fit$boundary_audit$near_boundary %||% .mfrm_near_boundary_elements(fit)
     }
     if (is.data.frame(nb) && nrow(nb) > 0L) {
-        nb_desc <- paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
-                         collapse = ", ")
+        nb_desc <- .mfrm_near_description(nb)
         warning("Near-boundary extreme score concentration detected for ", nb_desc,
             ". Classification pass rates and Fair(M) averages may be severely shifted by the sum-to-zero origin; run sensitivity checks.",
             call. = FALSE)

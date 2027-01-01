@@ -614,8 +614,7 @@
 .testlet_warn_near_boundary <- function(fit) {
   nb <- fit$near_boundary
   if (is.data.frame(nb) && nrow(nb) > 0L) {
-    nb_desc <- paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
-                     collapse = ", ")
+    nb_desc <- .mfrm_near_description(nb)
     warning("Near-boundary extreme score concentration detected for ", nb_desc,
         ". Although not fully separated, extreme estimates can distort the sum-to-zero origin, Fair(M), and pass rates. ",
         "Verify these ratings and consider sensitivity analysis.", call. = FALSE)
@@ -1287,6 +1286,7 @@
         .testlet_eval_objective(prep, lay, z, rules, gradient = length(free_idx) > 0L, scores = FALSE)
       }
       best <- p0
+      interior <- FALSE
       if (length(free_idx)) {
         # Use the same tail trimming as extra-start optimization. Always
         # check the constrained solution and its gradient with all nodes.
@@ -1330,6 +1330,8 @@
         pg <- max(abs(g))
         if (any(bounds) || !is.finite(pg) || pg >= 5e-4 ||
             (opt$convergence != 0L && pg >= 1e-4)) return(NULL)
+        interior <- opt$convergence == 0L && pg <= 1e-6 &&
+          all(best[var_indices] > 1e-5 & !.testlet_at_cap(best[var_indices]))
       } else {
         fit <- evaluate(best, grid)
       }
@@ -1348,7 +1350,8 @@
           if (n < 243L) next_grid[[j]] <- check[[j]] else unresolved <- TRUE
         }
       }
-      list(par = best, ll = fit$loglik, grid = next_grid, unresolved = unresolved)
+      list(par = best, ll = fit$loglik, grid = next_grid,
+           unresolved = unresolved, interior = interior)
     }
     function(val) {
       if (val == par_hat[idx_k]) return(ll_hat)
@@ -1370,6 +1373,7 @@
         failure <<- "Profile quadrature unresolved"
         return(NA_real_)
       }
+      verified_grid <<- if (point$interior) grid
       last_par <<- point$par
       # Compare the two log likelihoods on the same refined grid.
       last_value <<- (point$ll - center) + ll_hat
@@ -1383,7 +1387,7 @@
     est_k <- tb$Estimate[k]
     if (!is.finite(est_k)) next
     se_k <- tb$ModelSE[k]
-    failure <- NULL
+    failure <- verified_grid <- NULL
     prof_ll <- make_prof_fn(idx_k)
     f_root <- function(v) if (is.null(failure)) prof_ll(v) - ll_target else NA_real_
 
@@ -1402,6 +1406,7 @@
       }
       # Upper bound (step up to .testlet_variance_cap)
       step_init <- max(0.3, 2 * max(se_k, 0.15, na.rm = TRUE))
+      prev_grid <- prev_f <- NULL
       prev_v <- est_k
       hi_try <- min(.testlet_variance_cap, est_k + step_init)
       found_hi <- FALSE
@@ -1409,7 +1414,19 @@
         if (hi_try <= prev_v) break
         fh <- f_root(hi_try)
         if (is.finite(fh) && fh < 0.0) {
-          ur_hi <- tryCatch(stats::uniroot(f_root, c(prev_v, hi_try), tol = 1e-4, maxiter = 60L), error = function(e) NULL)
+          # uniroot otherwise optimizes both endpoints again from a different
+          # starting point. Reuse only fully converged interior solutions on
+          # the same verified grid, away from the likelihood tolerance.
+          ur_hi <- tryCatch({
+            if (isTRUE(object$readiness$ready) && !isTRUE(tb$AtBoundary[k]) &&
+                !is.null(prev_grid) && identical(verified_grid, prev_grid) &&
+                prev_f > 1e-4 && fh < -1e-4) {
+              stats::uniroot(f_root, c(prev_v, hi_try), f.lower = prev_f, f.upper = fh,
+                             tol = 1e-4, maxiter = 60L)
+            } else {
+              stats::uniroot(f_root, c(prev_v, hi_try), tol = 1e-4, maxiter = 60L)
+            }
+          }, error = function(e) NULL)
           if (!is.null(ur_hi)) {
             hi[k] <- ur_hi$root
             found_hi <- TRUE
@@ -1417,6 +1434,8 @@
           break
         }
         if (hi_try >= .testlet_variance_cap) break
+        prev_grid <- if (is.finite(fh)) verified_grid
+        prev_f <- fh
         prev_v <- hi_try
         hi_try <- min(.testlet_variance_cap, est_k + 2.0 * (hi_try - est_k))
       }

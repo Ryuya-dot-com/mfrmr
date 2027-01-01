@@ -90,6 +90,12 @@ test_that("viewer downloads reproduce the current CSV fit and expire on a settin
     inspections <<- inspections + 1L
     inspect(p)
   }
+  defer <- viewer_env$deferred_view
+  images <- 0L
+  viewer_env$deferred_view <- function(view) defer({
+    images <<- images + 1L
+    view
+  })
   draw <- viewer_env$figure_result
   figures <- character()
   viewer_env$figure_result <- function(value, alt, ...) {
@@ -110,7 +116,12 @@ test_that("viewer downloads reproduce the current CSV fit and expire on a settin
     expect_true(current()$info$converged)
     expect_identical(current()$info$method, "JML")
     expect_equal(current()$info$n_obs, nrow(x))
+    session$setInputs(section = "Analysis history")
+    expect_match(output$history_view$html, "Import CSV", fixed = TRUE)
+    expect_match(output$code, "category_curves", fixed = TRUE)
+    expect_identical(images, 1L)
     html <- paste(readLines(output$report, encoding = "UTF-8"), collapse = "\n")
+    expect_identical(images, 4L)
     expect_match(html, "&lt;A&amp;B&gt;", fixed = TRUE)
     expect_false(grepl("<A&B>", html, fixed = TRUE))
     replayed <- new.env(parent = baseenv())

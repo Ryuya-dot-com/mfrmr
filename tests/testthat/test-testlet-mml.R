@@ -765,3 +765,57 @@ test_that("high quadrature orders retain all positive weights and the same deriv
   expect_null(opt$person_scores_free)
   expect_equal(opt, ref[names(opt)], tolerance = 1e-10)
 })
+
+test_that("profile brackets reuse verified endpoints only on a common quadrature grid", {
+  # Quadratic likelihood with nuisance optimum beta = variance. At 90%,
+  # the upper root is between 2.2 and 3.4 and the lower limit is zero.
+  fit <- list(
+    variance_components = data.frame(
+      Component = c("PopulationMean", "PersonVariance", "TestletVariance"),
+      Estimate = c(0, 1, 0.5), ModelSE = c(NA, 0.15, NA), AtBoundary = FALSE
+    ),
+    fixed_spec = list(fixed_population_mean = TRUE, fixed_testlet1_variance = TRUE),
+    readiness = list(ready = TRUE),
+    layout = list(n_par = 4L, ng = 0L, idx_mu = 2L, idx_v1 = 3L, idx_vth = 4L),
+    parameters_free = c(1, 0, 0.5, 1),
+    eval_quadrature = c(ability = 7L, testlet1 = 7L)
+  )
+  profile <- .testlet_profile_variance_ci
+  env <- new.env(parent = environment(profile))
+  environment(profile) <- env
+  env$.testlet_rebuild_prep <- function(object) list(has_t2 = FALSE)
+  refined <- fail <- FALSE
+  lower_checks <- integer()
+  env$.testlet_eval_objective <- function(prep, lay, par, rules, ...) {
+    v <- par[4L]
+    if (fail && v > 3) stop("No finite likelihood")
+    n <- length(rules$q0$nodes)
+    # Count final checks on the testlet axis at the lower bracket endpoint.
+    if (length(rules$q1$nodes) == 15L && abs(v - 2.2) < 1e-10) {
+      lower_checks <<- c(lower_checks, n)
+    }
+    err <- if (refined && v > 3 && n == 7L) 0.01 else 0
+    list(loglik = -0.5 * ((par[1L] - v)^2 + (v - 1)^2) + err,
+         gradient_free = c(v - par[1L], 0, 0, par[1L] - 2 * v + 1))
+  }
+  ci <- profile(fit, 0.90)
+  expect_identical(lower_checks, 7L)
+  expect_identical(ci$Interval, c(FALSE, TRUE, FALSE))
+  expect_equal(ci$Lower[2], 0)
+  expect_lt(abs(ci$Upper[2] - 1 - stats::qnorm(0.95)), 1e-4)
+
+  # Refining at the upper endpoint invalidates the earlier lower endpoint.
+  lower_checks <- integer()
+  refined <- TRUE
+  expect_equal(profile(fit, 0.90), ci, tolerance = 1e-10)
+  expect_identical(lower_checks, c(7L, 15L))
+
+  fail <- TRUE
+  failed <- profile(fit, 0.90)
+  expect_identical(failed$Status[2], "Profile optimization failed")
+  expect_true(is.na(failed$Lower[2]) && is.na(failed$Upper[2]))
+  fit$readiness <- list(ready = FALSE, reason_codes = "population_assumption_linked")
+  held <- profile(fit, 0.90)
+  expect_identical(held$Status[2], "Inference withheld")
+  expect_false(any(held$Interval))
+})

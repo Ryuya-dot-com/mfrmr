@@ -18,13 +18,14 @@ grid_table <- function(x, columns = names(x), foot = NULL) {
   }
   fields <- lapply(x, function(v) {
     shown <- if (is.numeric(v) && !is.integer(v)) sprintf("%.3f", v) else as.character(v)
-    ifelse(is.na(v), "\u2014", shown)
+    shown[is.na(v)] <- "\u2014"
+    shown
   })
   for (name in intersect(c("p", "Holm p"), names(x))) {
     if (is.numeric(x[[name]])) fields[[name]][which(x[[name]] < .001)] <- "< .001"
   }
   tab <- if (requireNamespace("knitr", quietly = TRUE) && nrow(x)) {
-    shown <- as.data.frame(fields, check.names = FALSE, stringsAsFactors = FALSE)
+    shown <- list2DF(fields)
     HTML(knitr::kable(shown, format = "html", escape = TRUE, row.names = FALSE,
                       align = ifelse(vapply(x, is.numeric, logical(1)), "r", "l"),
                       col.names = columns))
@@ -192,29 +193,39 @@ comparison_view <- function(cmp) {
     tags$p(class = "muted", "The pointwise 95% interval uses the fitted covariance and assumes conditional independence. It does not adjust for multiple comparisons. Treat comparisons chosen after inspecting estimates as exploratory."))
 }
 
-# Use the same rendered image in the live session and in the offline report.
-figure_result <- function(value, alt, height = 5, width = 9) {
+# Build the R recipe immediately. Render each measurement image once on
+# display or HTML export and reuse it only within the current fit.
+deferred_view <- function(view) htmltools::tagFunction(function() view)
+
+figure_result <- function(value, alt, height = 5, width = 9, defer = FALSE) {
   warnings <- character()
-  tryCatch(withCallingHandlers({
-    out <- value
+  unavailable <- function(e) note(paste0(alt, " unavailable. ", conditionMessage(e)))
+  capture <- function(w) {
+    warnings <<- c(warnings, conditionMessage(w))
+    invokeRestart("muffleWarning")
+  }
+  render <- function(plot, text, messages) {
     image <- NULL
-    if (!is.null(out$plot)) {
+    if (!is.null(plot)) {
       path <- tempfile(fileext = ".png")
       on.exit(unlink(path))
-      ggplot2::ggsave(path, out$plot, device = grDevices::png, width = width, height = height,
+      ggplot2::ggsave(path, plot, device = grDevices::png, width = width, height = height,
                       dpi = 132, bg = "white", units = "in", limitsize = TRUE)
       image <- tags$img(class = "figure", alt = alt,
                         src = base64enc::dataURI(file = path, mime = "image/png"))
     }
+    tagList(image, if (length(text)) table_note(text), lapply(unique(c(messages, warnings)), note))
+  }
+  tryCatch(withCallingHandlers({
+    out <- value
+    plot <- out$plot
     out$plot <- NULL
-    out$view <- tagList(image, if (length(out$note)) table_note(out$note),
-                        lapply(unique(c(out$warnings, warnings)), note))
+    out$view <- if (defer) {
+      deferred_view(tryCatch(withCallingHandlers(render(plot, out$note, out$warnings), warning = capture),
+                     error = unavailable))
+    } else render(plot, out$note, out$warnings)
     out
-  }, warning = function(w) {
-    warnings <<- c(warnings, conditionMessage(w))
-    invokeRestart("muffleWarning")
-  }), error = function(e) list(view = note(paste0(alt, " unavailable. ", conditionMessage(e))),
-                              code = NULL))
+  }, warning = capture), error = function(e) list(view = unavailable(e), code = NULL))
 }
 
 count_view <- function(d) {

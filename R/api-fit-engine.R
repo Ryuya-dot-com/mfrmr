@@ -477,8 +477,7 @@
 .mfrm_warn_near_boundary <- function(fit) {
     nb <- fit$boundary_audit$near_boundary %||% .mfrm_near_boundary_elements(fit)
     if (is.data.frame(nb) && nrow(nb) > 0L) {
-        nb_desc <- paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
-                         collapse = ", ")
+        nb_desc <- .mfrm_near_description(nb)
         warning("Near-boundary extreme score concentration detected for ", nb_desc,
             ". Although not fully separated, extreme estimates can distort the sum-to-zero origin, Fair(M), and pass rates. ",
             "Verify these ratings and consider sensitivity analysis.", call. = FALSE)

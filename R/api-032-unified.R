@@ -1407,16 +1407,19 @@
   else if (identical(est_method, "MML") && enc0$pop_mode == 1L) ~ 1 else NULL
   pdata_g <- if (person_nested_group && !is.null(pop_fml)) pg_tab else NULL
 
-  base_enc <- .mfrm_encode_dataset(
-    data = d_work, person = enc0$person_col, facets = enc0$base_facets,
+  # Rebuild both designs with the same rubric, population and weights.
+  encode <- function(data, steps = NULL) .mfrm_encode_dataset(
+    data = data, person = enc0$person_col, facets = enc0$base_facets,
     score = enc0$score_col, model = enc0$model, step_facet = enc0$step_facet,
     method_in = est_method,
     rating_min = enc0$rating_min, rating_max = enc0$rating_max,
     repeated_ratings = enc0$repeated_ratings %||% "review",
     weight = enc0$weight_col, positive_facets = enc0$base_facets[enc0$facet_signs > 0],
     population_formula = pop_fml, person_data = pdata_g, person_id = enc0$person_col,
-    population_sd = if (is.null(pop_fml) || isTRUE(enc0$fix_pop_sd)) enc0$fixed_sigma %||% 1.0
+    population_sd = if (is.null(pop_fml) || isTRUE(enc0$fix_pop_sd)) enc0$fixed_sigma %||% 1.0,
+    step_constraints = steps
   )
+  base_enc <- encode(d_work)
   if (identical(est_method, "MML")) {
     # A fixed-normal source is extended to group means only for person-level
     # groups. An explicit regression retains its original constraints.
@@ -1502,7 +1505,7 @@
     reuse = reuse,
     build = function(elements) .mfrm_dff_build_split_enc(
       d_work, grp_fac, enc0, facet, all_elems, elements, obs_groups_map,
-      est_method, pop_fml, pdata_g, pop_design)
+      encode, pop_design)
   )
   list(hold = NULL, loglik = as.numeric(base_raw$loglik), readiness = base_readiness,
        orders = if (est_method == "MML") c(base_ctrl$quad_points, final_ctrl$quad_points),
@@ -1510,10 +1513,9 @@
 }
 
 .mfrm_dff_build_split_enc <- function(d_work, grp_fac, enc0, facet, all_elems,
-                                      split_elems, obs_groups_map, est_method,
-                                      pop_fml, pdata_g, pop_design) {
+                                      split_elems, obs_groups_map, encode, pop_design) {
   d_sp <- d_work
-  d_sp[[facet]] <- as.character(d_sp[[facet]])
+  levels_sp <- as.character(d_sp[[facet]])
   ids_map <- list()
   sc_list <- list()
   pool <- all_elems
@@ -1526,8 +1528,10 @@
     ids <- tail(make.unique(c(pool, paste0(el, "__G", seq_len(G_e), "__"))), G_e)
     pool <- c(pool, ids)
     ids_map[[el]] <- ids
-    is_el <- d_sp[[facet]] == el
-    for (j in seq_len(G_e)) d_sp[[facet]][is_el & grp_fac == g_el[j]] <- ids[j]
+    rows <- which(levels_sp == el)
+    group <- match(grp_fac[rows], g_el)
+    known <- !is.na(group)
+    levels_sp[rows[known]] <- ids[group[known]]
     if (share_pcm) {
       sc_list[[length(sc_list) + 1L]] <- data.frame(
         Level = rep(ids, each = K_st),
@@ -1539,17 +1543,8 @@
     }
   }
   sc_decl <- if (length(sc_list)) do.call(rbind, sc_list) else NULL
-  enc_sp <- .mfrm_encode_dataset(
-    data = d_sp, person = enc0$person_col, facets = enc0$base_facets,
-    score = enc0$score_col, model = enc0$model, step_facet = enc0$step_facet,
-    method_in = est_method,
-    rating_min = enc0$rating_min, rating_max = enc0$rating_max,
-    repeated_ratings = enc0$repeated_ratings %||% "review",
-    weight = enc0$weight_col, positive_facets = enc0$base_facets[enc0$facet_signs > 0],
-    population_formula = pop_fml, person_data = pdata_g, person_id = enc0$person_col,
-    population_sd = if (is.null(pop_fml) || isTRUE(enc0$fix_pop_sd)) enc0$fixed_sigma %||% 1.0,
-    step_constraints = sc_decl
-  )
+  d_sp[[facet]] <- levels_sp
+  enc_sp <- encode(d_sp, sc_decl)
   list(enc = pop_design(enc_sp), ids_map = ids_map)
 }
 

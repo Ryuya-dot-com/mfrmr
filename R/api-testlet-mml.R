@@ -747,12 +747,7 @@ print.mfrm_testlet <- function(x, digits = 3L, ...) {
               digits, x$loglik, digits, x$aic, digits, x$bic,
               digits, x$eap_reliability %||% NA_real_, x$converged, x$readiness$ready))
   .testlet_print_review(x$readiness, model = x$model, step_facet = x$step_facet, checks = x$checks)
-  nb <- x$near_boundary
-  if (is.data.frame(nb) && nrow(nb) > 0L) {
-    cat("  Near-boundary concentration:",
-        paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
-              collapse = ", "), "\n")
-  }
+  .mfrm_print_near_boundary(x$near_boundary, indent = TRUE)
   .testlet_print_minimum(.testlet_stages(x))
   tab <- x$variance_components
   tab$Status <- confint.mfrm_testlet(x, "variance")$Status
@@ -820,12 +815,7 @@ summary.mfrm_testlet <- function(object, level = 0.95, se_type = c("model", "san
 print.summary.mfrm_testlet <- function(x, digits = 3L, ...) {
   print(.testlet_round_df(x$overview, digits = digits), row.names = FALSE)
   .testlet_print_review(x$readiness, model = x$overview$Model[1L], step_facet = x$step_facet, checks = x$checks)
-  nb <- x$near_boundary
-  if (is.data.frame(nb) && nrow(nb) > 0L) {
-    cat("Near-boundary concentration:",
-        paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
-              collapse = ", "), "\n")
-  }
+  .mfrm_print_near_boundary(x$near_boundary)
   if (!is.null(x$error)) {
     cat(x$error, "\n")
     return(invisible(x))

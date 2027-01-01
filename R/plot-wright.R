@@ -184,8 +184,8 @@
        size = min((if (compact) 14 else 30) / max(width, 9), 85 * gap))
 }
 
-.mfrm_wright_labels <- function(p, points, y, stack, compact) {
-  if (!nrow(points)) return(p)
+.mfrm_wright_labels <- function(points, y, stack, compact) {
+  if (!nrow(points)) return(list())
   visible <- points$Logit >= y[1] & points$Logit <= y[2]
   spread <- points$Panel %in% stack
   if (length(stack)) points$Size <- 2.7
@@ -210,20 +210,22 @@
     labels$LabelY[i] <- pmax(y[1], pmin(y[2] - max(spacing), packed)) + spacing
   }
   shifted <- labels[abs(labels$LabelY - labels$Logit) > gap / 10, , drop = FALSE]
-  if (nrow(shifted)) p <- p + ggplot2::geom_segment(data = shifted, ggplot2::aes(
-    x = .data$XPos, xend = .data$XPos + .085, y = .data$Logit, yend = .data$LabelY),
-    colour = "grey65", linewidth = .3)
   mapping <- ggplot2::aes(x = .data$XPos, y = .data$Logit, colour = .data$Panel, shape = .data$Panel)
-  if (length(stack)) {
-    mapping$size <- ggplot2::aes(size = .data$Size)$size
-    p <- p + ggplot2::geom_point(mapping, data = points, stroke = 0) + ggplot2::scale_size_identity()
-  } else p <- p + ggplot2::geom_point(mapping, data = points, size = 2.7)
-  if (nrow(labels)) p <- p + ggplot2::geom_text(data = labels, ggplot2::aes(x = .data$XPos + .095, y = .data$LabelY,
+  if (length(stack)) mapping$size <- ggplot2::aes(size = .data$Size)$size
+  list(
+    if (nrow(shifted)) ggplot2::geom_segment(data = shifted, ggplot2::aes(
+      x = .data$XPos, xend = .data$XPos + .085, y = .data$Logit, yend = .data$LabelY),
+      colour = "grey65", linewidth = .3),
+    if (length(stack)) ggplot2::geom_point(mapping, data = points, stroke = 0)
+    else ggplot2::geom_point(mapping, data = points, size = 2.7),
+    if (length(stack)) ggplot2::scale_size_identity(),
+    if (nrow(labels)) ggplot2::geom_text(data = labels, ggplot2::aes(x = .data$XPos + .095, y = .data$LabelY,
       label = .data$Label), hjust = 0, size = 3, check_overlap = TRUE)
-  p
+  )
 }
 
-.mfrm_wright_dots <- function(p, persons, y, fair, fit, palette, right, plan, compact, ready) {
+.mfrm_wright_dots <- function(persons, y, fair, fit, palette, right, plan, compact, ready) {
+  layers <- list()
   notes <- "One dot per finite ability. Horizontal position separates nearby estimates."
   caption <- NULL
   bands <- fair$bands
@@ -231,13 +233,13 @@
     n <- fit$rating_max - fit$rating_min + 1L
     colours <- if (palette == "monochrome") grDevices::gray(seq(.96, .74, length.out = n)) else
       grDevices::adjustcolor(grDevices::hcl.colors(n, "viridis"), alpha.f = .17)
-    p <- p + ggplot2::geom_rect(data = bands, ggplot2::aes(ymin = .data$Bottom, ymax = .data$Top),
+    layers$bands <- ggplot2::geom_rect(data = bands, ggplot2::aes(ymin = .data$Bottom, ymax = .data$Top),
       xmin = .47, xmax = right + .055, fill = colours[match(bands$Score, .mfrm_rating_values(fit))],
       colour = NA, inherit.aes = FALSE)
-    if (nrow(bands) > 1L) p <- p + ggplot2::annotate("segment", x = .47, xend = right + .055,
+    if (nrow(bands) > 1L) layers$edges <- ggplot2::annotate("segment", x = .47, xend = right + .055,
       y = bands$Bottom[-1L], yend = bands$Bottom[-1L], colour = "grey60", linewidth = .3)
     labels <- bands[bands$Top - bands$Bottom >= .04 * diff(y), , drop = FALSE]
-    p <- p + ggplot2::geom_text(data = labels,
+    layers$scores <- ggplot2::geom_text(data = labels,
       ggplot2::aes(y = (.data$Bottom + .data$Top) / 2, label = .data$Score),
       x = .55, size = 3, colour = "grey20", fontface = "bold")
     ref <- if (!is.null(plan)) "reference plan" else if (fit$encoding$n_step_groups > 1L) "pooled mix" else "common scale"
@@ -269,7 +271,7 @@
       dots$Reference <- ref
     }
     ink <- if (palette == "monochrome") "grey15" else "#126660"
-    p <- p + ggplot2::geom_point(data = dots, ggplot2::aes(x = .data$XPos, y = .data$Logit),
+    layers$dots <- ggplot2::geom_point(data = dots, ggplot2::aes(x = .data$XPos, y = .data$Logit),
       colour = ink, size = s$size, stroke = 0)
     if (s$width > 24L) notes <- c(notes, "Dense dot rows can overlap. Use a histogram to read counts.")
   }
@@ -278,12 +280,13 @@
     sprintf("Person (%d of %d shown)", length(z), total)
   if (compact) count <- if (length(z) == total) sprintf("Person\n(n = %d)", total) else
     sprintf("Person\n(%d of %d)", length(z), total)
-  list(plot = p, notes = notes, axis_x = 1, axis_labels = count,
+  list(layers = layers, notes = notes, axis_x = 1, axis_labels = count,
        label = caption)
 }
 
-.mfrm_wright_distribution <- function(p, pt, person_display, binwidth, ruler, persons_per_star,
+.mfrm_wright_distribution <- function(pt, person_display, binwidth, ruler, persons_per_star,
                                       score, fill_scale, ink, right) {
+  layers <- list()
   stars <- person_display == "stars"
   notes <- character()
   limits <- pt
@@ -300,11 +303,12 @@
     if (!stars) {
       if (!is.null(score)) {
         tiles <- .mfrm_wright_tiles(bins, pt, score, right, span / peak)
-        p <- p + ggplot2::geom_rect(data = tiles, ggplot2::aes(ymin = .data$Lower, ymax = .data$Upper,
+        layers$tiles <- ggplot2::geom_rect(data = tiles, ggplot2::aes(ymin = .data$Lower, ymax = .data$Upper,
           xmin = .data$Left, xmax = .data$Right, fill = .data$FairAverage),
-          colour = if (peak > 40) NA else "white", linewidth = .22) + fill_scale
+          colour = if (peak > 40) NA else "white", linewidth = .22)
+        layers$fill <- fill_scale
       } else {
-        p <- p + ggplot2::geom_rect(data = bins, ggplot2::aes(ymin = .data$Lower, ymax = .data$Upper,
+        layers$bars <- ggplot2::geom_rect(data = bins, ggplot2::aes(ymin = .data$Lower, ymax = .data$Upper,
           xmin = .data$Left), xmax = right, fill = ink,
           colour = "white", linewidth = 0.3)
       }
@@ -325,7 +329,7 @@
         strrep("*", as.integer(whole))
       }
       marks$Mark <- paste0(tally, " ", rest, strrep("\u00a0", max(nchar(rest)) - nchar(rest)))
-      p <- p + ggplot2::geom_text(data = marks, ggplot2::aes(y = .data$Center, label = .data$Mark),
+      layers$marks <- ggplot2::geom_text(data = marks, ggplot2::aes(y = .data$Center, label = .data$Mark),
         x = right - .035, colour = ink, family = "mono", fontface = "bold", size = 3.6, hjust = 1)
       axis_x <- right - .2
       person_label <- sprintf("N = %d; * = %s %s; +n = remainder; bin width %s logits",
@@ -336,16 +340,16 @@
     limits <- range(den$x)
     area <- data.frame(Logit = c(den$x[1], den$x, tail(den$x, 1)), Density = c(0, den$y, 0))
     area$XPos <- right - span * area$Density / max(den$y)
-    p <- p + ggplot2::geom_polygon(data = area, ggplot2::aes(x = .data$XPos, y = .data$Logit),
+    layers$area <- ggplot2::geom_polygon(data = area, ggplot2::aes(x = .data$XPos, y = .data$Logit),
                                    fill = ink, alpha = .45)
     axis_x <- c(right, right - span)
     axis_labels <- format(signif(c(0, max(den$y)), 3))
     person_label <- sprintf("Person density (N = %d; bandwidth %s logits)", length(pt), format(signif(den$bw, 3)))
   } else if (length(pt)) {
-    p <- p + ggplot2::annotate("point", x = 1, y = pt[1L], colour = ink)
+    layers$point <- ggplot2::annotate("point", x = 1, y = pt[1L], colour = ink)
     notes <- c(notes, "Density requires distinct abilities. A point marks the common estimate.")
   }
-  list(plot = p, notes = notes, limits = limits, axis_x = axis_x, axis_labels = axis_labels, label = person_label)
+  list(layers = layers, notes = notes, limits = limits, axis_x = axis_x, axis_labels = axis_labels, label = person_label)
 }
 
 .mfrm_check_plot_dots <- function(dots, allowed, method_label) {
@@ -482,7 +486,6 @@
     if (shade) "grey75" else .mfrm_cvd_palette(1L, palette),
     rep("#303030", length(levels))
   )
-  p <- ggplot2::ggplot() + ggplot2::geom_hline(yintercept = 0, linetype = "dashed", colour = "grey65", linewidth = .35)
   right <- 1.42
   score <- fill_scale <- NULL
   if (shade && (!readiness$ready || !length(pt))) {
@@ -507,10 +510,9 @@
     span <- .92
     distribution <- .mfrm_wright_grouped_distribution(pt, group, bins, ruler$lines,
       isTRUE(density_overlay) || person_display == "density", palette, right, span, group_layout)
-    p <- p + distribution$layers
     notes <- c(notes, distribution$notes)
     panel <- list(
-      plot = p,
+      layers = distribution$layers,
       notes = character(),
       limits = c(if (!is.null(bins)) c(bins$Lower, bins$Upper), distribution$range),
       axis_x = distribution$positions,
@@ -519,7 +521,7 @@
         paste(person_group, distribution$label, sep = "  |  ") else distribution$label
     )
   } else if (!dots) {
-    panel <- .mfrm_wright_distribution(p, pt, person_display, binwidth, ruler, persons_per_star,
+    panel <- .mfrm_wright_distribution(pt, person_display, binwidth, ruler, persons_per_star,
       score, fill_scale, if (shade) "grey75" else colours[1L], right)
   }
   marked <- NULL
@@ -535,8 +537,11 @@
   if (dots && is.null(ruler$range)) y <- y + c(-1, 1) * max(.06 * diff(y), .05)
   bands <- dots && shade && length(pt) > 0L
   fair <- if (fair_average || bands) .mfrm_wright_fair_ticks(fit, y, reference_plan, readiness, bands, fair_average)
-  if (dots) panel <- .mfrm_wright_dots(p, persons, y, fair, fit, palette, right, reference_plan, compact, readiness$ready)
-  p <- panel$plot
+  if (dots) panel <- .mfrm_wright_dots(persons, y, fair, fit, palette, right, reference_plan, compact, readiness$ready)
+  # Collect layers in drawing order. A single addition avoids cloning the
+  # growing ggplot (and its scales) for every conditional layer.
+  layers <- list(ggplot2::geom_hline(yintercept = 0, linetype = "dashed", colour = "grey65", linewidth = .35),
+                 panel$layers)
   if (!is.null(panel_x_extra)) panel$label <- paste(panel$label, panel_x_extra, sep = "\n")
   notes <- c(notes, panel$notes)
   if (!is.null(ruler)) {
@@ -545,14 +550,14 @@
       stop("Choose fewer yardstick lines per logit or a narrower range.", call. = FALSE)
     ticks <- if (bounds[1] <= bounds[2]) seq(bounds[1], bounds[2]) / ruler$lines else numeric()
     edge <- if (dots) right + .055 else right
-    p <- p + ggplot2::annotate("segment", x = edge, xend = edge, y = y[1], yend = y[2],
+    layers$edge <- ggplot2::annotate("segment", x = edge, xend = edge, y = y[1], yend = y[2],
       colour = "grey45", linewidth = .35)
-    if (length(ticks)) p <- p + ggplot2::annotate("segment", x = edge, xend = edge + .055,
+    if (length(ticks)) layers$ticks <- ggplot2::annotate("segment", x = edge, xend = edge + .055,
       y = ticks, yend = ticks, colour = "grey45", linewidth = .35)
     notes <- c(notes, sprintf("Yardstick: %s rows per logit. Facet and step points retain their fitted positions.",
                               format(ruler$lines)))
     if (!is.null(ruler$range)) {
-      p <- p + ggplot2::coord_cartesian(ylim = y, expand = FALSE)
+      layers$limits <- ggplot2::coord_cartesian(ylim = y, expand = FALSE)
       window_note <- sprintf("Display window [%s, %s] logits; %d finite person estimates outside.",
         format(y[1]), format(y[2]), sum(pt < y[1] | pt > y[2]))
       notes <- c(notes, if (dots) window_note else paste(window_note, "N includes all bins."))
@@ -564,8 +569,8 @@
   stack <- compact | counts > 19L
   if (!is.null(raters)) {
     other_pts <- points[points$Panel != raters$facet, , drop = FALSE]
-    p <- .mfrm_wright_labels(p, other_pts, y, intersect(levels[stack], unique(other_pts$Panel)), compact)
-    p <- p + marked$layers
+    layers$labels <- .mfrm_wright_labels(other_pts, y, intersect(levels[stack], unique(other_pts$Panel)), compact)
+    layers$markers <- marked$layers
     r_lab <- marked$labels[marked$labels$Logit >= y[1] & marked$labels$Logit <= y[2], , drop = FALSE]
     if (nrow(r_lab)) {
       r_lab$LabelY <- r_lab$Logit
@@ -579,15 +584,15 @@
       r_lab$Anchor <- marked$x[match(r_lab$Element, marked$labels$Element)]
       shifted <- r_lab[abs(r_lab$LabelY - r_lab$Logit) > .0055 * diff(y) | r_lab$Anchor != r_lab$XPos, , drop = FALSE]
       if (nrow(shifted))
-        p <- p + ggplot2::geom_segment(data = shifted, ggplot2::aes(
+        layers$guides <- ggplot2::geom_segment(data = shifted, ggplot2::aes(
           x = .data$Anchor, xend = .data$XPos + .085, y = .data$Logit, yend = .data$LabelY),
           colour = "grey65", linewidth = .3)
-      p <- p + ggplot2::geom_text(data = r_lab, ggplot2::aes(x = .data$XPos + .095, y = .data$LabelY,
+      layers$raters <- ggplot2::geom_text(data = r_lab, ggplot2::aes(x = .data$XPos + .095, y = .data$LabelY,
         label = .data$Label), hjust = 0, size = if (is.null(distribution)) 3 else base_size * .24,
         check_overlap = TRUE)
     }
   } else {
-    p <- .mfrm_wright_labels(p, points, y, levels[stack], compact)
+    layers$labels <- .mfrm_wright_labels(points, y, levels[stack], compact)
   }
   panel_labels <- levels
   if (stars || !is.null(ruler)) {
@@ -606,17 +611,20 @@
   if (fair_average && !is.null(fair$ticks)) {
     x <- length(levels) + 2L
     ink <- if (shade || palette == "monochrome") "#373737" else "#285C62"
-    p <- p + ggplot2::annotate("segment", x = x, xend = x, y = y[1], yend = y[2],
-        colour = "grey78", linewidth = .4) +
+    layers$fair <- list(
+      ggplot2::annotate("segment", x = x, xend = x, y = y[1], yend = y[2],
+        colour = "grey78", linewidth = .4),
       ggplot2::geom_segment(data = fair$ticks, ggplot2::aes(y = .data$Logit, yend = .data$Logit),
-        x = x - .06, xend = x + .06, colour = ink, linewidth = .6) +
+        x = x - .06, xend = x + .06, colour = ink, linewidth = .6),
       ggplot2::geom_text(data = fair$ticks, ggplot2::aes(y = .data$Logit, label = format(.data$FairAverage, trim = TRUE, nsmall = 1)),
         x = x + .10, hjust = 0, fontface = "bold", colour = ink, size = 3.3)
+    )
     columns <- c(columns, x)
     panel_labels <- c(panel_labels, fair$label)
   }
   key <- distribution$legend
-  p <- p + list(
+  p <- ggplot2::ggplot() + list(
+    layers,
     ggplot2::scale_x_continuous(breaks = c(panel$axis_x, columns), position = if (dots) "top" else "bottom",
       labels = c(panel$axis_labels, panel_labels), limits = c(distribution$left %||% .4, max(1.5, columns + .7))),
     ggplot2::scale_colour_manual(values = c(stats::setNames(colours[-1], levels), key),
@@ -624,21 +632,21 @@
       guide = if (is.null(key)) "none" else ggplot2::guide_legend(ncol = min(3L, length(key)))),
     ggplot2::scale_shape_manual(values = stats::setNames(.mfrm_cvd_shapes(length(levels)), levels), guide = "none"),
     ggplot2::labs(x = if (!dots) panel$label, y = "Logits"),
-    .mfrm_gg_theme(base_size)
+    .mfrm_gg_theme(base_size),
+    ggplot2::theme(panel.grid.major.x = ggplot2::element_blank()),
+    if (!is.null(distribution) || !is.null(raters))
+      ggplot2::theme(legend.position = "bottom", legend.key.width = grid::unit(2.5, "lines")),
+    if (dots) ggplot2::labs(caption = panel$label),
+    if (dots) ggplot2::scale_y_continuous(n.breaks = 9),
+    if (dots) ggplot2::theme(axis.text.x = ggplot2::element_text(face = "bold", colour = "#303030"),
+      axis.ticks.x = ggplot2::element_blank(), plot.caption = ggplot2::element_text(hjust = 0)),
+    if (shade && !dots) ggplot2::theme(legend.justification = "left"),
+    if (shade && !readiness$ready) ggplot2::labs(caption =
+      if (compact) "Fair average colours withheld.\nReview the calibration." else
+        "Fair average colours withheld. Review the calibration.")
   )
-  p <- p + ggplot2::theme(panel.grid.major.x = ggplot2::element_blank())
-  if (!is.null(distribution) || !is.null(raters))
-    p <- p + ggplot2::theme(legend.position = "bottom",
-                            legend.key.width = grid::unit(2.5, "lines"))
   attr(p, "mfrm_wright_legend") <- c(names(key), if (!is.null(raters)) marked$keys)
   if (!is.null(raters)) attr(p, "mfrm_wright_raters") <- raters$data
-  if (dots) p <- p + ggplot2::labs(caption = panel$label) + ggplot2::scale_y_continuous(n.breaks = 9) + ggplot2::theme(
-    axis.text.x = ggplot2::element_text(face = "bold", colour = "#303030"),
-    axis.ticks.x = ggplot2::element_blank(), plot.caption = ggplot2::element_text(hjust = 0))
-  if (shade && !dots) p <- p + ggplot2::theme(legend.justification = "left")
-  if (shade && !readiness$ready) p <- p + ggplot2::labs(caption =
-    if (compact) "Fair average colours withheld.\nReview the calibration." else
-      "Fair average colours withheld. Review the calibration.")
   if (fair_average) attr(p, "mfrm_fair_average") <- fair$ticks
   if (bands) attr(p, "mfrm_fair_bands") <- fair$bands
   attr(p, "mfrm_notes") <- c(notes, fair$note, sprintf("Distribution of finite %s person estimates (%d of %d).",

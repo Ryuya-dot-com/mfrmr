@@ -446,13 +446,7 @@
     candidates <- image(c(base$CandidateLower, base$CandidateUpper))
     center <- image(rep(base$IntervalCenter, 2L))$lower
     out <- tab[c("Scenario", names(d$design_grid), "Kind", "Score")]
-    out$Reference <- as.integer(reference)
-    out$ReferenceCount <- a
-    out$ReferenceValue <- tab[[metric]][reference]
-    out$Value <- tab[[metric]]
-    out$Metric <- paste(metric, "difference")
-    out$Estimate <- out$Value - out$ReferenceValue
-    out$PointStatus <- ifelse(is.finite(out$Estimate), "Available", "Point difference unavailable")
+    out <- .mfrm_mvgt_difference_columns(out, reference, a, tab, metric)
     out$IntervalCenter <- center
     out$Lower <- bounds$lower
     out$Upper <- bounds$upper

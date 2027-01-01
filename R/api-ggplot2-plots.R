@@ -22,13 +22,20 @@
     )
 }
 
-# Build the fixed 11-point theme once per session. Never retain user settings or plots.
+# Cache only the two fixed themes used by the R and browser defaults.
+# Keep custom sizes, plot data and user settings out of the cache.
 .mfrm_gg_theme <- local({
-  default <- NULL
+  default <- viewer <- NULL
   function(base_size = 11) {
-    if (!identical(base_size, 11)) return(.mfrm_build_theme(base_size))
-    if (is.null(default)) default <<- .mfrm_build_theme(11)
-    default
+    if (identical(base_size, 11)) {
+      if (is.null(default)) default <<- .mfrm_build_theme(11)
+      return(default)
+    }
+    if (identical(base_size, 12)) {
+      if (is.null(viewer)) viewer <<- .mfrm_build_theme(12)
+      return(viewer)
+    }
+    .mfrm_build_theme(base_size)
   }
 })
 
@@ -179,6 +186,13 @@
   df$Low <- df$Estimate - .mfrm_z95 * se_use
   df$High <- df$Estimate + .mfrm_z95 * se_use
   if (!nrow(df)) return(.mfrm_empty_mnsq_plot(df, facets_df$Level, statistics))
+  reference <- list(
+    ggplot2::geom_vline(xintercept = 1.0, linetype = "solid", colour = "#999999", linewidth = 0.35),
+    ggplot2::geom_vline(xintercept = mnsq_range, linetype = "dashed", colour = "#666666", linewidth = 0.4),
+    ggplot2::geom_hline(yintercept = 0.0, linetype = "dotted", colour = "#888888", linewidth = 0.35),
+    lapply(ref_list, function(rb)
+      ggplot2::geom_vline(xintercept = rb, linetype = "dotdash", colour = "#888888", linewidth = 0.35))
+  )
 
   if (compare) {
     basis_lvls <- c("Posterior-integrated", "Plug-in")
@@ -198,16 +212,10 @@
     })
     seg_df <- do.call(rbind, Filter(Negate(is.null), seg_list))
 
-    p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$FitMnSq, y = .data$Estimate)) +
-      ggplot2::geom_vline(xintercept = 1.0, linetype = "solid", colour = "#999999", linewidth = 0.35) +
-      ggplot2::geom_vline(xintercept = mnsq_range, linetype = "dashed", colour = "#666666", linewidth = 0.4) +
-      ggplot2::geom_hline(yintercept = 0.0, linetype = "dotted", colour = "#888888", linewidth = 0.35)
-    for (rb in ref_list) {
-      p <- p + ggplot2::geom_vline(xintercept = rb, linetype = "dotdash", colour = "#888888", linewidth = 0.35)
-    }
+    segment <- NULL
     if (!is.null(seg_df) && nrow(seg_df) > 0L) {
       if (fit_statistic == "both") seg_df$Statistic <- factor(seg_df$Statistic, levels = statistics)
-      p <- p + ggplot2::geom_segment(
+      segment <- ggplot2::geom_segment(
         data = seg_df,
         ggplot2::aes(x = .data$X0, xend = .data$X1, y = .data$Estimate, yend = .data$Estimate),
         colour = "#888888", linewidth = 0.45, inherit.aes = FALSE
@@ -217,7 +225,8 @@
     # Keep the CI on its original fit basis and the label beyond both points.
     rightmost <- df[order(df$FitMnSq, decreasing = TRUE), , drop = FALSE]
     rightmost <- rightmost[!duplicated(rightmost[c("Facet", "Level", "Statistic")]), , drop = FALSE]
-    p <- p + list(
+    p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$FitMnSq, y = .data$Estimate)) + list(
+      reference, segment,
       ggplot2::geom_errorbar(
         data = label_rows,
         ggplot2::aes(ymin = .data$Low, ymax = .data$High, colour = .data$FitBasis, linetype = .data$FitBasis),
@@ -309,14 +318,8 @@
     sprintf("Mean-Square (MnSq; %s)", basis_tag)
   }
 
-  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$FitMnSq, y = .data$Estimate)) +
-    ggplot2::geom_vline(xintercept = 1.0, linetype = "solid", colour = "#999999", linewidth = 0.35) +
-    ggplot2::geom_vline(xintercept = mnsq_range, linetype = "dashed", colour = "#666666", linewidth = 0.4) +
-    ggplot2::geom_hline(yintercept = 0.0, linetype = "dotted", colour = "#888888", linewidth = 0.35)
-  for (rb in ref_list) {
-    p <- p + ggplot2::geom_vline(xintercept = rb, linetype = "dotdash", colour = "#888888", linewidth = 0.35)
-  }
-  p <- p + list(
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$FitMnSq, y = .data$Estimate)) + list(
+    reference,
     ggplot2::geom_errorbar(
       ggplot2::aes(ymin = .data$Low, ymax = .data$High, colour = .data$FitBand, linetype = .data$FitBand),
       width = 0.0, linewidth = 0.55, alpha = 0.8, na.rm = TRUE, show.legend = any(is.finite(df$Low))

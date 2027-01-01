@@ -25,13 +25,7 @@
     out$Status <- base$Status
     out$Validation <- base$Validation
     if (!is.null(reference)) {
-        out$Reference <- as.integer(reference)
-        out$ReferenceCount <- a
-        out$ReferenceValue <- tab$RelativeSEM[reference]
-        out$Value <- tab$RelativeSEM
-        out$Metric <- "RelativeSEM difference"
-        out$Estimate <- out$Value - out$ReferenceValue
-        out$PointStatus <- ifelse(is.finite(out$Estimate), "Available", "Point difference unavailable")
+        out <- .mfrm_mvgt_difference_columns(out, reference, a, tab, "RelativeSEM")
         if (base$Available)
             out$Status <- ifelse(counts == a, "Identical counts", "Exact normal-model interval")
         out$Method <- "Residual-contrast SEM difference set image"
@@ -163,13 +157,7 @@
         bounds <- t(vapply(factor, function(k) if (all(is.finite(base)))
             sort(k * base)
         else c(NA_real_, NA_real_), numeric(2)))
-        out$Reference <- as.integer(reference)
-        out$ReferenceCount <- counts[reference]
-        out$ReferenceValue <- tab[[metric]][reference]
-        out$Value <- tab[[metric]]
-        out$Metric <- paste(metric, "difference")
-        out$Estimate <- out$Value - out$ReferenceValue
-        out$PointStatus <- ifelse(is.finite(out$Estimate), "Available", "Point difference unavailable")
+        out <- .mfrm_mvgt_difference_columns(out, reference, counts[reference], tab, metric)
         out$Lower <- bounds[, 1L]
         out$Upper <- bounds[, 2L]
         out$Status <- if (all(is.finite(base)))

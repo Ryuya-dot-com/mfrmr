@@ -62,8 +62,7 @@ test_that("manual quadrature withholds only affected rows in single and batch fi
 })
 
 test_that("free calibration and primary WLE cannot mask posterior changes in auto mode", {
-  d <- load_mfrmr_data("example_core")
-  fit <- fit_mfrm(d, "Person", c("Rater", "Criterion"), "Score", person_score = "WLE")
+  fit <- make_core_wle()
   expect_true(length(fit$xi) > 0L && fit$quadrature_check$stable)
   for (name in c("EAP", "PosteriorSD")) {
     perturbed <- fit

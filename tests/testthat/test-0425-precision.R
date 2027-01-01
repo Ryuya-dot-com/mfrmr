@@ -26,7 +26,7 @@ test_that("EAP reliability uses the complete target group and verified precision
     expect_true(all(is.na(rel(x)[-1])))
     expect_true(is.na(diagnose_mfrm(x)$reliability$ModelReliability[1]))
   }
-  g <- fit(person_score = "WLE")
+  g <- make_core_wle()
   expect_true(all(is.finite(rel(g))))
   expect_false(isTRUE(all.equal(rel(g)[1], diagnose_mfrm(g)$reliability$ModelReliability[1])))
 })

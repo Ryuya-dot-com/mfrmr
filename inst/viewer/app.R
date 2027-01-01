@@ -414,12 +414,13 @@ server <- function(input, output, session) {
     levels <- freq$levels
     bars <- data.frame(Score = seq_along(levels), Ratings = freq$counts)
     marks <- unique(round(seq(1, length(levels), length.out = min(9L, length(levels)))))
-    ggplot2::ggplot(bars, ggplot2::aes(x = Score, y = Ratings)) +
-      ggplot2::geom_col(fill = "#31688e", width = .72) +
-      ggplot2::scale_x_continuous(breaks = marks, labels = as.character(levels[marks])) +
-      ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0,.09))) +
-      ggplot2::theme_classic(base_size = 12) +
+    ggplot2::ggplot(bars, ggplot2::aes(x = Score, y = Ratings)) + list(
+      ggplot2::geom_col(fill = "#31688e", width = .72),
+      ggplot2::scale_x_continuous(breaks = marks, labels = as.character(levels[marks])),
+      ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0,.09))),
+      ggplot2::theme_classic(base_size = 12),
       ggplot2::theme(axis.line = ggplot2::element_line(linewidth = .35))
+    )
   }, height = 182, alt = "Frequency of retained ratings across the declared score scale")
   output$content <- renderUI({
     x <- data()
@@ -558,7 +559,7 @@ server <- function(input, output, session) {
           context <- x[row, , drop = FALSE]
         }
         figure_result(viewer_measurement(r$fit, id, context), titles[[id]],
-                      height = if (id == "wright") 7 else 5)
+                      height = if (id == "wright") 7 else 5, defer = TRUE)
       })
     })
   }
@@ -615,9 +616,13 @@ server <- function(input, output, session) {
     record("Bias settings", paste(input$target, "by", input$context, "/ run to include"))
   })
   output$sharing <- renderUI(before_reporting(settings(), selected_comparisons(), bias(), comparison()))
-  output$history_view <- renderUI(tagList(history_view(history(), TRUE),
-    if (!is.null(result()) && !inherits(result(), "error"))
-      tags$details(tags$summary("Show R script"), verbatimTextOutput("code"))))
+  output$history_view <- renderUI({
+    r <- result()
+    req(inherits(r, "error") || isTRUE(visited[["Analysis history"]]))
+    tagList(history_view(history(), TRUE),
+      if (!is.null(r) && !inherits(r, "error"))
+        tags$details(tags$summary("Show R script"), verbatimTextOutput("code")))
+  })
   output$code <- renderText({
     req(visited[["Analysis history"]])
     current()$code

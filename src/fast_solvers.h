@@ -2255,8 +2255,9 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         const double* sc = step_cum_mat.data() + static_cast<size_t>(sg) * C;
         const double be = base_eta_obs[static_cast<size_t>(i_rep)];
         const double al = alpha_obs[static_cast<size_t>(i_rep)];
-        if (!person_scores_out && same_grid[mc.pop_grp] && same_steps[sg] &&
-            be == mc.last_offset && al == mc.last_alpha) continue;
+        const bool unchanged = same_grid[mc.pop_grp] && same_steps[sg] &&
+            be == mc.last_offset && al == mc.last_alpha;
+        if (unchanged && !person_scores_out) continue;
         mc.last_offset = be;
         mc.last_alpha = al;
         const double* g_th = grp_th_q.data() + static_cast<size_t>(mc.pop_grp) * Q;
@@ -2350,6 +2351,19 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
         const bool simple = mc.ag == 0 && mc.bg >= 1 && mc.bg <= 4 &&
             bounded_grid[mc.pop_grp] && bounded(al) && bounded(be) &&
             std::all_of(sc, sc + mc.bg + 1, bounded);
+        // A final score evaluation at the accepted point can reuse the
+        // cell table. Only the step expectations were not requested by
+        // the line search. Preserve the forward sum for each threshold.
+        if (unchanged && simple && !spec.has_custom_step_map) {
+          for (int j = 0; j < n_sc; ++j) {
+            double* ea = cell_step_ea.data() + (static_cast<size_t>(cid) * stride_sc + j) * Q;
+            for (int k = j + 1; k < mc.bg; ++k) {
+              const double* pk = cell_probs.data() + (static_cast<size_t>(cid) * C + k) * Q;
+              for (int q = 0; q < Q; ++q) ea[q] += pk[q];
+            }
+          }
+          continue;
+        }
         if (simple && mc.bg == 1) fill_cell(std::integral_constant<int, 2>{});
         else if (simple && mc.bg == 2) fill_cell(std::integral_constant<int, 3>{});
         else if (simple && mc.bg == 3) fill_cell(std::integral_constant<int, 4>{});
@@ -2608,7 +2622,12 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
           const auto& scols = smap.group_step_cols[static_cast<size_t>(sg)];
           const int n_sc = static_cast<int>(scols.size());
           if (n_sc > 0) {
-            for (int k = ag; k <= bg; ++k) {
+            // Under the default sum-to-zero constraints, the cumulative
+            // step basis is zero at both ends of the declared scale.
+            // Keep the full calculation for nonfinite or unbounded terms.
+            const int border = unit_rows && !spec.has_custom_step_map &&
+                bounded(eff_sc) && std::isfinite(total_nll) ? 1 : 0;
+            for (int k = ag + border; k <= bg - border; ++k) {
               const double* pk_row = cell_probs.data() + (static_cast<size_t>(cid) * C + k) * Q;
               double exp_nk = 0.0;
               for (int q = 0; q < Q; ++q) exp_nk += cw[q] * pk_row[q];
@@ -3157,15 +3176,19 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     }
   }
 
-  auto compute_hessian_and_scores = [&](const std::vector<double>& x_at,
-                                        std::vector<double>& g_at,
-                                        std::vector<double>& H_out,
-                                        std::vector<double>& S_person_out,
-                                        double& nll_at) {
-    nll_at = eval_mml_core(x_at, g_at, &S_person_out, &out.person_eap, &out.person_psd);
+  auto compute_hessian = [&](const std::vector<double>& x_at, std::vector<double>& H_out) {
     H_out.assign(static_cast<size_t>(dim) * dim, 0.0);
-    if (dim == 0 || !std::isfinite(nll_at)) return;
+    if (dim == 0) return;
 
+    // The finite differences can change the adaptive quadrature grid.
+    // Save the center for the posterior diagnostics and keep the center
+    // status independent of a failed perturbation.
+    const bool center_valid = adaptive_basis_valid;
+    std::vector<double> center_mode, center_scale;
+    if (ctrl.adaptive_quad) {
+      center_mode = adap_mode;
+      center_scale = adap_scale;
+    }
     const double eps = 1e-5;
     std::vector<double> xp = x_at, xm = x_at, gp, gm;
     for (int j = 0; j < dim; ++j) {
@@ -3185,10 +3208,9 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       xm[static_cast<size_t>(j)] = x_at[static_cast<size_t>(j)];
     }
     if (ctrl.adaptive_quad) {
-      // EAPs and posterior SDs were retained at x_at. Only the adaptive
-      // basis has changed in the central differences above.
-      double sigma;
-      refresh_adaptive_basis(x_at, sigma);
+      adap_mode.swap(center_mode);
+      adap_scale.swap(center_scale);
+      adaptive_basis_valid = center_valid;
     }
     for (int j = 0; j < dim; ++j) {
       for (int k = j + 1; k < dim; ++k) {
@@ -3201,7 +3223,6 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
 
   std::vector<double> g_fin, H_full, S_person;
   double nll_fin = kNaN;
-  compute_hessian_and_scores(phi, g_fin, H_full, S_person, nll_fin);
   auto max_abs_v = [](const std::vector<double>& v) {
     double m = 0.0;
     for (double val : v) {
@@ -3210,7 +3231,14 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
     }
     return m;
   };
-  for (int pol = 0; pol < 6 && total_iters < ctrl.maxit && std::isfinite(nll_fin) && max_abs_v(g_fin) > 1e-9; ++pol) {
+  for (int pol = 0; ; ++pol) {
+    nll_fin = eval_mml_core(phi, g_fin, &S_person, &out.person_eap, &out.person_psd);
+    if (!std::isfinite(nll_fin)) break;
+    const bool polish = pol < 6 && total_iters < ctrl.maxit && max_abs_v(g_fin) > 1e-9;
+    // A profile ordinate needs curvature only for a Newton direction.
+    // A full fit also needs the final information matrix for inference.
+    if (polish || !ctrl.likelihood_only) compute_hessian(phi, H_full);
+    if (!polish) break;
     std::vector<double> d_phi;
     if (!damped_spd_solve(H_full, dim, g_fin, d_phi, 0.0) &&
         !damped_spd_solve(H_full, dim, g_fin, d_phi, 1e-6)) {
@@ -3233,7 +3261,6 @@ inline void solve_mml(const FastDesignSpec& spec, const StructuralMap& smap,
       scale *= 0.5;
     }
     if (!ok) break;
-    compute_hessian_and_scores(phi, g_fin, H_full, S_person, nll_fin);
   }
 
   // A rejected location or slope can leave the posterior arrays uninitialized.

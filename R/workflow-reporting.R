@@ -1983,8 +1983,7 @@ render_mfrm_report <- function(x,
   nb <- fit_summary$near_boundary
   nb_note <- if (is.data.frame(nb) && nrow(nb) > 0L) {
     sprintf("Near-boundary concentration: %s. Extreme estimates can distort the sum-to-zero origin, Fair(M), and pass rates; verify these ratings and consider sensitivity analysis.",
-            paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
-                  collapse = ", "))
+            .mfrm_near_description(nb))
   }
   start_here <- c(.mfrm_workflow_direction(x), .tidymfrm_migration(x)$notes, cut_note, nb_note, .tidymfrm_review_note(x, readiness),
                   if (isFALSE(readiness$ready))

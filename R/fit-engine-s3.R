@@ -897,12 +897,7 @@ print.mfrm_fit <- function(x, ...) {
         paste0(" (", paste(readiness$reason_codes, collapse = ", "), ")")
     else "", "\n")
     .mfrm_print_person_intervals(.mfrm_review_person_intervals(x, readiness))
-    nb <- x$boundary_audit$near_boundary %||% .mfrm_near_boundary_elements(x)
-    if (is.data.frame(nb) && nrow(nb) > 0L) {
-        cat("  Near-boundary concentration:",
-            paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
-                  collapse = ", "), "\n")
-    }
+    .mfrm_print_near_boundary(x$boundary_audit$near_boundary %||% .mfrm_near_boundary_elements(x), indent = TRUE)
     .mfrm_print_review(readiness, x$interactions)
     if (!isTRUE(readiness$ready)) {
         next_cmd <- .mfrm_next_command(readiness$reason_codes, is_workflow = FALSE)
@@ -1227,12 +1222,7 @@ print.summary.mfrm_fit <- function(x, digits = 3L, max_rows = 12L, ...) {
         cat(strwrap(paste(first$Scope, "-", first$Meaning, first$Action), prefix = "  "), sep = "\n")
         if (nrow(guide) > 1L) cat("  All checks and suggested actions: summary(fit)$inference_guide\n")
     }
-    nb <- x$near_boundary
-    if (is.data.frame(nb) && nrow(nb) > 0L) {
-        cat("Near-boundary concentration:",
-            paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
-                  collapse = ", "), "\n")
-    }
+    .mfrm_print_near_boundary(x$near_boundary)
     if (identical(x$readiness$overall_status, "partial") && !is.null(x$local_readiness$summary)) {
         ls <- x$local_readiness$summary
         iso_txt <- if (length(ls$isolated_elements)) {

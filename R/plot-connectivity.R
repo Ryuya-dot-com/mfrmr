@@ -144,19 +144,20 @@ plot.mfrm_connectivity <- function(x, type = c("assignment", "raters", "componen
     removal <- .mfrm_common_note(.mfrm_without_common(view$edges), unit)
     if (length(removal)) note <- paste(c(note, strwrap(removal, width = 62L)), collapse = "\n")
   }
-  p <- ggplot2::ggplot(nodes)
+  edges <- width_scale <- NULL
   if (nrow(links)) {
     map <- ggplot2::aes(x = .data$X, y = .data$Y, xend = .data$Xend, yend = .data$Yend)
     if (circle) map$linewidth <- ggplot2::aes(linewidth = .data$Shared)$linewidth
-    p <- p + ggplot2::geom_segment(map, data = links, colour = "#526779", alpha = .62)
+    edges <- ggplot2::geom_segment(map, data = links, colour = "#526779", alpha = .62)
     if (circle) {
       breaks <- sort(unique(links$Shared))
       if (length(breaks) > 5L) breaks <- breaks[round(seq(1, length(breaks), length.out = 5L))]
-      p <- p + ggplot2::scale_linewidth_continuous(name = shared, breaks = breaks, range = c(.6, 2.8))
+      width_scale <- ggplot2::scale_linewidth_continuous(name = shared, breaks = breaks, range = c(.6, 2.8))
     }
   }
   colours <- .mfrm_cvd_palette(length(group_labels), palette)
-  p <- p + list(
+  p <- ggplot2::ggplot(nodes) + list(
+    edges, width_scale,
     ggplot2::geom_point(ggplot2::aes(x = .data$X, y = .data$Y,
       fill = .data$Group, shape = .data$Symbol), size = if (circle) 4.5 else 3.3,
       colour = "#23323E", stroke = .55),
@@ -169,17 +170,13 @@ plot.mfrm_connectivity <- function(x, type = c("assignment", "raters", "componen
     ggplot2::theme(legend.position = "bottom", plot.title.position = "plot",
       plot.title = ggplot2::element_text(face = "bold", margin = ggplot2::margin(b = 4)),
       plot.subtitle = ggplot2::element_text(margin = ggplot2::margin(b = 8)),
-      plot.margin = ggplot2::margin(10, 14, 10, 14), plot.background = ggplot2::element_rect(fill = "white", colour = NA))
+      plot.margin = ggplot2::margin(10, 14, 10, 14), plot.background = ggplot2::element_rect(fill = "white", colour = NA)),
+    if (any(nodes$Show)) ggplot2::geom_text(ggplot2::aes(x = .data$LabelX, y = .data$LabelY, label = .data$Label,
+      hjust = .data$Hjust), data = nodes[nodes$Show, ], size = base_size * .31, colour = "#172331"),
+    if (circle) ggplot2::coord_fixed(xlim = c(-1.48, 1.48), ylim = c(-1.25, 1.25)),
+    if (!circle) ggplot2::scale_x_continuous(limits = c(-.35, 1.35)),
+    if (!circle) ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = .055, add = .15))
   )
-  if (any(nodes$Show))
-    p <- p + ggplot2::geom_text(ggplot2::aes(x = .data$LabelX, y = .data$LabelY, label = .data$Label,
-        hjust = .data$Hjust), data = nodes[nodes$Show, ], size = base_size * .31, colour = "#172331")
-  if (circle) {
-    p <- p + ggplot2::coord_fixed(xlim = c(-1.48, 1.48), ylim = c(-1.25, 1.25))
-  } else {
-    p <- p + ggplot2::scale_x_continuous(limits = c(-.35, 1.35)) +
-      ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = .055, add = .15))
-  }
   if (!interactive) return(p)
   if (!requireNamespace("plotly", quietly = TRUE))
     stop("Install the optional 'plotly' package for interactive plots.", call. = FALSE)

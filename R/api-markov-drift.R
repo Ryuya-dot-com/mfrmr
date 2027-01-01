@@ -1016,8 +1016,7 @@ fit_mfrm_drift <- function(data, person, rater, time, score, facets = character(
 .drift_warn_near_boundary <- function(fit) {
     nb <- fit$near_boundary
     if (is.data.frame(nb) && nrow(nb) > 0L) {
-        nb_desc <- paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
-                         collapse = ", ")
+        nb_desc <- .mfrm_near_description(nb)
         warning("Near-boundary extreme score concentration detected for ", nb_desc,
             ". Although not fully separated, extreme estimates can distort the sum-to-zero origin, Fair(M), and pass rates. ",
             "Verify these ratings and consider sensitivity analysis.", call. = FALSE)
@@ -1915,12 +1914,7 @@ print.mfrm_drift <- function(x, digits = 3, ...) {
     if (length(note)) cat("  Review: ", note, "\n", sep = "")
     if (!is.null(x$checks$person_record_hold))
         cat("Person inference withheld (", x$checks$person_record_hold, ").\n", sep = "")
-    nb <- x$near_boundary
-    if (is.data.frame(nb) && nrow(nb) > 0L) {
-        cat("  Near-boundary concentration:",
-            paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
-                  collapse = ", "), "\n")
-    }
+    .mfrm_print_near_boundary(x$near_boundary, indent = TRUE)
     if (isTRUE(x$checks$PopSDAtBoundary)) {
         cat("  Review: Estimated population SD hit its numerical boundary; refit with a fixed `person_sd` or inspect score variance.\n")
     } else if (!isTRUE(x$checks$QuadratureStable)) {
@@ -2008,8 +2002,7 @@ print.summary.mfrm_drift <- function(x, digits = 3, ...) {
     nb <- x$near_boundary
     if (is.data.frame(nb) && nrow(nb) > 0L) {
         cat("Near-boundary concentration:",
-            paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount, nb$ObsCount, nb$Endpoint),
-                  collapse = ", "), "\n\n")
+            .mfrm_near_description(nb), "\n\n")
     }
     if (is.data.frame(x$population) && nrow(x$population) > 0L) {
         cat("Population Ability Distribution:\n")

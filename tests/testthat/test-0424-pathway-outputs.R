@@ -3,7 +3,7 @@ test_that("rater and pathway plots hide absolute locations when one level moves 
   fs <- c("Rater", "Criterion")
   for (endpoint in c(1L, 4L)) {
     d$Score[d$Rater == "R01"] <- endpoint
-    f <- suppressWarnings(fit_mfrm(d, "Person", fs, "Score", rating_min = 1, rating_max = 4))
+    f <- make_endpoint_fit(d, fs)
     w <- step_mfrm_diagnose(mfrm_workflow(d, "Person", fs, "Score", fit = f),
                             readiness_scope = "partial")
     expect_true(all(is.na(tidy(w, "raters")$estimate)))

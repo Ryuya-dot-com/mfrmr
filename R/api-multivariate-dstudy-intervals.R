@@ -1,3 +1,15 @@
+# Point differences can be available even when the interval is withheld.
+.mfrm_mvgt_difference_columns <- function(out, reference, count, tab, metric) {
+    out$Reference <- as.integer(reference)
+    out$ReferenceCount <- count
+    out$ReferenceValue <- tab[[metric]][reference]
+    out$Value <- tab[[metric]]
+    out$Metric <- paste(metric, "difference")
+    out$Estimate <- out$Value - out$ReferenceValue
+    out$PointStatus <- ifelse(is.finite(out$Estimate), "Available", "Point difference unavailable")
+    out
+}
+
 confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, score = NULL, composite = NULL,
     assumption, draws = 100000L, seed = 1L, reference = NULL, method = "auto", ...) {
     rlang::check_dots_empty()
@@ -166,13 +178,7 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
     if (!is.null(reference)) {
         counts <- one$future
         bounds <- .mfrm_mvgt_g_difference_range(interval, one$observed, counts, counts[reference])
-        out$Reference <- as.integer(reference)
-        out$ReferenceCount <- counts[reference]
-        out$ReferenceValue <- tab$G[reference]
-        out$Value <- tab$G
-        out$Metric <- "G difference"
-        out$Estimate <- out$Value - out$ReferenceValue
-        out$PointStatus <- ifelse(is.finite(out$Estimate), "Available", "Point difference unavailable")
+        out <- .mfrm_mvgt_difference_columns(out, reference, counts[reference], tab, "G")
         out$Lower <- bounds$lower
         out$Upper <- bounds$upper
         out$Status <- bounds$status
@@ -371,13 +377,7 @@ confint.mfrm_multivariate_d_study <- function(object, parm = "G", level = 0.95, 
         inner <- if (all(is.finite(mc_bounds)) && mc_bounds[2L] <= mc_bounds[3L])
             image(mc_bounds[c(2L, 3L)])
         else list(lower = outer$upper, upper = outer$lower)
-        out$Reference <- as.integer(reference)
-        out$ReferenceCount <- m[reference]
-        out$ReferenceValue <- tab$Phi[reference]
-        out$Value <- tab$Phi
-        out$Metric <- "Phi difference"
-        out$Estimate <- out$Value - out$ReferenceValue
-        out$PointStatus <- ifelse(is.finite(out$Estimate), "Available", "Point difference unavailable")
+        out <- .mfrm_mvgt_difference_columns(out, reference, m[reference], tab, "Phi")
         out$Lower <- mapped$lower
         out$Upper <- mapped$upper
         out$Status <- mapped$status

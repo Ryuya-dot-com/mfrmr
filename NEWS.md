@@ -2,6 +2,15 @@
 
 Unreleased.
 
+- The viewer prepares R code without drawing unrequested figures. HTML
+  reports still render every figure.
+- Testlet profile intervals reuse converged interior endpoints on a
+  common verified quadrature grid. Boundary fits and changes in the
+  integration grid still require a fresh evaluation.
+- Group comparisons assign split levels in a single pass per element.
+  MML uses the last accepted cell probabilities when computing scores
+  on an unchanged fixed grid.
+
 - Rating simulation uses a running category probability to reduce memory
   use. Fixed and adaptive quadrature reuse calculations within a fit.
   One-level testlet models accumulate scores as node weights are formed.

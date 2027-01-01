@@ -578,6 +578,18 @@
   loc
 }
 
+.mfrm_near_description <- function(nb) {
+  paste(sprintf("%s:%s (%d/%d %s)", nb$Facet, nb$Level, nb$ExtremeCount,
+                nb$ObsCount, nb$Endpoint), collapse = ", ")
+}
+
+.mfrm_print_near_boundary <- function(nb, indent = FALSE) {
+  if (is.data.frame(nb) && nrow(nb) > 0L) {
+    label <- if (indent) "  Near-boundary concentration:" else "Near-boundary concentration:"
+    cat(label, .mfrm_near_description(nb), "\n")
+  }
+}
+
 # Detect active, unanchored base facet levels whose retained ratings are nearly
 # all at a single rubric endpoint (e.g., 191/192 minimum scores). Such near-
 # boundary concentration escapes structural LP separation checks yet can distort

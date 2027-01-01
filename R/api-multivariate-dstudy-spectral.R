@@ -139,13 +139,7 @@
     }
     if (!is.null(reference)) {
         bounds <- .mfrm_mvgt_count_difference_range(pivot$log_bounds, counts, counts[reference], pivot$status)
-        out$Reference <- as.integer(reference)
-        out$ReferenceCount <- counts[reference]
-        out$ReferenceValue <- tab$G[reference]
-        out$Value <- tab$G
-        out$Metric <- "G difference"
-        out$Estimate <- out$Value - out$ReferenceValue
-        out$PointStatus <- ifelse(is.finite(out$Estimate), "Available", "Point difference unavailable")
+        out <- .mfrm_mvgt_difference_columns(out, reference, counts[reference], tab, "G")
         out$Lower <- bounds$lower
         out$Upper <- bounds$upper
         out$Status <- bounds$status

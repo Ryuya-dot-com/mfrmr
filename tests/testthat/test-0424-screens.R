@@ -78,7 +78,7 @@ test_that("both fit rules respect the local readiness mask in raters and plots",
   d <- load_mfrmr_data("example_core")
   d$Score[d$Rater == "R01"] <- 4L
   fs <- c("Rater", "Criterion")
-  f <- suppressWarnings(fit_mfrm(d, "Person", fs, "Score", rating_min = 1, rating_max = 4))
+  f <- make_endpoint_fit(d, fs)
   base <- mfrm_workflow(d, "Person", fs, "Score", fit = f)
   strict <- step_mfrm_diagnose(base)
   expect_true(all(is.na(strict$diagnostics$fit_rules$Flagged)))

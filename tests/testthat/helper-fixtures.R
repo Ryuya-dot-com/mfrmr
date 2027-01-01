@@ -138,6 +138,25 @@ make_core_mml <- function() {
   .mfrmr_test_cache$core_mml
 }
 
+make_core_wle <- function() {
+  if (is.null(.mfrmr_test_cache$core_wle)) {
+    .mfrmr_test_cache$core_wle <- fit_mfrm(load_mfrmr_data("example_core"),
+      "Person", c("Rater", "Criterion"), "Score", person_score = "WLE")
+  }
+  .mfrmr_test_cache$core_wle
+}
+
+# Only the display fixtures use this calibration. Refit if the data change.
+make_endpoint_fit <- function(d, fs) {
+  key <- if (all(d$Score[d$Rater == "R01"] == 4L)) "upper" else "lower"
+  previous <- .mfrmr_test_cache[[key]]
+  if (!identical(previous$data, d) || !identical(previous$facets, fs)) {
+    fit <- suppressWarnings(fit_mfrm(d, "Person", fs, "Score", rating_min = 1, rating_max = 4))
+    .mfrmr_test_cache[[key]] <- list(data = d, facets = fs, fit = fit)
+  }
+  .mfrmr_test_cache[[key]]$fit
+}
+
 make_unconverged_mml <- function() {
   if (is.null(.mfrmr_test_cache$unconverged_mml)) {
     .mfrmr_test_cache$unconverged_mml <- suppressWarnings(fit_mfrm(
