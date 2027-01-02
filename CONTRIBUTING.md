@@ -50,18 +50,22 @@ examples explicitly when their model or dependencies change.
 
 ## Test suites
 
-`tests/testthat.R` selects representative live calculations, S3 contracts,
-inference guards and reporting tests for CRAN. `NOT_CRAN=true` runs every
-package test, including independent numerical checks, repeated refits and
-full Word output. The Ubuntu release CI cell runs the full suite on pull
-requests and pushes to the branches listed in the check workflow. Other
-cells run the CRAN selection.
+`R CMD check` runs live model fits, independent numerical comparisons,
+inference guards, viewer checks and reporting tests. On platforms running
+this selection, CI also requires the integration files on the same checked
+installation. They cover additional refits, end-to-end workflows and output
+formats. Both selections use `NOT_CRAN=false`. Report the package check and
+the additional run separately when comparing times across releases.
 
-After installing the current source, run either suite with saved per-test
+The Ubuntu release cell uses `NOT_CRAN=true` for all package tests, including
+the two selections, historical regressions and full Word output.
+
+After installing the current source, run each selection with saved per-test
 results and timings:
 
 ```sh
 Rscript scripts/run-regression.R . cran /tmp/mfrmr-cran-tests
+Rscript scripts/run-regression.R . integration /tmp/mfrmr-integration-tests
 Rscript scripts/run-regression.R . all /tmp/mfrmr-all-tests
 ```
 

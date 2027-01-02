@@ -61,10 +61,10 @@ jobs:
           # This branch tests one source archive on every platform.
           paths=(. ':(exclude).github' ':(exclude).gitignore')
           source_id=$(git ls-files --stage -z -- "${paths[@]}" | git hash-object --stdin)
-          test "$source_id" = 0e645b9acfe12c30b0dd8e4216819f24ca504960
+          test "$source_id" = 89f1b456ad8a7747efcd217c91a9021463114ed0
           git diff --quiet HEAD -- "${paths[@]}"
           archive=.github/check-archives/mfrmr_0.4.27.tar.gz
-          expected=9cb7e4d2deb6143c7c915eab8e2d859b7b9fca00f5563ac9572d8be449e38aec
+          expected=271fd350b35a9b598b3dc2ae025920419dc543543c37208af35ef79bdb3c8988
           if command -v sha256sum >/dev/null; then
             echo "$expected  $archive" | sha256sum -c -
           else
@@ -295,6 +295,17 @@ jobs:
               "$dir/check/mfrmr.Rcheck" "$dir"/mfrmr_*.tar.gz "$out/profile" "$scratch"
           done
 
+      - name: Run integration tests on the checked installation
+        if: ${{ !inputs.manual-only && !inputs.full }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=validation-results/release-check
+          Rscript --vanilla scripts/check-integration.R "$root"
+          if [[ "${{ inputs.pair }}" != "0" ]]; then
+            Rscript --vanilla scripts/check-integration.R "$root/paired/3"
+          fi
+
       - name: Upload check results
         if: always()
         uses: actions/upload-artifact@v4
@@ -313,6 +324,7 @@ jobs:
             validation-results/release-check/dependency-versions.csv
             validation-results/release-check/session-info.txt
             validation-results/release-check/portability
+            validation-results/release-check/integration
             validation-results/release-check/manual-diagnostic
             validation-results/release-check/machine.json
             validation-results/release-check/file-times/*.csv
@@ -364,7 +376,7 @@ jobs:
           for (i in 1:4) {
             path <- if (i == match("candidate", roles)) root else file.path(series, i)
             old <- runs$Role[i] == "baseline"
-            id <- if (old) "0595bed7aab58d4724bcae4553eb4b561bb79b2e2a1a02f6d4b7e70c32743962" else Sys.getenv("EXPECTED_ARCHIVE_SHA256")
+            id <- if (old) "9cb7e4d2deb6143c7c915eab8e2d859b7b9fca00f5563ac9572d8be449e38aec" else Sys.getenv("EXPECTED_ARCHIVE_SHA256")
             r <- readRDS(file.path(path, "release-check-receipt.rds"))
             t <- readRDS(file.path(path, "check-timing.rds"))
             stopifnot(r$SourceTarballSHA256 == id, t$TarballSHA256 == id,

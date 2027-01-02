@@ -135,15 +135,24 @@
   names(trimmed) <- ids
   for (id in ids) {
     raw <- data[[id]]
+    # Plain integers and logicals have no whitespace or blank labels.
+    if (!is.object(raw) && is.null(dim(raw)) && (is.integer(raw) || is.logical(raw))) next
     original <- .mfrm_id_labels(raw, paste0("`", id, "`"))
+    if (is.double(raw) && (!is.object(raw) || identical(class(raw), "AsIs"))) {
+      # Numeric keys have already passed the round-trip check.
+      data[[id]] <- original
+      next
+    }
+    # Check repeated printable ASCII keys once. Other labels still go
+    # through trimws() with their original ordering, encodings and classes.
+    if (is.character(original) && !is.object(original) &&
+        !any(grepl("^$|[^!-~]", unique(original), perl = TRUE, useBytes = TRUE))) next
     label <- trimws(original)
     blank <- which(!is.na(label) & !nzchar(label))
     if (length(blank)) stop("Blank ", id, " ID at row ", blank[1L],
                             ". Supply nonmissing, nonblank labels.", call. = FALSE)
     trimmed[id] <- sum(label != original, na.rm = TRUE)
-    if (is.double(raw) && (!is.object(raw) || identical(class(raw), "AsIs"))) {
-      data[[id]] <- label
-    } else if (trimmed[id]) {
+    if (trimmed[id]) {
       if (is.factor(raw)) {
         levels(raw) <- trimws(levels(raw))
         data[[id]] <- raw

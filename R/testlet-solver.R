@@ -29,6 +29,12 @@
 }
 
 .testlet_eval_objective <- function(prep, lay, par, rules, gradient = TRUE, scores = TRUE) {
+  value <- .testlet_kernel(prep, lay, par, rules, gradient)
+  if (!gradient) return(value$raw)
+  .testlet_project(prep, lay, value, scores)
+}
+
+.testlet_kernel <- function(prep, lay, par, rules, gradient) {
   beta <- if (lay$nb > 0L) par[lay$idx_beta] else numeric(0)
   if (lay$ns_free_per_g > 0L) {
     psi_mat <- matrix(par[lay$idx_psi], nrow = lay$ns_free_per_g, ncol = prep$n_step_groups)
@@ -57,7 +63,11 @@
     prep$csr$entry_design, prep$csr$entry_cat, prep$csr$entry_weight,
     gradient
   )
-  if (!gradient) return(raw)
+  list(raw = raw, step_mat = step_mat)
+}
+
+.testlet_project <- function(prep, lay, value, scores) {
+  raw <- value$raw
 
   # Map raw step gradients (n_sg * K) onto free centered step basis (n_sg * (K - 1))
   P <- length(prep$persons)
@@ -94,8 +104,36 @@
   raw$gradient_free <- g_free
   if (!scores) return(raw[c("loglik", "gradient_free", "person_eap", "person_psd")])
   raw$person_scores_free <- ps_free
-  raw$step_mat <- step_mat
+  raw$step_mat <- value$step_mat
   raw
+}
+
+# A final optimization point can recur during verification. A check on one
+# axis may then start refinement on that same grid. Retain at most four grids
+# at the current point, within one fit. Project person scores only on demand.
+.testlet_grid_evaluator <- function(prep, lay) {
+  force(prep)
+  force(lay)
+  point <- NULL
+  grids <- values <- list()
+  function(par, rules, scores = TRUE) {
+    if (!identical(point, par, num.eq = FALSE)) {
+      point <<- par
+      grids <<- values <<- list()
+    } else {
+      for (i in seq_along(grids))
+        if (identical(grids[[i]], rules, num.eq = FALSE))
+          return(.testlet_project(prep, lay, values[[i]], scores))
+    }
+    value <- .testlet_kernel(prep, lay, par, rules, TRUE)
+    i <- length(grids) + 1L
+    # Limit retained score matrices to 400,000 doubles in total.
+    if (i <= 4L && length(value$raw$person_scores) <= 1e5) {
+      grids[[i]] <<- rules
+      values[[i]] <<- value
+    }
+    .testlet_project(prep, lay, value, scores)
+  }
 }
 
 # Validate shared controls outside the batch error handler. A bad constraint
@@ -139,6 +177,7 @@
   lower_all[var_indices] <- 0.0
   upper_all[var_indices] <- .testlet_variance_cap
 
+  evaluate <- .testlet_grid_evaluator(prep, lay)
   run_stage <- function(start_par, f_mu = fix_mu, f_v1 = fix_v1, f_v2 = fix_v2, f_vp = fix_vp,
                         grid = rules, log_variance = FALSE) {
     fixed_idx <- integer(0)
@@ -149,7 +188,7 @@
     if (!is.null(f_vp)) { p0[lay$idx_vth] <- f_vp; fixed_idx <- c(fixed_idx, lay$idx_vth) }
     free <- setdiff(seq_len(lay$n_par), fixed_idx)
     if (!length(free)) {
-      ev <- .testlet_eval_objective(prep, lay, p0, grid, gradient = TRUE)
+      ev <- evaluate(p0, grid)
       return(list(par = p0, value = -ev$loglik, convergence = 0L, iterations = 0L))
     }
     # Scale broad starts so that large variances can move with the locations.
@@ -165,7 +204,7 @@
     last_ev <- NULL
     eval_cached <- function(x) {
       if (!identical(last_x, x)) {
-        last_ev <<- .testlet_eval_objective(prep, lay, expand_p(x), grid, scores = FALSE)
+        last_ev <<- evaluate(expand_p(x), grid, scores = FALSE)
         last_x <<- x + 0.0
       }
       last_ev
@@ -269,7 +308,7 @@
       }
     }
 
-    ev_low <- .testlet_eval_objective(prep, lay, par, rules, gradient = TRUE)
+    ev_low <- evaluate(par, rules)
     if (isTRUE(verify_quadrature)) {
       active_grad_idx <- function(p_vec) {
         fx <- c(
@@ -304,7 +343,7 @@
         grad_tol <- if (length(restarted)) 1e-6 else 1e-4
         ag <- active_grad_idx(par)
         check_axis <- function(r_test) {
-          ev_t <- .testlet_eval_objective(prep, lay, par, r_test, scores = FALSE)
+          ev_t <- evaluate(par, r_test, scores = FALSE)
           ld <- abs(ev_t$loglik - ev_low$loglik)
           gd <- if (length(ag)) max(abs(ev_t$gradient_free[ag] - ev_low$gradient_free[ag])) else 0.0
           md <- max(abs(ev_t$person_eap - ev_low$person_eap), abs(ev_t$person_psd - ev_low$person_psd))
@@ -338,7 +377,7 @@
           )
           best <- pol_hi
           par <- best$par
-          ev_low <- .testlet_eval_objective(prep, lay, par, rules, gradient = TRUE)
+          ev_low <- evaluate(par, rules)
         } else {
           # Refinement holds zero variances at the boundary. Reopen a free
           # component if its score on the refined grid fails the same
@@ -364,7 +403,7 @@
               }
               best <- reopened
               par <- best$par
-              ev_low <- .testlet_eval_objective(prep, lay, par, rules, gradient = TRUE)
+              ev_low <- evaluate(par, rules)
               next
             }
           }

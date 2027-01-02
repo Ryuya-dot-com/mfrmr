@@ -394,8 +394,11 @@
     # An empty screen depends only on the fixed design and ratings. When
     # there are hits, refresh their estimates and SEs at the current order.
     previous <- out$boundary_audit$near_boundary
-    if (!refinement || !is.data.frame(previous) || nrow(previous) > 0L)
-        out$boundary_audit$near_boundary <- .mfrm_near_boundary_elements(out)
+    counts <- NULL
+    if (!refinement || !is.data.frame(previous) || nrow(previous) > 0L) {
+        counts <- .mfrm_endpoint_counts(enc, out$facets)
+        out$boundary_audit$near_boundary <- .mfrm_near_boundary_elements(out, counts)
+    }
     if (identical(method_label, "MML")) {
         out["population_location_rank"] <- list(
             if (!is.null(cached_audits) && "population_location_rank" %in% names(cached_audits)) {
@@ -411,17 +414,17 @@
         .mfrm_conditional_location_rank(out)
     }
     if (defer_inference) return(out)
-    .mfrm_finish_result(out, raw, refinement)
+    .mfrm_finish_result(out, raw, refinement, counts)
 }
 
-.mfrm_finish_result <- function(out, raw, refinement) {
+.mfrm_finish_result <- function(out, raw, refinement, counts = NULL) {
     enc <- out$encoding
     method_label <- out$method
     ctrl_list <- out$control
     bias_df <- out$local_bias
     if (identical(method_label, "MML"))
         out$population <- c(out$population, .mfrm_zero_sd_loglik(out))
-    out$readiness <- .mfrm_readiness(out)
+    out$readiness <- .mfrm_readiness(out, counts)
     out$local_readiness <- out$readiness$local
     if (!is.null(out$local_readiness$facets) && nrow(out$local_readiness$facets) == nrow(out$facets)) {
         out$facets$ElementStatus <- out$local_readiness$facets$ElementStatus

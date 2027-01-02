@@ -1,9 +1,14 @@
 # Run against an installed copy of the same package sources.
-# Rscript scripts/run-regression.R SOURCE cran|all|inventory OUTPUT
+# Rscript scripts/run-regression.R SOURCE cran|integration|all|inventory OUTPUT
 args <- commandArgs(TRUE)
-if (length(args) != 3L || !args[2L] %in% c("cran", "all", "inventory"))
-  stop("Usage: Rscript run-regression.R SOURCE cran|all|inventory OUTPUT")
+if (length(args) != 3L || !args[2L] %in% c("cran", "integration", "all", "inventory"))
+  stop("Usage: Rscript run-regression.R SOURCE cran|integration|all|inventory OUTPUT")
 source_dir <- normalizePath(args[1L], winslash = "/", mustWork = TRUE)
+tested <- Sys.getenv("MFRMR_TEST_LIBRARY")
+if (nzchar(tested)) {
+  stopifnot(identical(normalizePath(find.package("mfrmr")),
+                      normalizePath(file.path(tested, "mfrmr"), mustWork = TRUE)))
+}
 inventory <- args[2L] == "inventory"
 mode <- if (inventory) "cran" else args[2L]
 dir.create(args[3L], recursive = TRUE, showWarnings = FALSE)
@@ -12,17 +17,22 @@ selection <- new.env(parent = baseenv())
 for (expr in parse(file.path(source_dir, "tests", "testthat.R"))) {
   if (is.call(expr) && identical(expr[[1L]], as.name("<-")) &&
       as.character(expr[[2L]]) %in%
-        "cran_light_tests")
+        c("cran_light_tests", "integration_tests"))
     eval(expr, selection)
 }
-stopifnot(length(selection$cran_light_tests) > 0L)
-selected <- if (mode == "cran") selection$cran_light_tests else NULL
-if (!is.null(selected)) {
-  stopifnot(!anyDuplicated(selected), all(file.exists(file.path(source_dir,
-    "tests", "testthat", paste0("test-", selected, ".R")))))
-}
+# Both selections use the routine NOT_CRAN=false branches. Run the
+# additional files in their own process against the checked installation.
+routine <- selection$cran_light_tests
+integration <- selection$integration_tests
+combined <- c(routine, integration)
+stopifnot(length(routine) > 0L, !anyDuplicated(combined),
+          all(grepl("^[a-z0-9-]+$", combined)),
+          all(file.exists(file.path(source_dir, "tests", "testthat", paste0("test-", combined, ".R")))))
+if (mode == "integration" && !length(integration))
+  stop("No integration cases are registered in these sources.")
+selected <- switch(mode, cran = routine, integration = integration, all = NULL)
 filter <- if (is.null(selected)) NULL else paste0("^(", paste(selected, collapse="|"), ")$")
-Sys.setenv(NOT_CRAN = if (mode == "cran") "false" else "true",
+Sys.setenv(NOT_CRAN = if (mode == "all") "true" else "false",
   TESTTHAT_PARALLEL = if (mode == "cran") "false" else "true",
   TESTTHAT_CPUS = if (mode == "cran") "1" else "2",
   OMP_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1", MKL_NUM_THREADS = "1")
@@ -73,6 +83,8 @@ writeLines(c(capture.output(print(counts)), paste("Elapsed seconds:", elapsed),
   capture.output(sessionInfo())), file.path(output, paste0(args[2L], "-session.txt")))
 if (any(tab$failed > 0L | tab$error)) quit(status = 1L)
 
+if (!is.null(selected) && !setequal(unique(tab$file), paste0("test-", selected, ".R")))
+  stop("Registered files and files in the test result do not match.")
 if (inventory) {
   if (anyDuplicated(tab$test)) stop("Case names must be unique for the call inventory.")
   completed <- tab$test[!tab$skipped & tab$passed > 0L]

@@ -590,11 +590,50 @@
   }
 }
 
+# The two endpoint screens in a newly fitted model use the same ratings.
+# Keep counts local to that calculation. On rereading a fit, use its current
+# weights and category limits, even if they changed since calibration.
+.mfrm_endpoint_counts <- function(enc, ft, local = FALSE) {
+  pos <- which(is.finite(enc$weight) & enc$weight > 0)
+  step <- enc$step_group0[pos] + 1L
+  low <- enc$score0[pos] == enc$step_cat_min[step]
+  high <- enc$score0[pos] == enc$step_cat_max[step]
+  # Local-only checks may also see a legacy fit with missing scores.
+  # In that case count exceptions to an endpoint as in the original audit.
+  if (local) {
+    low <- !low
+    high <- !high
+  }
+  n <- NROW(ft)
+  fixed <- if (n) .mfrm_fixed_facet_rows(enc, ft) else logical()
+  total <- minimum <- maximum <- integer(n)
+  mapped <- logical(n)
+  if (n) for (fnm in enc$base_facets) {
+    f <- match(fnm, enc$facets)
+    if (is.na(f)) next
+    i <- which(ft$Facet == fnm)
+    if (!length(i)) next
+    level <- match(ft$Level[i], enc$facet_levels[[f]])
+    observed <- enc$facet_mat0[pos, f] + 1L
+    k <- if (local) enc$facet_n_levels[f] else length(enc$facet_levels[[f]])
+    mapped[i] <- TRUE
+    total[i] <- tabulate(observed, k)[level]
+    minimum[i] <- tabulate(observed[low], k)[level]
+    maximum[i] <- tabulate(observed[high], k)[level]
+  }
+  if (local) {
+    minimum <- total - minimum
+    maximum <- total - maximum
+  }
+  list(pos = pos, fixed = !is.na(fixed) & fixed, total = total, low = minimum, high = maximum,
+       unobserved = mapped & (is.na(total) | total == 0L))
+}
+
 # Detect active, unanchored base facet levels whose retained ratings are nearly
 # all at a single rubric endpoint (e.g., 191/192 minimum scores). Such near-
 # boundary concentration escapes structural LP separation checks yet can distort
 # the sum-to-zero origin, Fair(M), and pass rates dramatically.
-.mfrm_near_boundary_elements <- function(fit) {
+.mfrm_near_boundary_elements <- function(fit, counts = NULL) {
   empty <- list2DF(list(
     Facet = character(), Level = character(), ObsCount = integer(),
     ExtremeCount = integer(), ExtremeShare = numeric(), Endpoint = character(),
@@ -603,46 +642,24 @@
   enc <- fit$encoding
   ft <- fit$facets
   if (is.null(enc) || !is.data.frame(ft) || nrow(ft) == 0L) return(empty)
-  pos <- which(is.finite(enc$weight) & enc$weight > 0)
-  if (!length(pos)) return(empty)
-  min_cat <- enc$step_cat_min[enc$step_group0[pos] + 1L]
-  max_cat <- enc$step_cat_max[enc$step_group0[pos] + 1L]
-  at_min <- enc$score0[pos] == min_cat
-  at_max <- enc$score0[pos] == max_cat
-  fixed_rows <- .mfrm_fixed_facet_rows(enc, ft)
-  fixed_rows <- !is.na(fixed_rows) & fixed_rows
-  hits <- list()
-  for (fnm in enc$base_facets) {
-    f <- match(fnm, enc$facets)
-    if (is.na(f) || isTRUE(enc$facet_dummy[f] == 1L)) next
-    idx_f <- which(ft$Facet == fnm)
-    if (!length(idx_f)) next
-    f_obs <- enc$facet_mat0[pos, f] + 1L
-    lvl_pos <- match(ft$Level[idx_f], enc$facet_levels[[f]])
-    # Count endpoints in one pass per facet, including levels with no hits.
-    n <- length(enc$facet_levels[[f]])
-    total <- tabulate(f_obs, n)[lvl_pos]
-    low <- tabulate(f_obs[at_min], n)[lvl_pos]
-    high <- tabulate(f_obs[at_max], n)[lvl_pos]
-    extreme <- pmax.int(low, high)
-    keep <- which(!fixed_rows[idx_f] & total >= 10L & extreme < total &
-                  extreme / total >= 0.95 & total - extreme <= pmax.int(2L, floor(0.02 * total)))
-    for (k in keep) {
-      ii <- idx_f[k]
-      hits[[length(hits) + 1L]] <- data.frame(
-        Facet = fnm,
-        Level = as.character(ft$Level[ii]),
-        ObsCount = as.integer(total[k]),
-        ExtremeCount = as.integer(extreme[k]),
-        ExtremeShare = extreme[k] / total[k],
-        Endpoint = if (low[k] >= high[k]) "minimum" else "maximum",
-        Estimate = as.numeric(ft$Estimate[ii]),
-        ModelSE = as.numeric(ft$ModelSE[ii]),
-        stringsAsFactors = FALSE
-      )
-    }
+  if (is.null(counts)) {
+    if (!any(is.finite(enc$weight) & enc$weight > 0)) return(empty)
+    counts <- .mfrm_endpoint_counts(enc, ft)
   }
-  if (!length(hits)) empty else do.call(rbind, hits)
+  total <- counts$total
+  extreme <- pmax.int(counts$low, counts$high)
+  keep <- which(!counts$fixed & total >= 10L & extreme < total &
+                extreme / total >= 0.95 & total - extreme <= pmax.int(2L, floor(0.02 * total)))
+  if (!length(keep)) return(empty)
+  # Preserve the declared facet order when a saved table has been sorted.
+  keep <- keep[order(match(ft$Facet[keep], enc$base_facets))]
+  list2DF(list(
+    Facet = as.character(ft$Facet[keep]), Level = as.character(ft$Level[keep]),
+    ObsCount = as.integer(total[keep]), ExtremeCount = as.integer(extreme[keep]),
+    ExtremeShare = as.numeric(extreme[keep] / total[keep]),
+    Endpoint = ifelse(counts$low[keep] >= counts$high[keep], "minimum", "maximum"),
+    Estimate = as.numeric(ft$Estimate[keep]), ModelSE = as.numeric(ft$ModelSE[keep])
+  ))
 }
 
 # At zero population SD the latent distribution is a point mass at each
@@ -683,7 +700,7 @@
   list(zero_sd_loglik = total, score_at_zero = score)
 }
 
-.mfrm_readiness <- function(fit) {
+.mfrm_readiness <- function(fit, counts = NULL) {
   .mfrm_validate_fit(fit)
   reasons <- held <- .mfrm_calibration_hold(fit)
   if (!is.null(fit$error) && nzchar(fit$error))
@@ -781,7 +798,8 @@
     reasons <- c(reasons, "unobserved_step_category")
   reasons <- unique(reasons)
   base_ready <- list(ready = !length(reasons), status = if (length(reasons)) "review_required" else "ready", reason_codes = reasons)
-  local <- .mfrm_local_readiness(fit, base_ready, boundary = boundary,
+  if (is.null(counts)) counts <- .mfrm_endpoint_counts(fit$encoding, fit$facets, local = TRUE)
+  local <- .mfrm_local_readiness(fit, base_ready, boundary = boundary, counts = counts,
                                  conditional_rank = conditional_rank, step_audit = step_audit)
   if (fit$method %in% c("CML", "JML", "MML") &&
       !isTRUE(fit$control$facet_l2_pen > 0) &&
@@ -789,7 +807,7 @@
       !"structural_likelihood_boundary" %in% reasons) {
     reasons <- unique(c(reasons, "structural_likelihood_boundary"))
     base_ready <- list(ready = FALSE, status = "review_required", reason_codes = reasons)
-    local <- .mfrm_local_readiness(fit, base_ready, boundary = boundary,
+    local <- .mfrm_local_readiness(fit, base_ready, boundary = boundary, counts = counts,
                                    conditional_rank = conditional_rank, step_audit = step_audit)
   }
   base_ready$overall_status <- local$overall_status
@@ -807,7 +825,7 @@
 
 # Element- and component-level localized readiness to avoid blanket cascading NAs.
 .mfrm_local_readiness <- function(fit, readiness = NULL, boundary = NULL,
-                                  conditional_rank = NULL, step_audit = NULL) {
+                                  conditional_rank = NULL, step_audit = NULL, counts = NULL) {
   enc <- fit$encoding
   lay <- fit$xi_layout
   if (is.null(readiness)) readiness <- list(ready = FALSE, status = "review_required", reason_codes = character())
@@ -834,38 +852,26 @@
   comp_p <- if ("Subset" %in% names(pt) && length(pt$Subset) == n_p) as.integer(pt$Subset) else rep(1L, n_p)
   comp_f[!is.finite(comp_f)] <- 1L
   comp_p[!is.finite(comp_p)] <- 1L
-  pos <- which(is.finite(enc$weight) & enc$weight > 0)
-  # A rating can be at its own rubric endpoint even when raw scores differ.
-  step <- enc$step_group0[pos] + 1L
-  above_min <- enc$score0[pos] != enc$step_cat_min[step]
-  below_max <- enc$score0[pos] != enc$step_cat_max[step]
-
-  fixed_rows <- if (n_f > 0L) .mfrm_fixed_facet_rows(enc, ft) else logical(0)
-  fixed_rows <- !is.na(fixed_rows) & fixed_rows
-  is_unobs <- rep(FALSE, n_f)
-  is_sep <- rep(FALSE, n_f)
+  if (is.null(counts)) counts <- .mfrm_endpoint_counts(enc, ft, local = TRUE)
+  pos <- counts$pos
+  fixed_rows <- counts$fixed
+  is_unobs <- counts$unobserved
+  is_sep <- !is_unobs & counts$total > 0L & !fixed_rows &
+    (counts$low == counts$total | counts$high == counts$total)
   is_unid <- rep(FALSE, n_f)
   el_reason <- rep("", n_f)
+  el_reason[is_unobs] <- "unobserved"
+  el_reason[is_sep] <- "extreme_only_scores"
 
   if (n_f > 0L) {
-    for (fnm in enc$base_facets) {
+    if (isTRUE(boundary$detected)) for (fnm in enc$base_facets) {
       f <- match(fnm, enc$facets)
       if (is.na(f)) next
       idx_f <- which(ft$Facet == fnm)
       if (!length(idx_f)) next
       lvl_pos <- match(ft$Level[idx_f], enc$facet_levels[[f]])
-      f_obs <- enc$facet_mat0[pos, f] + 1L
-      n_levels <- enc$facet_n_levels[f]
-      unobserved <- is.na(lvl_pos) | tabulate(f_obs, n_levels)[lvl_pos] == 0L
-      is_unobs[idx_f] <- unobserved
-      el_reason[idx_f[unobserved]] <- "unobserved"
-      # Count exceptions to each endpoint once per facet, across all levels.
-      all_min <- tabulate(f_obs[above_min], n_levels) == 0L
-      all_max <- tabulate(f_obs[below_max], n_levels) == 0L
-      hit <- idx_f[!unobserved & !fixed_rows[idx_f] & (all_min | all_max)[lvl_pos]]
-      is_sep[hit] <- TRUE
-      el_reason[hit] <- "extreme_only_scores"
-      if (isTRUE(boundary$detected) && !is.null(boundary$direction) &&
+      unobserved <- is_unobs[idx_f]
+      if (!is.null(boundary$direction) &&
           length(boundary$direction) > 0L && !isTRUE(fit$control$facet_l2_pen > 0) &&
           f <= length(lay$facet_len) && lay$facet_len[f] > 0L) {
         cols_f <- lay$facet_start[f] + seq_len(lay$facet_len[f])
